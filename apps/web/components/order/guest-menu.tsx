@@ -95,17 +95,18 @@ function ItemCard({
             </span>
           )}
         </div>
-        <h3 className="mt-1.5 text-base font-semibold leading-snug text-foreground">{item.name}</h3>
+        <h3 className="mt-1.5 break-words text-base font-semibold leading-snug text-foreground">{item.name}</h3>
         <p className="mt-1 text-sm font-medium tabular-nums text-foreground">
           {item.variants?.length ? (
-            <>
-              {item.variants.map((v, i) => (
+            // Each "Name ₹price" stays together, but the list wraps between
+            // them — one unbreakable line made the page wider than the phone.
+            <span className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+              {item.variants.map((v) => (
                 <span key={v.name} className="whitespace-nowrap">
-                  {i > 0 && <span className="mx-1.5 text-muted-foreground">·</span>}
                   <span className="text-xs font-normal text-muted-foreground">{v.name}</span> {formatCurrency(v.price)}
                 </span>
               ))}
-            </>
+            </span>
           ) : item.halfPrice ? (
             <>
               {formatCurrency(item.halfPrice)} <span className="text-xs font-normal text-muted-foreground">half</span>
@@ -117,7 +118,7 @@ function ItemCard({
           )}
         </p>
         {item.description && (
-          <p className={cn("mt-1.5 text-sm leading-relaxed text-muted-foreground", !expanded && "line-clamp-2")}>
+          <p className={cn("mt-1.5 break-words text-sm leading-relaxed text-muted-foreground", !expanded && "line-clamp-2")}>
             {item.description}
           </p>
         )}
