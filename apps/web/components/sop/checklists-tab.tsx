@@ -3,7 +3,7 @@
 import { AlertTriangle, Check, ClipboardCheck, History, Pencil, Plus, Thermometer, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
-import type { ChecklistItem, SopLang } from "@nodedr-restaurant/types";
+import type { ChecklistItem, LText, SopLang } from "@nodedr-restaurant/types";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useBranch } from "@/hooks/use-branch";
+import { hasPermission, useCurrentUser } from "@/hooks/use-auth";
 import {
   useChecklistHistory,
   useChecklistsToday,
@@ -69,7 +70,14 @@ function ChecklistCard({ c, lang }: { c: ChecklistToday; lang: SopLang }) {
   const { t } = useI18n();
   const { branchId } = useBranch();
   const { tick } = useSopActions(branchId);
+  const { data: me } = useCurrentUser();
+  const manager = hasPermission(me?.user, "sop.manage");
   const [open, setOpen] = useState(!c.completed);
+  // Staff add, they don't rewrite history: a ticked item gets a correction note.
+  const correct = (itemId: string) => {
+    const text = window.prompt("Correction note (the tick stays, your note is added with your name and time):");
+    if (text?.trim()) tick.mutate({ templateId: c.id, itemId, correction: text.trim() }, { onSuccess: () => toast.success("Note added"), onError: (e) => toast.error(errMsg(e)) });
+  };
   const pct = c.total ? Math.round((c.done / c.total) * 100) : 0;
   const send = (itemId: string, v: { ok?: boolean; value?: number }) =>
     tick.mutate({ templateId: c.id, itemId, ...v }, { onError: (e) => toast.error(errMsg(e)) });
@@ -103,18 +111,23 @@ function ChecklistCard({ c, lang }: { c: ChecklistToday; lang: SopLang }) {
       </button>
       {open && (
         <ul className="divide-y divide-border border-t border-border">
-          {c.items.map((item) => {
+          {c.items.map((item, idx) => {
             const e = c.entries[item.id];
+            const groupName = item.group ? ltext(item.group as LText, lang) : "";
+            const prevGroup = idx > 0 && c.items[idx - 1].group ? ltext(c.items[idx - 1].group as LText, lang) : "";
+            const heading = groupName && groupName !== prevGroup ? (
+              <li key={`${item.id}-g`} className="bg-secondary/50 px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-muted-foreground" lang={lang}>{groupName}</li>
+            ) : null;
             if (item.kind !== "CHECK")
-              return <ReadingRow key={item.id} item={item} entry={e} lang={lang} busy={tick.isPending} onSave={(value) => send(item.id, { value })} />;
+              return [heading, <ReadingRow key={item.id} item={item} entry={e} lang={lang} busy={tick.isPending} onSave={(value) => send(item.id, { value })} />];
             const ok = e?.ok === true;
-            return (
+            return [heading, (
               <li key={item.id}>
                 <button
                   type="button"
                   role="checkbox"
                   aria-checked={ok}
-                  onClick={() => send(item.id, { ok: !ok })}
+                  onClick={() => (ok && !manager ? correct(item.id) : send(item.id, { ok: !ok }))}
                   className="flex w-full items-center gap-3 px-3 py-3 text-left hover:bg-secondary/50"
                 >
                   <span className={cn("flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2", ok ? "border-emerald-600 bg-emerald-600 text-white" : "border-border")}>
@@ -123,10 +136,14 @@ function ChecklistCard({ c, lang }: { c: ChecklistToday; lang: SopLang }) {
                   <span className="min-w-0 flex-1">
                     <span className={cn("block text-sm", ok ? "text-muted-foreground line-through" : "text-foreground")} lang={lang}>{ltext(item.label, lang)}</span>
                     {e && <span className="block text-xs text-muted-foreground">{e.by}, {hhmm(e.at)}</span>}
+                    {e?.corrections?.map((x, k) => (
+                      <span key={k} className="mt-1 inline-block rounded bg-[#FBEAE3] px-1.5 py-0.5 text-[11px] text-[#b23f3c] dark:bg-[#3a1d18] dark:text-[#f2a19e]">{x.text} — {x.by}, {hhmm(x.at)}</span>
+                    ))}
                   </span>
+                  {ok && !manager && <span className="shrink-0 text-[11px] font-semibold text-muted-foreground">+ note</span>}
                 </button>
               </li>
-            );
+            )];
           })}
         </ul>
       )}
@@ -134,7 +151,7 @@ function ChecklistCard({ c, lang }: { c: ChecklistToday; lang: SopLang }) {
   );
 }
 
-type ItemDraft = { id: string; label: LDraft; kind: ChecklistItem["kind"]; min: string; max: string; unit: string };
+type ItemDraft = { id: string; label: LDraft; kind: ChecklistItem["kind"]; min: string; max: string; unit: string; group?: ChecklistItem["group"] };
 const newId = () => Math.random().toString(36).slice(2, 10);
 
 function TemplateEditor({ template, onClose }: { template?: ChecklistTemplateRow; onClose: () => void }) {
@@ -146,7 +163,7 @@ function TemplateEditor({ template, onClose }: { template?: ChecklistTemplateRow
   const [frequency, setFrequency] = useState<"DAILY" | "WEEKLY">(template?.frequency ?? "DAILY");
   const [dueTime, setDueTime] = useState(template?.dueTime ?? "");
   const [items, setItems] = useState<ItemDraft[]>(
-    template?.items.map((i) => ({ id: i.id, label: i.label, kind: i.kind, min: i.min?.toString() ?? "", max: i.max?.toString() ?? "", unit: i.unit ?? "" })) ?? [
+    template?.items.map((i) => ({ id: i.id, label: i.label, kind: i.kind, min: i.min?.toString() ?? "", max: i.max?.toString() ?? "", unit: i.unit ?? "", group: i.group })) ?? [
       { id: newId(), label: {}, kind: "CHECK", min: "", max: "", unit: "" },
     ],
   );
@@ -158,7 +175,7 @@ function TemplateEditor({ template, onClose }: { template?: ChecklistTemplateRow
     if (!n) return toast.error(t("sop.ck.needName"));
     const out = items.flatMap((i) => {
       const label = toLText(i.label);
-      return label ? [{ id: i.id, label, kind: i.kind, ...(i.kind !== "CHECK" ? { min: num(i.min), max: num(i.max), unit: i.unit.trim() || undefined } : {}) }] : [];
+      return label ? [{ id: i.id, label, kind: i.kind, ...(i.group ? { group: i.group } : {}), ...(i.kind !== "CHECK" ? { min: num(i.min), max: num(i.max), unit: i.unit.trim() || undefined } : {}) }] : [];
     });
     if (!out.length) return toast.error(t("sop.ck.needItem"));
     saveTemplate.mutate(

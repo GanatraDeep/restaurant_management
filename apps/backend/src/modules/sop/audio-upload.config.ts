@@ -27,12 +27,24 @@ export const AUDIO_MAX_BYTES = 8 * 1024 * 1024;
 export const audioUploadOptions = {
   storage: diskStorage({
     destination: (_req, _file, cb) => cb(null, uploadsDir()),
-    filename: (_req, file, cb) => cb(null, `${randomUUID()}${EXT_BY_TYPE[baseType(file.mimetype)] ?? '.webm'}`),
+    filename: (_req, file, cb) =>
+      cb(
+        null,
+        `${randomUUID()}${EXT_BY_TYPE[baseType(file.mimetype)] ?? '.webm'}`,
+      ),
   }),
   limits: { fileSize: AUDIO_MAX_BYTES, files: 1 },
-  fileFilter: (_req: Request, file: Express.Multer.File, cb: FileFilterCallback) => {
+  fileFilter: (
+    _req: Request,
+    file: Express.Multer.File,
+    cb: FileFilterCallback,
+  ) => {
     if (!EXT_BY_TYPE[baseType(file.mimetype)]) {
-      cb(new BadRequestException('Only audio files (mp3, m4a, wav, webm, ogg) are allowed'));
+      cb(
+        new BadRequestException(
+          'Only audio files (mp3, m4a, wav, webm, ogg) are allowed',
+        ),
+      );
       return;
     }
     cb(null, true);
@@ -40,7 +52,8 @@ export const audioUploadOptions = {
 };
 
 export function isAudioSignature(b: Buffer): boolean {
-  const ascii = (from: number, to: number) => b.subarray(from, to).toString('latin1');
+  const ascii = (from: number, to: number) =>
+    b.subarray(from, to).toString('latin1');
   return (
     (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) || // WebM / Matroska
     ascii(0, 4) === 'OggS' ||
@@ -60,7 +73,13 @@ export function assertValidAudioSignature(filePath: string): void {
     closeSync(fd);
   }
   if (!isAudioSignature(buf)) {
-    try { unlinkSync(filePath); } catch { /* already gone */ }
-    throw new BadRequestException('That file is not a playable audio recording');
+    try {
+      unlinkSync(filePath);
+    } catch {
+      /* already gone */
+    }
+    throw new BadRequestException(
+      'That file is not a playable audio recording',
+    );
   }
 }

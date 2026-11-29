@@ -128,9 +128,10 @@ export function NotificationBell() {
     }
     // Kitchen SOPs: changed recipe, temperature alert, checklist, licence.
     if (notification.type.startsWith("sop.")) {
-      if (notification.entity === "Sop" && notification.entityId) router.push(`/sop/${notification.entityId}`);
-      else if (notification.entity === "Compliance") router.push("/sop?tab=licences");
-      else router.push("/sop?tab=checklists");
+      if (notification.type === "sop.photo") router.push("/sop/photos");
+      else if (notification.entity === "Sop" && notification.entityId) router.push(`/sop/${notification.entityId}`);
+      else if (notification.entity === "Compliance") router.push("/sop/amc");
+      else router.push("/sop/checklists");
       return;
     }
     if (

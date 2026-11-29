@@ -17,11 +17,11 @@ import { ltext, whatsappUrl } from "@/lib/sop";
 import { LTextField, NATIVE_SELECT, toLText, type LDraft } from "./ltext-field";
 
 const errMsg = (e: unknown) => (e instanceof ApiError ? e.message : "Something went wrong");
-const CHANNEL_ICON = { ZOMATO: Bike, SWIGGY: Bike, OWN_DELIVERY: Truck, TAKEAWAY: ShoppingBag, DINE_IN: Utensils, OTHER: Utensils } as const;
+const CHANNEL_ICON: Partial<Record<PlaybookRow["channel"], typeof Bike>> = { ZOMATO: Bike, SWIGGY: Bike, UBER: Bike, PORTER: Truck, OWN_DELIVERY: Truck, TAKEAWAY: ShoppingBag, DINE_IN: Utensils, OTHER: Utensils };
 
-type SectionDraft = { heading: LDraft; items: LDraft[] };
+type SectionDraft = { heading: LDraft; items: LDraft[]; photos?: string[] };
 
-function PlaybookEditor({ playbook, onClose }: { playbook?: PlaybookRow; onClose: () => void }) {
+export function PlaybookEditor({ playbook, onClose }: { playbook?: PlaybookRow; onClose: () => void }) {
   const { t, locale } = useI18n();
   const { branchId } = useBranch();
   const { savePlaybook } = useSopActions(branchId);
@@ -37,11 +37,12 @@ function PlaybookEditor({ playbook, onClose }: { playbook?: PlaybookRow; onClose
     const out = sections.flatMap((s) => {
       const heading = toLText(s.heading);
       const items = s.items.map(toLText).filter((x): x is NonNullable<typeof x> => !!x);
-      return heading ? [{ heading, items }] : [];
+      return heading ? [{ heading, items, ...(s.photos?.length ? { photos: s.photos } : {}) }] : [];
     });
     if (!out.length) return toast.error(t("sop.pb.needSection"));
     savePlaybook.mutate(
-      { id: playbook?.id, dto: { channel, title: tl, sections: out } },
+      // The vehicle chart is kept as it is (edited with the house standard).
+      { id: playbook?.id, dto: { channel, title: tl, sections: out, vehicles: playbook?.vehicles ?? [] } },
       { onSuccess: () => { toast.success(t("sop.saved")); onClose(); }, onError: (e) => toast.error(errMsg(e)) },
     );
   };

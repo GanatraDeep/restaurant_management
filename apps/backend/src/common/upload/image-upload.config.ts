@@ -1,6 +1,12 @@
 import { BadRequestException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, unlinkSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { basename, extname, join } from 'node:path';
 import type { Request } from 'express';
 import { diskStorage, type FileFilterCallback } from 'multer';
@@ -107,4 +113,32 @@ export function assertValidImageSignature(filePath: string): void {
       'File content does not match a supported image format (jpg, png, webp, gif)',
     );
   }
+}
+
+const EXT_BY_SIGNATURE: [number, string][] = [
+  [0, '.jpg'],
+  [1, '.png'],
+  [2, '.gif'],
+  [3, '.webp'],
+];
+
+/**
+ * Saves an image that arrived inside a document (a data: URL in an imported
+ * kitchen file) as a normal upload. Same rules as a file upload: 5 MB and a
+ * real jpg/png/gif/webp by its first bytes, whatever the data URL claims.
+ * Returns its /api/uploads/… URL, or null when it isn't a usable image.
+ */
+export function saveDataUrlImage(dataUrl: string): string | null {
+  const m = /^data:image\/[a-z0-9.+-]+;base64,([A-Za-z0-9+/=\s]+)$/i.exec(
+    dataUrl,
+  );
+  if (!m) return null;
+  const buf = Buffer.from(m[1].replace(/\s+/g, ''), 'base64');
+  if (buf.length === 0 || buf.length > MAX_FILE_SIZE_BYTES) return null;
+  const head = buf.subarray(0, 16);
+  const hit = EXT_BY_SIGNATURE.find(([i]) => SIGNATURES[i].match(head));
+  if (!hit) return null;
+  const name = `${randomUUID()}${hit[1]}`;
+  writeFileSync(join(uploadsDir(), name), buf);
+  return `/api/uploads/${name}`;
 }

@@ -62,11 +62,25 @@ export const variantChangeSchema = z.object({
 });
 export type VariantChange = z.infer<typeof variantChangeSchema>;
 
+/** Costing: how an ingredient's amount is measured and priced. */
+export const COST_UNITS = ["g", "kg", "ml", "l", "pc"] as const;
+export type CostUnit = (typeof COST_UNITS)[number];
+
 export const sopIngredientSchema = z.object({
   name: ltextSchema,
-  qty: s(30).optional(),
+  qty: s(40).optional(),
   unit: s(20).optional(),
   variants: z.record(variantKey, variantChangeSchema).optional(),
+  /** Only in these variants (e.g. a Jain-only substitute). Empty = every variant. */
+  only: z.array(variantKey).max(10).optional(),
+  // ---- costing (managers only)
+  /** Exact amount used, in costUnit (the qty text can be "to taste"). */
+  costQty: z.number().min(0).max(1_000_000).nullable().optional(),
+  costUnit: z.enum(COST_UNITS).optional(),
+  /** ₹ per kg (g/kg), per litre (ml/l) or per piece (pc). */
+  rate: z.number().min(0).max(10_000_000).nullable().optional(),
+  /** Trim / cooking loss: 10 = buy 10% more than what lands on the plate. */
+  wastePct: z.number().min(0).max(90).nullable().optional(),
 });
 export type SopIngredient = z.infer<typeof sopIngredientSchema>;
 
@@ -77,12 +91,20 @@ export const sopStepSchema = z.object({
   /** Critical control point — temperature, timing or hygiene that must not be skipped. */
   critical: z.boolean().optional(),
   variants: z.record(variantKey, variantChangeSchema).optional(),
+  /** Only in these variants (e.g. Jain-only steps). Empty = every variant. */
+  only: z.array(variantKey).max(10).optional(),
 });
 export type SopStep = z.infer<typeof sopStepSchema>;
 
+/** An accompaniment (dip, sauce) or packaging item (box, bag, sauce cup). */
 export const sopLineSchema = z.object({
   name: ltextSchema,
   qty: s(30).optional(),
+  details: ltextOptionalSchema.optional(),
+  photos: z.array(s(300)).max(10).optional(),
+  /** What one of these costs in this dish (₹), for the cost to make. */
+  cost: z.number().min(0).max(1_000_000).nullable().optional(),
+  only: z.array(variantKey).max(10).optional(),
 });
 export type SopLine = z.infer<typeof sopLineSchema>;
 
@@ -93,14 +115,53 @@ export const sopQuizSchema = z.object({
 });
 export type SopQuizQuestion = z.infer<typeof sopQuizSchema>;
 
+/** Anything else that goes into making one plate: gas, a garnish bought ready… */
+export const sopCostExtraSchema = z.object({
+  label: s(60).min(1),
+  amount: z.number().min(0).max(1_000_000),
+});
+
+/**
+ * Per variant (Jain…): photos, video, voice note and notes of its own. Blank
+ * fields fall back to the regular dish, so only what really differs is kept.
+ */
+export const sopVariantMediaSchema = z.object({
+  photos: z.array(s(300)).max(20).optional(),
+  videoUrl: s(300).nullable().optional(),
+  cuttingPhotos: z.array(s(300)).max(20).optional(),
+  cuttingVideoUrl: s(300).nullable().optional(),
+  audioUrl: s(300).nullable().optional(),
+  plating: ltextOptionalSchema.optional(),
+  packingNotes: ltextOptionalSchema.optional(),
+  allergenNotes: ltextOptionalSchema.optional(),
+});
+export type SopVariantMedia = z.infer<typeof sopVariantMediaSchema>;
+
 export const sopSchema = z.object({
   title: ltextSchema,
   category: s(60).optional(),
+  categoryId: s(40).nullable().optional(),
+  /** Menu price (₹) — the cost calculator compares the cost to make with it. */
+  menuPrice: z.number().min(0).max(1_000_000).nullable().optional(),
+  description: ltextOptionalSchema.optional(),
+  /** "Served in a 200 g glass jar". */
+  servingFormat: ltextOptionalSchema.optional(),
+  photos: z.array(s(300)).max(20).default([]),
+  videoUrl: s(300).nullable().optional(),
+  cuttingPhotos: z.array(s(300)).max(20).default([]),
+  cuttingVideoUrl: s(300).nullable().optional(),
+  doList: z.array(ltextSchema).max(30).default([]),
+  dontList: z.array(ltextSchema).max(30).default([]),
+  packingNotes: ltextOptionalSchema.optional(),
+  allergenNotes: ltextOptionalSchema.optional(),
+  variantMedia: z.record(variantKey, sopVariantMediaSchema).default({}),
+  costExtras: z.array(sopCostExtraSchema).max(20).default([]),
   yieldText: s(80).optional(),
   prepMinutes: z.number().int().min(0).max(1440).optional(),
   variants: z.array(variantKey).max(10).default([]),
-  ingredients: z.array(sopIngredientSchema).max(80).default([]),
-  steps: z.array(sopStepSchema).min(1, "Add at least one step").max(60),
+  ingredients: z.array(sopIngredientSchema).max(120).default([]),
+  // A dish can be saved before its method is written (steps "not added yet").
+  steps: z.array(sopStepSchema).max(80).default([]),
   packaging: z.array(sopLineSchema).max(30).default([]),
   accompaniments: z.array(sopLineSchema).max(30).default([]),
   plating: ltextOptionalSchema.optional(),
@@ -128,6 +189,8 @@ export const CHECK_ITEM_KINDS = ["CHECK", "TEMP", "NUMBER"] as const;
 export const checklistItemSchema = z.object({
   id: s(40).min(1),
   label: ltextSchema,
+  /** Heading the item sits under ("Gas & water", "Garbage"…). */
+  group: ltextOptionalSchema.optional(),
   kind: z.enum(CHECK_ITEM_KINDS).default("CHECK"),
   min: z.number().min(-100).max(1000).optional(),
   max: z.number().min(-100).max(1000).optional(),
@@ -154,20 +217,49 @@ export const checklistEntrySchema = z.object({
   ok: z.boolean().optional(),
   value: z.number().min(-100).max(1000).nullable().optional(),
   note: s(200).optional(),
+  /**
+   * A correction to a ticked item: staff can't untick or overwrite history,
+   * they add a note instead (kept with who and when).
+   */
+  correction: s(200).optional(),
 });
 export type ChecklistEntryDto = z.infer<typeof checklistEntrySchema>;
 
 // ---------------------------------------------------------------- Playbooks
 
-export const PLAYBOOK_CHANNELS = ["ZOMATO", "SWIGGY", "OWN_DELIVERY", "TAKEAWAY", "DINE_IN", "OTHER"] as const;
+export const PLAYBOOK_CHANNELS = [
+  "HOUSE",
+  "ZOMATO",
+  "SWIGGY",
+  "OWN_DELIVERY",
+  "OWN_APP",
+  "UBER",
+  "PORTER",
+  "TAKEAWAY",
+  "DINE_IN",
+  "OTHER",
+] as const;
+
+/** Delivery vehicle fit: which bikes/scooters can carry the boxes. */
+export const VEHICLE_TIERS = ["BEST", "LIMITED", "NO"] as const;
 
 export const playbookSchema = z.object({
   channel: z.enum(PLAYBOOK_CHANNELS),
   title: ltextSchema,
   sections: z
-    .array(z.object({ heading: ltextSchema, items: z.array(ltextSchema).max(40) }))
+    .array(
+      z.object({
+        heading: ltextSchema,
+        items: z.array(ltextSchema).max(40),
+        photos: z.array(s(300)).max(10).optional(),
+      }),
+    )
     .min(1)
     .max(20),
+  vehicles: z
+    .array(z.object({ name: ltextSchema, tier: z.enum(VEHICLE_TIERS), capacity: ltextOptionalSchema.optional() }))
+    .max(30)
+    .default([]),
 });
 export type PlaybookDto = z.infer<typeof playbookSchema>;
 
@@ -188,12 +280,263 @@ export const complianceSchema = z.object({
   remindDays: z.number().int().min(1).max(365).default(30),
   cost: z.number().min(0).max(10_000_000).nullable().optional(),
   notes: s(500).optional(),
+  /** Group on the AMC screen: equipment, safety, licences, insurance… */
+  group: s(40).optional(),
+  /** How often it renews; the next due date is worked out on renewal. */
+  cycle: z.enum(["NONE", "MONTHLY", "QUARTERLY", "HALF_YEARLY", "YEARLY"]).optional(),
 });
 export type ComplianceDto = z.infer<typeof complianceSchema>;
 
 export const complianceRenewSchema = z.object({
   issuedOn: dateStr.optional(),
-  expiresOn: dateStr,
+  /** Optional for items with a cycle: worked out from the service date. */
+  expiresOn: dateStr.optional(),
   cost: z.number().min(0).max(10_000_000).nullable().optional(),
   number: s(80).optional(),
 });
+
+// ---------------------------------------------------------------- Dish categories
+
+export const sopCategorySchema = z.object({
+  name: ltextSchema,
+  /** Short code shown on the card: "SIZ", "BWL". */
+  code: s(6).optional(),
+  color: s(20).optional(),
+  sortOrder: z.number().int().min(0).max(1000).optional(),
+  /** false = only managers see this section (e.g. recipes not ready). */
+  staffVisible: z.boolean().optional(),
+});
+export type SopCategoryDto = z.infer<typeof sopCategorySchema>;
+
+// ---------------------------------------------------------------- Costing
+
+export const sopCostSettingsSchema = z.object({
+  /** Food cost target, % of menu price (28 = 28%). */
+  foodCostTarget: z.number().min(1).max(100),
+  /** Sales channels and their commission, for margin per channel. */
+  channels: z.array(z.object({ name: s(30).min(1), commissionPct: z.number().min(0).max(80) })).max(8),
+});
+export type SopCostSettingsDto = z.infer<typeof sopCostSettingsSchema>;
+
+/** Patch only the costing bits of a dish (rates, exact amounts, extra costs). */
+export const sopCostPatchSchema = z.object({
+  menuPrice: z.number().min(0).max(1_000_000).nullable().optional(),
+  ingredients: z
+    .array(
+      z.object({
+        index: z.number().int().min(0).max(200),
+        costQty: z.number().min(0).max(1_000_000).nullable().optional(),
+        costUnit: z.enum(COST_UNITS).optional(),
+        rate: z.number().min(0).max(10_000_000).nullable().optional(),
+        wastePct: z.number().min(0).max(90).nullable().optional(),
+      }),
+    )
+    .max(200)
+    .default([]),
+  accompaniments: z.array(z.object({ index: z.number().int().min(0).max(50), cost: z.number().min(0).max(1_000_000).nullable() })).max(50).default([]),
+  packaging: z.array(z.object({ index: z.number().int().min(0).max(50), cost: z.number().min(0).max(1_000_000).nullable() })).max(50).default([]),
+  costExtras: z.array(sopCostExtraSchema).max(20).optional(),
+});
+export type SopCostPatchDto = z.infer<typeof sopCostPatchSchema>;
+
+const UNIT_ALIASES: Record<string, CostUnit> = {
+  g: "g", gm: "g", gms: "g", gram: "g", grams: "g", gr: "g",
+  kg: "kg", kgs: "kg", kilo: "kg", kilogram: "kg",
+  ml: "ml", millilitre: "ml", milliliter: "ml",
+  l: "l", ltr: "l", litre: "l", liter: "l", lt: "l",
+  pc: "pc", pcs: "pc", piece: "pc", pieces: "pc", nos: "pc", no: "pc", unit: "pc", units: "pc",
+};
+
+/**
+ * Reads an exact amount out of free quantity text, for costing: "250 g",
+ * "2 Tbsp (30 g)" → 30 g, "10 (25 g)" → 25 g, "2 nos" → 2 pc, "1.5 kg".
+ * Vague amounts ("to taste", "a pinch", "1-2 tsp") give null — enter them by hand.
+ */
+export function parseCostQty(text: string | null | undefined): { qty: number; unit: CostUnit } | null {
+  if (!text) return null;
+  const t = text.toLowerCase();
+  const tryMatch = (s: string) => {
+    const m = s.match(/(\d+(?:\.\d+)?)\s*(kgs?|kilo(?:gram)?|grams?|gms?|gr|g|millilit(?:re|er)|ml|lit(?:re|er)|ltr|lt|l|pcs?|pieces?|nos?|units?)\b/);
+    return m ? { qty: Number(m[1]), unit: UNIT_ALIASES[m[2]] ?? null } : null;
+  };
+  // A weight/volume in brackets is the exact one: "2 Tbsp (30 g)".
+  const inBrackets = t.match(/\(([^)]*)\)/);
+  const hit = (inBrackets && tryMatch(inBrackets[1])) || tryMatch(t);
+  if (hit && hit.unit) return { qty: hit.qty, unit: hit.unit };
+  // A bare count ("2", "3 slices") only when it's a plain number.
+  const bare = t.match(/^\s*(\d+(?:\.\d+)?)\s*$/);
+  return bare ? { qty: Number(bare[1]), unit: "pc" } : null;
+}
+
+/** Cost of one ingredient in the dish (₹), or null when amount/rate are missing. */
+export function ingredientCost(i: { costQty?: number | null; costUnit?: CostUnit; rate?: number | null; wastePct?: number | null; qty?: string }): number | null {
+  const parsed = i.costQty != null && i.costUnit ? { qty: i.costQty, unit: i.costUnit } : parseCostQty(i.qty);
+  if (!parsed || i.rate == null) return null;
+  const base = parsed.unit === "g" || parsed.unit === "ml" ? parsed.qty / 1000 : parsed.qty;
+  const waste = i.wastePct ? 1 / (1 - Math.min(i.wastePct, 90) / 100) : 1;
+  return Math.round(base * i.rate * waste * 100) / 100;
+}
+
+/** Is this line part of the given variant ("" = regular)? */
+export function inVariant(line: { only?: string[]; variants?: Record<string, { omit?: boolean }> }, variant: string): boolean {
+  if (line.only?.length && !line.only.includes(variant)) return false;
+  if (variant && line.variants?.[variant]?.omit) return false;
+  return true;
+}
+
+export interface DishCost {
+  /** Ingredients that have an amount and a rate. */
+  ingredients: number;
+  accompaniments: number;
+  packaging: number;
+  extras: number;
+  /** Cost to make one plate; null until at least one ingredient is priced. */
+  total: number | null;
+  priced: number;
+  /** Ingredients still missing an exact amount or a rate. */
+  missing: number;
+}
+
+/**
+ * Cost to make one plate of a dish (regular, or a variant such as Jain):
+ * priced ingredients + accompaniments + packaging + other costs.
+ */
+export function dishCost(
+  dish: { ingredients?: unknown; accompaniments?: unknown; packaging?: unknown; costExtras?: unknown },
+  variant = "",
+): DishCost {
+  const arr = <T,>(v: unknown) => (Array.isArray(v) ? (v as T[]) : []);
+  type I = Parameters<typeof ingredientCost>[0] & { only?: string[]; variants?: Record<string, { omit?: boolean; qty?: string }> };
+  let ing = 0;
+  let priced = 0;
+  let missing = 0;
+  for (const i of arr<I>(dish.ingredients)) {
+    if (!inVariant(i, variant)) continue;
+    const vq = variant ? i.variants?.[variant]?.qty : undefined;
+    const c = ingredientCost(vq ? { ...i, qty: vq, costQty: parseCostQty(vq)?.qty ?? i.costQty, costUnit: parseCostQty(vq)?.unit ?? i.costUnit } : i);
+    if (c == null) missing++;
+    else {
+      ing += c;
+      priced++;
+    }
+  }
+  const lineSum = (v: unknown) =>
+    arr<{ cost?: number | null; only?: string[] }>(v).reduce((n, l) => n + (inVariant(l, variant) ? Number(l.cost) || 0 : 0), 0);
+  const accompaniments = lineSum(dish.accompaniments);
+  const packaging = lineSum(dish.packaging);
+  const extras = arr<{ amount?: number }>(dish.costExtras).reduce((n, e) => n + (Number(e.amount) || 0), 0);
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  return {
+    ingredients: r2(ing),
+    accompaniments: r2(accompaniments),
+    packaging: r2(packaging),
+    extras: r2(extras),
+    total: priced || accompaniments || packaging || extras ? r2(ing + accompaniments + packaging + extras) : null,
+    priced,
+    missing,
+  };
+}
+
+/** What the rate is per: "kg", "L" or "pc". */
+export const rateBasis = (u: CostUnit | undefined) => (u === "g" || u === "kg" ? "kg" : u === "ml" || u === "l" ? "L" : "pc");
+
+// ---------------------------------------------------------------- Kitchen guides
+
+/**
+ * Knowledge pages: cleaning & washing, storage, hygiene tips, party list.
+ * STEPS = numbered method, POINTS = bullet rules, TABLE = item + note rows,
+ * CHECKLIST = grouped tick list (party equipment), LOG = a dated log (oil change).
+ */
+export const GUIDE_SECTIONS = ["CLEANING", "STORAGE", "HYGIENE", "PARTY"] as const;
+export const GUIDE_KINDS = ["STEPS", "POINTS", "TABLE", "CHECKLIST", "LOG"] as const;
+
+export const kitchenGuideSchema = z.object({
+  section: z.enum(GUIDE_SECTIONS),
+  kind: z.enum(GUIDE_KINDS),
+  title: ltextSchema,
+  color: s(20).optional(),
+  /** "Check daily — end of day". */
+  frequency: ltextOptionalSchema.optional(),
+  /** "Target 1–4°C". */
+  target: ltextOptionalSchema.optional(),
+  featured: z.boolean().optional(),
+  points: z.array(ltextSchema).max(80).default([]),
+  rows: z.array(z.object({ item: ltextSchema, notes: ltextOptionalSchema.optional() })).max(80).default([]),
+  groups: z.array(z.object({ name: ltextSchema, items: z.array(ltextSchema).max(120) })).max(30).default([]),
+  /** Party list: do's and don'ts shown under the checklist. */
+  doList: z.array(ltextSchema).max(30).default([]),
+  dontList: z.array(ltextSchema).max(30).default([]),
+  /** LOG pages: which log they show ("OIL"). */
+  logKind: s(20).optional(),
+  photos: z.array(s(300)).max(20).default([]),
+  sortOrder: z.number().int().min(0).max(1000).optional(),
+});
+export type KitchenGuideDto = z.infer<typeof kitchenGuideSchema>;
+
+// ---------------------------------------------------------------- Kitchen logs
+
+/** OIL = oil change log; IN / OUT = daily ledger of items coming in and going out. */
+export const KITCHEN_LOG_KINDS = ["OIL", "IN", "OUT"] as const;
+
+export const kitchenLogSchema = z.object({
+  kind: z.enum(KITCHEN_LOG_KINDS),
+  /** When it happened (ISO); defaults to now. */
+  at: z.string().datetime().optional(),
+  item: s(120).optional(),
+  qty: s(40).optional(),
+  note: s(300).optional(),
+});
+export type KitchenLogDto = z.infer<typeof kitchenLogSchema>;
+
+// ---------------------------------------------------------------- Vendor directory
+
+export const VENDOR_CATEGORIES = [
+  "GROCERIES", "VEGETABLES", "DAIRY", "PACKAGING", "GAS", "STATIONERY", "PRINTER", "TECH",
+  "MECHANIC", "MAINTENANCE", "PEST_CONTROL", "LAUNDRY", "DELIVERY", "EMERGENCY", "OTHER",
+] as const;
+
+export const vendorSchema = z.object({
+  category: z.enum(VENDOR_CATEGORIES),
+  name: s(120).min(1, "Enter the vendor's name"),
+  contactPerson: s(80).optional(),
+  phone: s(20).optional(),
+  altPhone: s(20).optional(),
+  website: s(200).optional(),
+  notes: s(500).optional(),
+  photoUrl: s(300).nullable().optional(),
+});
+export type VendorDto = z.infer<typeof vendorSchema>;
+
+// ---------------------------------------------------------------- Photo log
+
+export const sopPhotoSchema = z.object({
+  url: s(300).min(1),
+  variant: variantKey.nullable().optional(),
+  note: s(200).optional(),
+});
+export type SopPhotoDto = z.infer<typeof sopPhotoSchema>;
+
+// ---------------------------------------------------------------- Import bundle
+
+/**
+ * A whole kitchen in one file, for moving content into RasoiOS: sections,
+ * dishes (in the Kitchen SOP HTML format, mapped on import), guides,
+ * playbooks, checklists, AMC/licences and vendors. Photos travel in `images`
+ * and are referred to as "img:<key>" so the other fields stay small.
+ */
+export const sopBundleSchema = z.object({
+  format: z.literal("rasoios-bundle"),
+  version: z.literal(1),
+  images: z.record(z.string().max(80), z.string().max(8_000_000)).default({}),
+  categories: z
+    .array(sopCategorySchema.extend({ key: s(60).min(1) }))
+    .max(100)
+    .default([]),
+  legacyDishes: z.array(z.record(z.string(), z.unknown())).max(1000).default([]),
+  guides: z.array(kitchenGuideSchema).max(200).default([]),
+  playbooks: z.array(playbookSchema).max(30).default([]),
+  checklists: z.array(checklistTemplateSchema).max(50).default([]),
+  compliance: z.array(complianceSchema).max(200).default([]),
+  vendors: z.array(vendorSchema).max(500).default([]),
+});
+export type SopBundle = z.infer<typeof sopBundleSchema>;

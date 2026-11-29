@@ -1,0 +1,157 @@
+"use client";
+
+import { ChevronRight, FileUp, Layers, Library, Plus, Search } from "lucide-react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useMemo, useState } from "react";
+import { Bi, EmptyState, KitchenHeader, QuickGrid, QuickTab, ScrollAids, useBi, VegMark } from "@/components/kitchen/kit";
+import { SectionsDialog } from "@/components/kitchen/sections-dialog";
+import { ImportDialog, useStarterSetup } from "@/components/kitchen/setup";
+import { LibraryDialog } from "@/components/sop/sops-tab";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import { hasPermission, useCurrentUser } from "@/hooks/use-auth";
+import { useCostSettings, useSopCategories } from "@/hooks/use-kitchen";
+import { useSops, type SopSummary } from "@/hooks/use-sop";
+import { BRAND, tone } from "@/lib/kitchen";
+import { variantLabel } from "@/lib/sop";
+import { cn } from "@/lib/utils";
+
+function DishRow({ s, target }: { s: SopSummary; target?: number }) {
+  const price = s.menuPrice != null ? Number(s.menuPrice) : null;
+  const pct = price && s.cost?.total != null ? (s.cost.total / price) * 100 : null;
+  return (
+    <Link href={`/sop/${s.id}`} className="flex items-center gap-3 rounded-xl border border-border bg-card p-2.5 transition-colors hover:bg-secondary/50">
+      <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-secondary">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {s.coverUrl ? <img src={s.coverUrl} alt="" className="h-full w-full object-cover" loading="lazy" /> : <VegMark className="text-sm opacity-45" />}
+      </span>
+      <span className="min-w-0 flex-1">
+        <Bi t={s.title} className="block text-sm font-semibold text-foreground" subClassName="text-xs" />
+        <span className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-[10.5px] text-muted-foreground">
+          {price != null && <span className="rounded-full bg-secondary px-2 py-0.5 font-semibold">₹{price}</span>}
+          {s.variants.map((v) => (
+            <span key={v} className={cn("rounded-full px-2 py-0.5 font-semibold", v === "JAIN" ? tone("veg").tile + " " + tone("veg").text : "bg-secondary")}>
+              {variantLabel(v).toUpperCase()}
+            </span>
+          ))}
+          {s.stepCount ? <span>{s.stepCount} steps</span> : <span className="text-[#b9643f]">steps not added yet</span>}
+          {pct != null && (
+            <span className={cn("rounded-full px-2 py-0.5 font-semibold", target && pct > target ? "bg-[#FBEAE3] text-[#b23f3c] dark:bg-[#3a1d18] dark:text-[#f2a19e]" : "bg-[#E7F3E8] text-[#2f7139] dark:bg-[#17301b] dark:text-[#8fd49a]")}>
+              food cost {pct.toFixed(1)}%
+            </span>
+          )}
+        </span>
+      </span>
+      {!s.readCurrent && <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#C9524F]" aria-label="Not read yet" />}
+      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+    </Link>
+  );
+}
+
+function DishLibrary() {
+  const params = useSearchParams();
+  const catId = params.get("cat");
+  const { data: me } = useCurrentUser();
+  const manager = hasPermission(me?.user, "sop.manage");
+  const { data: sops, isLoading } = useSops();
+  const { data: cats } = useSopCategories();
+  const { data: costSettings } = useCostSettings(manager);
+  const { main } = useBi();
+  const [q, setQ] = useState("");
+  const [sectionsOpen, setSectionsOpen] = useState(false);
+  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const starter = useStarterSetup();
+
+  const cat = cats?.find((c) => c.id === catId);
+  const uncategorised = (sops ?? []).filter((s) => !s.categoryId || !cats?.some((c) => c.id === s.categoryId));
+  const shown = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    let list = sops ?? [];
+    if (catId === "other") list = uncategorised;
+    else if (catId) list = list.filter((s) => s.categoryId === catId);
+    if (needle) list = list.filter((s) => Object.values(s.title).some((v) => v?.toLowerCase().includes(needle)));
+    return list;
+  }, [sops, catId, q, uncategorised]);
+
+  const actions = manager ? (
+    <>
+      <Link href={`/sop/new${catId && catId !== "other" ? `?cat=${catId}` : ""}`}>
+        <Button size="sm" className={cn("gap-1.5", BRAND)}><Plus className="h-4 w-4" /> New dish</Button>
+      </Link>
+      <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setSectionsOpen(true)}><Layers className="h-4 w-4" /> Sections</Button>
+      <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setLibraryOpen(true)}><Library className="h-4 w-4" /> Starter dishes</Button>
+      <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setImportOpen(true)}><FileUp className="h-4 w-4" /> Import</Button>
+    </>
+  ) : undefined;
+
+  const inCategory = catId !== null;
+  return (
+    <div className="flex flex-col gap-5">
+      <KitchenHeader
+        back={inCategory ? { href: "/sop/dishes", label: "Back to Dish Library" } : { href: "/sop", label: "Back to Kitchen" }}
+        eyebrow={cat ? `${cat.code ?? ""} · ${main(cat.name)}` : "Dish Library"}
+        title={cat ? cat.name : catId === "other" ? { en: "Other dishes", hi: "अन्य डिश" } : { en: "Dish Library", hi: "डिश लाइब्रेरी" }}
+        sub={inCategory ? undefined : { en: "Pick a section, then a dish", hi: "सेक्शन चुनें, फिर डिश" }}
+        actions={actions}
+      />
+
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Input className="h-10 rounded-full pl-10" placeholder="Search dishes / डिश खोजें" aria-label="Search dishes" value={q} onChange={(e) => setQ(e.target.value)} />
+      </div>
+
+      {isLoading ? (
+        <Skeleton className="h-60 rounded-xl" />
+      ) : !inCategory && !q ? (
+        sops?.length === 0 && !cats?.length ? (
+          <EmptyState title="No dishes yet" sub={manager ? "Add the starter library, import your kitchen file, or write your first dish." : "Your manager hasn't added any dishes yet."}>
+            {manager && (
+              <>
+                <Button className={BRAND} disabled={starter.busy} onClick={() => void starter.run()}>Add the starter library</Button>
+                <Button variant="outline" onClick={() => setImportOpen(true)}>Import a file</Button>
+              </>
+            )}
+          </EmptyState>
+        ) : (
+          <QuickGrid wide>
+            {(cats ?? []).map((c) => (
+              <QuickTab
+                key={c.id}
+                href={`/sop/dishes?cat=${c.id}`}
+                code={c.code}
+                title={c.name}
+                toneKey={c.color}
+                meta={`${c.dishCount ?? 0} dish${c.dishCount === 1 ? "" : "es"}${c.staffVisible ? "" : " · managers only"}`}
+              />
+            ))}
+            {uncategorised.length > 0 && (
+              <QuickTab href="/sop/dishes?cat=other" code="—" title={{ en: "Other", hi: "अन्य" }} toneKey="sky" meta={`${uncategorised.length} dishes`} />
+            )}
+          </QuickGrid>
+        )
+      ) : shown.length === 0 ? (
+        <EmptyState title={q ? `Nothing matches “${q}”` : "No dishes in this section yet"} />
+      ) : (
+        <div className="flex flex-col gap-2">
+          {shown.map((s) => <DishRow key={s.id} s={s} target={costSettings?.foodCostTarget} />)}
+        </div>
+      )}
+
+      <ScrollAids backHref={inCategory ? "/sop/dishes" : "/sop"} backLabel="Back" />
+      {manager && <SectionsDialog open={sectionsOpen} onClose={() => setSectionsOpen(false)} />}
+      {manager && libraryOpen && <LibraryDialog onClose={() => setLibraryOpen(false)} />}
+      {manager && <ImportDialog open={importOpen} onClose={() => setImportOpen(false)} />}
+    </div>
+  );
+}
+
+export default function DishLibraryPage() {
+  return (
+    <Suspense>
+      <DishLibrary />
+    </Suspense>
+  );
+}

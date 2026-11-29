@@ -33,14 +33,19 @@ import {
   assertValidImageSignature,
   imageUploadOptions,
 } from '../../common/upload/image-upload.config';
-import { assertValidAudioSignature, audioUploadOptions } from './audio-upload.config';
+import {
+  assertValidAudioSignature,
+  audioUploadOptions,
+} from './audio-upload.config';
 import { SopService } from './sop.service';
 
 function parse<T>(schema: ZodType<T>, body: unknown): T {
   const r = schema.safeParse(body);
   if (!r.success) {
     const i = r.error.issues[0];
-    throw new BadRequestException(`${i.path.length ? `${i.path.join('.')}: ` : ''}${i.message}`);
+    throw new BadRequestException(
+      `${i.path.length ? `${i.path.join('.')}: ` : ''}${i.message}`,
+    );
   }
   return r.data;
 }
@@ -64,7 +69,7 @@ export class SopController {
   @Auth('sop.view')
   @Get('sops')
   list(@CurrentUser() u: SessionUser) {
-    return this.sop.listSops(u.restaurantId, u.id);
+    return this.sop.listSops(u.restaurantId, u);
   }
 
   @Auth('sop.manage')
@@ -76,7 +81,11 @@ export class SopController {
   @Auth('sop.manage')
   @Post('library/import')
   importLibrary(@CurrentUser() u: SessionUser, @Body() body: unknown) {
-    return this.sop.importSops(u.restaurantId, u, parse(sopLibraryImportSchema, body).keys);
+    return this.sop.importSops(
+      u.restaurantId,
+      u,
+      parse(sopLibraryImportSchema, body).keys,
+    );
   }
 
   @Auth('sop.manage')
@@ -91,7 +100,9 @@ export class SopController {
     return this.sop.overview(u.restaurantId);
   }
 
-  @Auth('sop.manage')
+  // Staff too: a chef sends a plated photo for the photo log. Still an image
+  // checked by its bytes, same as every other upload.
+  @Auth('sop.view')
   @Post('upload/photo')
   @UseInterceptors(FileInterceptor('file', imageUploadOptions))
   uploadPhoto(@UploadedFile() file?: Express.Multer.File) {
@@ -104,7 +115,8 @@ export class SopController {
   @Post('upload/audio')
   @UseInterceptors(FileInterceptor('file', audioUploadOptions))
   uploadAudio(@UploadedFile() file?: Express.Multer.File) {
-    if (!file) throw new BadRequestException('No recording uploaded (max 8 MB)');
+    if (!file)
+      throw new BadRequestException('No recording uploaded (max 8 MB)');
     assertValidAudioSignature(file.path);
     return { url: `/api/uploads/${file.filename}` };
   }
@@ -118,12 +130,21 @@ export class SopController {
   @Auth('sop.view')
   @Get('sops/:id')
   get(@CurrentUser() u: SessionUser, @Param('id') id: string) {
-    return this.sop.getSop(u.restaurantId, id, u.id);
+    return this.sop.getSop(
+      u.restaurantId,
+      id,
+      u.id,
+      u.permissions.includes('sop.manage'),
+    );
   }
 
   @Auth('sop.manage')
   @Patch('sops/:id')
-  update(@CurrentUser() u: SessionUser, @Param('id') id: string, @Body() body: unknown) {
+  update(
+    @CurrentUser() u: SessionUser,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
     return this.sop.updateSop(u.restaurantId, u, id, parse(sopSchema, body));
   }
 
@@ -141,8 +162,17 @@ export class SopController {
 
   @Auth('sop.view')
   @Post('sops/:id/ack')
-  ack(@CurrentUser() u: SessionUser, @Param('id') id: string, @Body() body: unknown) {
-    return this.sop.acknowledge(u.restaurantId, u, id, parse(sopAckSchema, body).answers);
+  ack(
+    @CurrentUser() u: SessionUser,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.sop.acknowledge(
+      u.restaurantId,
+      u,
+      id,
+      parse(sopAckSchema, body).answers,
+    );
   }
 
   @Auth('sop.view')
@@ -179,8 +209,16 @@ export class SopController {
 
   @Auth('sop.manage')
   @Patch('playbooks/:id')
-  updatePlaybook(@CurrentUser() u: SessionUser, @Param('id') id: string, @Body() body: unknown) {
-    return this.sop.updatePlaybook(u.restaurantId, id, parse(playbookSchema, body));
+  updatePlaybook(
+    @CurrentUser() u: SessionUser,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    return this.sop.updatePlaybook(
+      u.restaurantId,
+      id,
+      parse(playbookSchema, body),
+    );
   }
 
   @Auth('sop.manage')
@@ -193,14 +231,22 @@ export class SopController {
 
   @Auth('sop.view')
   @Get('checklists/today')
-  async today(@CurrentUser() u: SessionUser, @Query('branchId') branchId: string) {
+  async today(
+    @CurrentUser() u: SessionUser,
+    @Query('branchId') branchId: string,
+  ) {
     await this.branch(u, branchId);
     return this.sop.today(branchId);
   }
 
   @Auth('sop.view')
   @Post('checklists/:id/tick')
-  async tick(@CurrentUser() u: SessionUser, @Query('branchId') branchId: string, @Param('id') id: string, @Body() body: unknown) {
+  async tick(
+    @CurrentUser() u: SessionUser,
+    @Query('branchId') branchId: string,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
     await this.branch(u, branchId);
     return this.sop.tick(branchId, u, id, parse(checklistEntrySchema, body));
   }
@@ -214,40 +260,70 @@ export class SopController {
     @Query('days') days?: string,
   ) {
     await this.branch(u, branchId);
-    return this.sop.history(branchId, templateId || undefined, Number(days) || 14);
+    return this.sop.history(
+      branchId,
+      templateId || undefined,
+      Number(days) || 14,
+    );
   }
 
   @Auth('sop.manage')
   @Get('checklists')
-  async templates(@CurrentUser() u: SessionUser, @Query('branchId') branchId: string) {
+  async templates(
+    @CurrentUser() u: SessionUser,
+    @Query('branchId') branchId: string,
+  ) {
     await this.branch(u, branchId);
     return this.sop.listTemplates(branchId);
   }
 
   @Auth('sop.manage')
   @Post('checklists')
-  async createTemplate(@CurrentUser() u: SessionUser, @Query('branchId') branchId: string, @Body() body: unknown) {
+  async createTemplate(
+    @CurrentUser() u: SessionUser,
+    @Query('branchId') branchId: string,
+    @Body() body: unknown,
+  ) {
     await this.branch(u, branchId);
-    return this.sop.createTemplate(branchId, parse(checklistTemplateSchema, body));
+    return this.sop.createTemplate(
+      branchId,
+      parse(checklistTemplateSchema, body),
+    );
   }
 
   @Auth('sop.manage')
   @Post('checklists/import')
-  async importChecklists(@CurrentUser() u: SessionUser, @Query('branchId') branchId: string) {
+  async importChecklists(
+    @CurrentUser() u: SessionUser,
+    @Query('branchId') branchId: string,
+  ) {
     await this.branch(u, branchId);
     return this.sop.importChecklists(branchId);
   }
 
   @Auth('sop.manage')
   @Patch('checklists/:id')
-  async updateTemplate(@CurrentUser() u: SessionUser, @Query('branchId') branchId: string, @Param('id') id: string, @Body() body: unknown) {
+  async updateTemplate(
+    @CurrentUser() u: SessionUser,
+    @Query('branchId') branchId: string,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
     await this.branch(u, branchId);
-    return this.sop.updateTemplate(branchId, id, parse(checklistTemplateSchema, body));
+    return this.sop.updateTemplate(
+      branchId,
+      id,
+      parse(checklistTemplateSchema, body),
+    );
   }
 
   @Auth('sop.manage')
   @Delete('checklists/:id')
-  async deleteTemplate(@CurrentUser() u: SessionUser, @Query('branchId') branchId: string, @Param('id') id: string) {
+  async deleteTemplate(
+    @CurrentUser() u: SessionUser,
+    @Query('branchId') branchId: string,
+    @Param('id') id: string,
+  ) {
     await this.branch(u, branchId);
     return this.sop.deleteTemplate(branchId, id);
   }
@@ -256,42 +332,74 @@ export class SopController {
 
   @Auth('sop.manage')
   @Get('compliance')
-  async compliance(@CurrentUser() u: SessionUser, @Query('branchId') branchId: string) {
+  async compliance(
+    @CurrentUser() u: SessionUser,
+    @Query('branchId') branchId: string,
+  ) {
     await this.branch(u, branchId);
     return this.sop.listCompliance(branchId);
   }
 
   @Auth('sop.manage')
   @Post('compliance')
-  async createCompliance(@CurrentUser() u: SessionUser, @Query('branchId') branchId: string, @Body() body: unknown) {
+  async createCompliance(
+    @CurrentUser() u: SessionUser,
+    @Query('branchId') branchId: string,
+    @Body() body: unknown,
+  ) {
     await this.branch(u, branchId);
     return this.sop.createCompliance(branchId, parse(complianceSchema, body));
   }
 
   @Auth('sop.manage')
   @Post('compliance/import')
-  async importCompliance(@CurrentUser() u: SessionUser, @Query('branchId') branchId: string) {
+  async importCompliance(
+    @CurrentUser() u: SessionUser,
+    @Query('branchId') branchId: string,
+  ) {
     await this.branch(u, branchId);
     return this.sop.importCompliance(branchId);
   }
 
   @Auth('sop.manage')
   @Patch('compliance/:id')
-  async updateCompliance(@CurrentUser() u: SessionUser, @Query('branchId') branchId: string, @Param('id') id: string, @Body() body: unknown) {
+  async updateCompliance(
+    @CurrentUser() u: SessionUser,
+    @Query('branchId') branchId: string,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
     await this.branch(u, branchId);
-    return this.sop.updateCompliance(branchId, id, parse(complianceSchema, body));
+    return this.sop.updateCompliance(
+      branchId,
+      id,
+      parse(complianceSchema, body),
+    );
   }
 
   @Auth('sop.manage')
   @Post('compliance/:id/renew')
-  async renew(@CurrentUser() u: SessionUser, @Query('branchId') branchId: string, @Param('id') id: string, @Body() body: unknown) {
+  async renew(
+    @CurrentUser() u: SessionUser,
+    @Query('branchId') branchId: string,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
     await this.branch(u, branchId);
-    return this.sop.renewCompliance(branchId, id, parse(complianceRenewSchema, body));
+    return this.sop.renewCompliance(
+      branchId,
+      id,
+      parse(complianceRenewSchema, body),
+    );
   }
 
   @Auth('sop.manage')
   @Delete('compliance/:id')
-  async deleteCompliance(@CurrentUser() u: SessionUser, @Query('branchId') branchId: string, @Param('id') id: string) {
+  async deleteCompliance(
+    @CurrentUser() u: SessionUser,
+    @Query('branchId') branchId: string,
+    @Param('id') id: string,
+  ) {
     await this.branch(u, branchId);
     return this.sop.deleteCompliance(branchId, id);
   }

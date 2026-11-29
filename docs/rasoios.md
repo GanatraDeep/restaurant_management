@@ -21,7 +21,29 @@ Idea Assessment" list. Uses Annapurna's existing outlets, staff, roles and notif
 | Fast SOP capture | Paste many steps at once; microphone dictation in Hindi / Gujarati / Marathi / English (Chrome, Edge, Android) |
 | Multi-outlet owner dashboard | Outlets tab — checklists done, overdue, temperature alerts, licences, training % per outlet |
 
-Already in Annapurna (not rebuilt): food costing & recipes, auto stock deduction, POS,
+## v2 — the Kitchen SOP app layout and features
+
+`/sop` is now a **Kitchen** home of colour-coded sections (the Kitchen SOP draft's look:
+pastel quick tabs, chrome-yellow contextual Back button, English with Hindi under it,
+floating Back / Top on long pages).
+
+| Section | What it does |
+|---|---|
+| Dish Library (`/sop/dishes`) | Sections with a code, Hindi name, colour, order and *staff can see / managers only*; dish rows with photo, price, Jain tag, food cost % |
+| Dish page (`/sop/<id>`) | Photo carousel, Prep video / Cutting / Audio tabs, Regular ↔ Jain switch (whole SOP swaps; page turns lemon-green), Jain critical points, Accompaniments and Packaging sheets with photos, ingredients, do's / don'ts, numbered steps, plating / packing / allergen notes, "Photo for approval", selective **Share this SOP** (phone share menu, chosen parts and photos, optional read-only link) |
+| Food costing | On each dish (managers): exact amount + rate (₹/kg, /L, /piece, waste %) per ingredient, cost per accompaniment / packaging item, other cost lines → cost to make, food cost % against the target (default 28%), money left per channel after commission. `/sop/costing` lists every dish |
+| Cleaning & Washing, Storage, Hygiene Tips (`/sop/guides/<section>`) | Pages of steps, points, or item + note tables, each with its check frequency; Oil Change Log is a working log |
+| Party list | ~70 event items with quantities, do's / don'ts, send the packing list on WhatsApp |
+| Delivery & Online (`/sop/delivery`) | Our standard (with vehicle fitment chart), own app, Uber, Porter, Zomato, Swiggy — brand-coloured channel buttons, a quick tab per topic |
+| Checklists & Logs | Grouped checklists; staff can't untick, they add a correction note; daily in / out ledger |
+| AMC & Licences | Groups (equipment, safety, pest control, licences, insurance) and service cycles — the next due date is worked out on "Mark serviced" |
+| Directory | Vendors by category — tap to call, save to contacts |
+| Photo log | Plated photos chefs send; managers are notified |
+| Import | A RasoiOS bundle (.json: sections, dishes with photos, guides, playbooks, checklists, AMC, vendors) or a Kitchen SOP HTML file (its dishes and sections — data is read, never run). Safe to run twice |
+
+Not built from the draft: the Community "black book".
+
+Already in Annapurna (not rebuilt): recipes for stock, auto stock deduction, POS,
 aggregator integration, vendor directory (Inventory → Suppliers), multi-outlet.
 
 Not built: AI photo-to-SOP (needs an AI provider key), full offline mode.

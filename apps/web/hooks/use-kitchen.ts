@@ -1,0 +1,144 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type {
+  KitchenGuideDto,
+  KitchenLogDto,
+  LText,
+  SopCategoryDto,
+  SopCostPatchDto,
+  SopCostSettingsDto,
+  VendorDto,
+} from "@nodedr-restaurant/types";
+import { api } from "@/lib/api";
+import type { SopCategoryRow } from "@/hooks/use-sop";
+
+const q = (branchId: string | null) => `branchId=${encodeURIComponent(branchId ?? "")}`;
+
+export interface GuideRow extends Omit<KitchenGuideDto, "frequency" | "target"> {
+  id: string;
+  frequency: Partial<LText> | null;
+  target: Partial<LText> | null;
+  sortOrder: number;
+  updatedByName: string | null;
+  updatedAt: string;
+}
+
+export interface LogRow {
+  id: string;
+  kind: "OIL" | "IN" | "OUT";
+  at: string;
+  item: string | null;
+  qty: string | null;
+  note: string | null;
+  byName: string;
+}
+
+export interface VendorRow extends VendorDto {
+  id: string;
+}
+
+export interface PhotoRow {
+  id: string;
+  url: string;
+  variant: string | null;
+  note: string | null;
+  byName: string;
+  createdAt: string;
+  sop: { id: string; title: LText };
+}
+
+export interface CostOverview {
+  settings: SopCostSettingsDto;
+  dishes: {
+    id: string;
+    title: LText;
+    categoryId: string | null;
+    menuPrice: number | null;
+    variants: {
+      variant: string;
+      total: number | null;
+      ingredients: number;
+      accompaniments: number;
+      packaging: number;
+      extras: number;
+      priced: number;
+      missing: number;
+      foodCostPct: number | null;
+      channels: { name: string; contribution: number | null }[];
+    }[];
+  }[];
+}
+
+export interface ImportResult {
+  categories: number;
+  dishes: number;
+  skipped: number;
+  photos: number;
+  guides: number;
+  playbooks: number;
+  checklists: number;
+  compliance: number;
+  vendors: number;
+  errors: string[];
+}
+
+export const useSopCategories = () =>
+  useQuery({ queryKey: ["sop", "categories"], queryFn: () => api.get<SopCategoryRow[]>("/sop/categories") });
+
+export const useGuides = (section?: string) =>
+  useQuery({
+    queryKey: ["sop", "guides", section ?? "all"],
+    queryFn: () => api.get<GuideRow[]>(`/sop/guides${section ? `?section=${section}` : ""}`),
+  });
+
+export const useKitchenLogs = (branchId: string | null, kind: LogRow["kind"], days = 30) =>
+  useQuery({
+    queryKey: ["sop", "logs", branchId, kind, days],
+    queryFn: () => api.get<LogRow[]>(`/sop/logs?${q(branchId)}&kind=${kind}&days=${days}`),
+    enabled: !!branchId,
+  });
+
+export const useVendors = () => useQuery({ queryKey: ["sop", "vendors"], queryFn: () => api.get<VendorRow[]>("/sop/vendors") });
+
+export const usePhotoLog = (enabled: boolean) =>
+  useQuery({ queryKey: ["sop", "photos"], queryFn: () => api.get<PhotoRow[]>("/sop/photos"), enabled });
+
+export const useCostOverview = (enabled: boolean) =>
+  useQuery({ queryKey: ["sop", "costing"], queryFn: () => api.get<CostOverview>("/sop/costing"), enabled });
+
+export const useCostSettings = (enabled: boolean) =>
+  useQuery({ queryKey: ["sop", "costing", "settings"], queryFn: () => api.get<SopCostSettingsDto>("/sop/costing/settings"), enabled });
+
+export function useKitchenActions(branchId: string | null) {
+  const qc = useQueryClient();
+  const done = () => qc.invalidateQueries({ queryKey: ["sop"] });
+  const useM = <V, R = unknown>(fn: (v: V) => Promise<R>) => useMutation({ mutationFn: fn, onSuccess: done });
+  return {
+    saveCategory: useM((v: { id?: string; dto: SopCategoryDto }) =>
+      v.id ? api.patch(`/sop/categories/${v.id}`, v.dto) : api.post<SopCategoryRow>("/sop/categories", v.dto),
+    ),
+    deleteCategory: useM((id: string) => api.delete(`/sop/categories/${id}`)),
+    importCategories: useM<void, { added: number }>(() => api.post<{ added: number }>("/sop/categories/import")),
+    saveGuide: useM((v: { id?: string; dto: KitchenGuideDto }) =>
+      v.id ? api.patch<GuideRow>(`/sop/guides/${v.id}`, v.dto) : api.post<GuideRow>("/sop/guides", v.dto),
+    ),
+    deleteGuide: useM((id: string) => api.delete(`/sop/guides/${id}`)),
+    importGuides: useM((section?: string) =>
+      api.post<{ added: number }>(`/sop/guides/import${section ? `?section=${section}` : ""}`),
+    ),
+    addLog: useM((dto: KitchenLogDto) => api.post<LogRow>(`/sop/logs?${q(branchId)}`, dto)),
+    deleteLog: useM((id: string) => api.delete(`/sop/logs/${id}?${q(branchId)}`)),
+    saveVendor: useM((v: { id?: string; dto: VendorDto }) =>
+      v.id ? api.patch(`/sop/vendors/${v.id}`, v.dto) : api.post("/sop/vendors", v.dto),
+    ),
+    deleteVendor: useM((id: string) => api.delete(`/sop/vendors/${id}`)),
+    addPhoto: useM((v: { sopId: string; url: string; variant?: string | null; note?: string }) =>
+      api.post(`/sop/sops/${v.sopId}/photos?${q(branchId)}`, { url: v.url, variant: v.variant ?? null, note: v.note }),
+    ),
+    deletePhoto: useM((id: string) => api.delete(`/sop/photos/${id}`)),
+    patchCost: useM((v: { id: string; dto: Partial<SopCostPatchDto> }) => api.patch(`/sop/sops/${v.id}/cost`, v.dto)),
+    saveCostSettings: useM((dto: SopCostSettingsDto) => api.put<SopCostSettingsDto>("/sop/costing/settings", dto)),
+    importFile: useM((file: File) => api.upload<ImportResult>(`/sop/import?${q(branchId)}`, file)),
+  };
+}

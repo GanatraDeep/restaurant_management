@@ -17,7 +17,7 @@ import { useI18n } from "@/lib/i18n/context";
 import { ltext, variantLabel } from "@/lib/sop";
 import { cn } from "@/lib/utils";
 
-function LibraryDialog({ onClose }: { onClose: () => void }) {
+export function LibraryDialog({ onClose }: { onClose: () => void }) {
   const { t, locale } = useI18n();
   const { branchId } = useBranch();
   const { data, isLoading } = useSopLibrary(true);

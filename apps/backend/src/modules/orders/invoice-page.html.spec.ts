@@ -1,6 +1,11 @@
-import { buildInvoicePageHtml, type InvoicePageInput } from './invoice-page.html';
+import {
+  buildInvoicePageHtml,
+  type InvoicePageInput,
+} from './invoice-page.html';
 
-const base = (over: Partial<InvoicePageInput['order']> = {}): InvoicePageInput => ({
+const base = (
+  over: Partial<InvoicePageInput['order']> = {},
+): InvoicePageInput => ({
   nonce: 'abc123',
   restaurantName: 'Spice <Bowl>',
   logoUrl: 'https://cdn.example.com/logo.png',
@@ -63,7 +68,9 @@ describe('web invoice page', () => {
     const due = buildInvoicePageHtml(base({ isProvisional: true }));
     expect(due).toContain('Payment pending');
     expect(due).toContain('upi://pay?pa=spice%40okaxis');
-    const paid = buildInvoicePageHtml(base({ payments: [{ method: 'UPI', amount: 600 }] }));
+    const paid = buildInvoicePageHtml(
+      base({ payments: [{ method: 'UPI', amount: 600 }] }),
+    );
     expect(paid).toContain('✓ Paid');
     expect(paid).toContain('Paid by UPI');
     expect(paid).not.toContain('upi://');
@@ -77,6 +84,8 @@ describe('web invoice page', () => {
   });
 
   it('falls back to initials without a logo', () => {
-    expect(buildInvoicePageHtml({ ...base(), logoUrl: null })).toContain('logo-fallback">S&lt;</div>');
+    expect(buildInvoicePageHtml({ ...base(), logoUrl: null })).toContain(
+      'logo-fallback">S&lt;</div>',
+    );
   });
 });

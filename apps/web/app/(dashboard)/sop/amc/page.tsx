@@ -1,0 +1,18 @@
+"use client";
+
+import { KitchenHeader } from "@/components/kitchen/kit";
+import { ComplianceTab } from "@/components/sop/compliance-tab";
+import { EmptyState } from "@/components/kitchen/kit";
+import { hasPermission, useCurrentUser } from "@/hooks/use-auth";
+
+export default function AmcPage() {
+  const { data: me } = useCurrentUser();
+  if (me && !hasPermission(me.user, "sop.manage")) return <EmptyState title="Managers only" sub="Ask your owner or manager." />;
+  return (
+    <div className="flex flex-col gap-5">
+      <KitchenHeader back={{ href: "/sop", label: "Back to Kitchen" }} eyebrow="Kitchen · managers" title={{ en: "AMC & Licences", hi: "AMC और लाइसेंस" }}
+        sub={{ en: "Equipment service, safety, pest control, licences and insurance — with due dates", hi: "उपकरण सर्विस, सेफ्टी, लाइसेंस — ड्यू डेट के साथ" }} />
+      <ComplianceTab />
+    </div>
+  );
+}

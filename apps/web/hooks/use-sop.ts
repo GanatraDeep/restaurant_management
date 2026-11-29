@@ -2,6 +2,8 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
+  DishCost,
+  SopVariantMedia,
   ChecklistItem,
   ChecklistTemplateDto,
   ComplianceDto,
@@ -21,6 +23,11 @@ export interface SopSummary {
   id: string;
   title: LText;
   category: string | null;
+  categoryId: string | null;
+  menuPrice: string | null;
+  videoUrl: string | null;
+  /** Managers only. */
+  cost?: DishCost;
   variants: string[];
   version: number;
   prepMinutes: number | null;
@@ -34,6 +41,20 @@ export interface SopSummary {
 export interface SopContent {
   title: LText;
   category: string | null;
+  categoryId?: string | null;
+  menuPrice?: string | number | null;
+  description?: Partial<LText> | null;
+  servingFormat?: Partial<LText> | null;
+  photos?: string[];
+  videoUrl?: string | null;
+  cuttingPhotos?: string[];
+  cuttingVideoUrl?: string | null;
+  doList?: LText[];
+  dontList?: LText[];
+  packingNotes?: Partial<LText> | null;
+  allergenNotes?: Partial<LText> | null;
+  variantMedia?: Record<string, SopVariantMedia>;
+  costExtras?: { label: string; amount: number }[];
   yieldText: string | null;
   prepMinutes: number | null;
   variants: string[];
@@ -54,6 +75,19 @@ export interface SopFull extends SopContent {
   shareToken: string | null;
   updatedByName: string | null;
   myAck: { quizScore: number | null; quizTotal: number | null; acknowledgedAt: string } | null;
+  sopCategory: SopCategoryRow | null;
+  /** Managers only. */
+  cost?: DishCost;
+}
+
+export interface SopCategoryRow {
+  id: string;
+  name: LText;
+  code: string | null;
+  color: string | null;
+  sortOrder: number;
+  staffVisible: boolean;
+  dishCount?: number;
 }
 
 export interface PublicSop extends SopContent {
@@ -70,7 +104,7 @@ export interface SopVersionRow {
 
 export interface LibraryResponse {
   sops: { key: string; title: LText; category?: string; variants: string[]; steps: number; added: boolean }[];
-  counts: { checklists: number; playbooks: number; compliance: number };
+  counts: { checklists: number; playbooks: number; compliance: number; guides: number; categories: number };
 }
 
 export interface ChecklistEntry {
@@ -79,6 +113,7 @@ export interface ChecklistEntry {
   note?: string;
   by: string;
   at: string;
+  corrections?: { text: string; by: string; at: string }[];
 }
 
 export interface ChecklistToday {
@@ -134,6 +169,8 @@ export interface ComplianceRow {
   remindDays: number;
   cost: number | null;
   notes: string | null;
+  group: string | null;
+  cycle: string | null;
   daysLeft: number | null;
   overdue: boolean;
   dueSoon: boolean;
@@ -232,8 +269,8 @@ export function useSopActions(branchId: string | null) {
     share: useM((id: string) => api.post<{ shareToken: string }>(`/sop/sops/${id}/share`)),
     unshare: useM((id: string) => api.delete(`/sop/sops/${id}/share`)),
     importSops: useM((keys: string[]) => api.post<{ added: number }>("/sop/library/import", { keys })),
-    tick: useM((v: { templateId: string; itemId: string; ok?: boolean; value?: number | null; note?: string }) =>
-      api.post(`/sop/checklists/${v.templateId}/tick?${q(branchId)}`, { itemId: v.itemId, ok: v.ok, value: v.value, note: v.note }),
+    tick: useM((v: { templateId: string; itemId: string; ok?: boolean; value?: number | null; note?: string; correction?: string }) =>
+      api.post(`/sop/checklists/${v.templateId}/tick?${q(branchId)}`, { itemId: v.itemId, ok: v.ok, value: v.value, note: v.note, correction: v.correction }),
     ),
     saveTemplate: useM((v: { id?: string; dto: ChecklistTemplateDto }) =>
       v.id ? api.patch(`/sop/checklists/${v.id}?${q(branchId)}`, v.dto) : api.post(`/sop/checklists?${q(branchId)}`, v.dto),
@@ -248,7 +285,7 @@ export function useSopActions(branchId: string | null) {
     saveCompliance: useM((v: { id?: string; dto: ComplianceDto }) =>
       v.id ? api.patch(`/sop/compliance/${v.id}?${q(branchId)}`, v.dto) : api.post(`/sop/compliance?${q(branchId)}`, v.dto),
     ),
-    renewCompliance: useM((v: { id: string; expiresOn: string; issuedOn?: string; cost?: number | null }) =>
+    renewCompliance: useM((v: { id: string; expiresOn?: string; issuedOn?: string; cost?: number | null }) =>
       api.post(`/sop/compliance/${v.id}/renew?${q(branchId)}`, { expiresOn: v.expiresOn, issuedOn: v.issuedOn, cost: v.cost }),
     ),
     deleteCompliance: useM((id: string) => api.delete(`/sop/compliance/${id}?${q(branchId)}`)),

@@ -348,5 +348,9 @@
   "sop.pb.ch.OWN_DELIVERY": "પોતાની ડિલિવરી",
   "sop.pb.ch.TAKEAWAY": "ટેકઅવે",
   "sop.pb.ch.DINE_IN": "ડાઇન-ઇન",
-  "sop.pb.ch.OTHER": "અન્ય"
+  "sop.pb.ch.OTHER": "અન્ય",
+  "sop.pb.ch.HOUSE": "અમારું ડિલિવરી ધોરણ",
+  "sop.pb.ch.OWN_APP": "પોતાની એપ",
+  "sop.pb.ch.UBER": "Uber",
+  "sop.pb.ch.PORTER": "Porter"
 }

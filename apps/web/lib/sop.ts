@@ -34,21 +34,27 @@ function change(variants: Record<string, VariantChange> | undefined, variant: st
 }
 
 /** Ingredients as cooked for a variant (null = Regular): omitted ones drop out, swaps replace the text. */
+/** A line that exists only in some variants (e.g. a Jain-only step) is hidden elsewhere. */
+const onlyElsewhere = (line: { only?: string[] }, variant: string | null) =>
+  !!line.only?.length && (!variant || !line.only.includes(variant));
+
 export function ingredientsFor(list: SopIngredient[], variant: string | null, lang: string): ShownLine<SopIngredient>[] {
   return list.flatMap((line) => {
+    if (onlyElsewhere(line, variant)) return [];
     const c = change(line.variants, variant);
     if (c?.omit) return [];
     const swapped = c?.text && ltext(c.text as LText, lang);
-    return [{ line, text: swapped || ltext(line.name, lang), qty: c?.qty || line.qty, changed: !!(swapped || c?.qty) }];
+    return [{ line, text: swapped || ltext(line.name, lang), qty: c?.qty || line.qty, changed: !!(swapped || c?.qty || (variant && line.only?.length)) }];
   });
 }
 
 export function stepsFor(list: SopStep[], variant: string | null, lang: string): ShownLine<SopStep>[] {
   return list.flatMap((line) => {
+    if (onlyElsewhere(line, variant)) return [];
     const c = change(line.variants, variant);
     if (c?.omit) return [];
     const swapped = c?.text && ltext(c.text as LText, lang);
-    return [{ line, text: swapped || ltext(line.text, lang), changed: !!swapped }];
+    return [{ line, text: swapped || ltext(line.text, lang), changed: !!(swapped || (variant && line.only?.length)) }];
   });
 }
 

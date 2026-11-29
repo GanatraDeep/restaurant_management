@@ -22,6 +22,9 @@ import { NATIVE_SELECT } from "./ltext-field";
 const errMsg = (e: unknown) => (e instanceof ApiError ? e.message : "Something went wrong");
 const d10 = (s: string | null) => (s ? s.slice(0, 10) : "");
 
+const AMC_GROUPS = ["Equipment & Appliances", "Safety & Fire", "Pest Control & Deep Cleaning", "Licences & Compliance", "Insurance"];
+const CYCLES: Record<string, string> = { NONE: "No fixed cycle", MONTHLY: "Every month", QUARTERLY: "Every 3 months", HALF_YEARLY: "Every 6 months", YEARLY: "Every year" };
+
 function ComplianceDialog({ item, onClose }: { item?: ComplianceRow; onClose: () => void }) {
   const { t } = useI18n();
   const { branchId } = useBranch();
@@ -37,6 +40,8 @@ function ComplianceDialog({ item, onClose }: { item?: ComplianceRow; onClose: ()
     remindDays: String(item?.remindDays ?? 30),
     cost: item?.cost != null ? String(item.cost) : "",
     notes: item?.notes ?? "",
+    group: item?.group ?? "",
+    cycle: item?.cycle ?? "NONE",
   });
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setF({ ...f, [k]: e.target.value });
 
@@ -56,6 +61,8 @@ function ComplianceDialog({ item, onClose }: { item?: ComplianceRow; onClose: ()
           remindDays: Math.max(1, Number(f.remindDays) || 30),
           cost: f.cost ? Number(f.cost) : null,
           notes: f.notes || undefined,
+          group: f.group.trim() || undefined,
+          cycle: f.cycle as ComplianceDto["cycle"],
         },
       },
       { onSuccess: () => { toast.success(t("sop.saved")); onClose(); }, onError: (e) => toast.error(errMsg(e)) },
@@ -81,6 +88,17 @@ function ComplianceDialog({ item, onClose }: { item?: ComplianceRow; onClose: ()
           <div className="flex flex-col gap-1.5"><Label htmlFor="lc-iss">{t("sop.lc.issued")}</Label><Input id="lc-iss" type="date" value={f.issuedOn} onChange={set("issuedOn")} /></div>
           <div className="flex flex-col gap-1.5"><Label htmlFor="lc-exp">{t("sop.lc.expires")}</Label><Input id="lc-exp" type="date" value={f.expiresOn} onChange={set("expiresOn")} /></div>
           <div className="flex flex-col gap-1.5"><Label htmlFor="lc-rem">{t("sop.lc.remindDays")}</Label><Input id="lc-rem" inputMode="numeric" value={f.remindDays} onChange={set("remindDays")} /></div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="lc-group">Group</Label>
+            <Input id="lc-group" list="lc-groups" value={f.group} onChange={set("group")} placeholder="Equipment & Appliances" />
+            <datalist id="lc-groups">{AMC_GROUPS.map((g) => <option key={g} value={g} />)}</datalist>
+          </div>
+          <label className="flex flex-col gap-1.5 text-sm">
+            Service / renewal cycle
+            <select className={NATIVE_SELECT} value={f.cycle} onChange={set("cycle")}>
+              {Object.entries(CYCLES).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+            </select>
+          </label>
           <div className="flex flex-col gap-1.5 sm:col-span-2"><Label htmlFor="lc-notes">{t("sop.lc.notes")}</Label><Textarea id="lc-notes" rows={2} value={f.notes} onChange={set("notes")} /></div>
         </div>
         <DialogFooter>
@@ -98,23 +116,27 @@ function RenewDialog({ item, onClose }: { item: ComplianceRow; onClose: () => vo
   const { renewCompliance } = useSopActions(branchId);
   const nextYear = new Date();
   nextYear.setFullYear(nextYear.getFullYear() + 1);
-  const [expiresOn, setExpiresOn] = useState(nextYear.toISOString().slice(0, 10));
+  const cyc = item.cycle && item.cycle !== "NONE" ? item.cycle : null;
+  // With a cycle the next due date is worked out from today; it can still be typed.
+  const [expiresOn, setExpiresOn] = useState(cyc ? "" : nextYear.toISOString().slice(0, 10));
   const [cost, setCost] = useState("");
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader><DialogTitle>{t("sop.lc.renewTitle", { name: item.name })}</DialogTitle></DialogHeader>
         <div className="flex flex-col gap-3">
-          <div className="flex flex-col gap-1.5"><Label htmlFor="rn-exp">{t("sop.lc.newExpiry")}</Label><Input id="rn-exp" type="date" value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} /></div>
+          <div className="flex flex-col gap-1.5"><Label htmlFor="rn-exp">{t("sop.lc.newExpiry")}</Label><Input id="rn-exp" type="date" value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} />
+            {cyc && !expiresOn && <p className="text-xs text-muted-foreground">Leave empty: next due {CYCLES[cyc].toLowerCase()} from today.</p>}
+          </div>
           <div className="flex flex-col gap-1.5"><Label htmlFor="rn-cost">{t("sop.lc.cost")}</Label><Input id="rn-cost" inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} /></div>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>{t("common.cancel")}</Button>
           <Button
-            disabled={!expiresOn || renewCompliance.isPending}
+            disabled={(!expiresOn && !cyc) || renewCompliance.isPending}
             onClick={() =>
               renewCompliance.mutate(
-                { id: item.id, expiresOn, cost: cost ? Number(cost) : undefined },
+                { id: item.id, expiresOn: expiresOn || undefined, cost: cost ? Number(cost) : undefined },
                 { onSuccess: () => { toast.success(t("sop.lc.renewed")); onClose(); }, onError: (e) => toast.error(errMsg(e)) },
               )
             }
@@ -165,15 +187,20 @@ export function ComplianceTab() {
           <p className="text-sm text-muted-foreground">{t("sop.lc.empty")}</p>
         </Card>
       ) : (
+        Object.entries(
+          data.reduce<Record<string, ComplianceRow[]>>((acc, c) => ({ ...acc, [c.group || "Other"]: [...(acc[c.group || "Other"] ?? []), c] }), {}),
+        ).map(([group, rows]) => (
+        <section key={group} className="flex flex-col gap-1.5">
+        <h3 className="font-mono text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{group} · {rows.length}</h3>
         <Card className="flex flex-col divide-y divide-border p-0">
-          {data.map((c) => {
+          {rows.map((c) => {
             const s = status(c);
             return (
               <div key={c.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-3">
                 <div className="min-w-0 flex-1">
                   <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium text-foreground">
                     {c.name}
-                    <span className="text-xs font-normal text-muted-foreground">{t(`sop.lc.k.${c.kind}`)}</span>
+                    <span className="text-xs font-normal text-muted-foreground">{t(`sop.lc.k.${c.kind}`)}{c.cycle && c.cycle !== "NONE" ? ` · ${CYCLES[c.cycle]?.toLowerCase()}` : ""}</span>
                     <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium sm:hidden", s.cls)}>{s.label}</span>
                   </p>
                   <p className="text-xs text-muted-foreground">
@@ -193,6 +220,8 @@ export function ComplianceTab() {
             );
           })}
         </Card>
+        </section>
+        ))
       )}
       {editing && <ComplianceDialog item={editing === "new" ? undefined : editing} onClose={() => setEditing(null)} />}
       {renewing && <RenewDialog item={renewing} onClose={() => setRenewing(null)} />}

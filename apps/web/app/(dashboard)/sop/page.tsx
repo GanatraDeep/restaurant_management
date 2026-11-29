@@ -1,64 +1,153 @@
 "use client";
 
+import { AlertTriangle, FileUp, Search } from "lucide-react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense } from "react";
-import { ChecklistsTab } from "@/components/sop/checklists-tab";
-import { ComplianceTab } from "@/components/sop/compliance-tab";
-import { PlaybooksTab } from "@/components/sop/playbooks-tab";
-import { SopsTab } from "@/components/sop/sops-tab";
-import { OverviewTab, TrainingTab } from "@/components/sop/training-tab";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Suspense, useEffect, useMemo, useState } from "react";
+import { Bi, KitchenHeader, QuickGrid, QuickTab, useBi, VegMark } from "@/components/kitchen/kit";
+import { ImportDialog, SetupCard } from "@/components/kitchen/setup";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { hasPermission, useCurrentUser } from "@/hooks/use-auth";
-import { useI18n } from "@/lib/i18n/context";
+import { useBranch } from "@/hooks/use-branch";
+import { useGuides, useSopCategories } from "@/hooks/use-kitchen";
+import { useChecklistsToday, useCompliance, useSops } from "@/hooks/use-sop";
+import { GUIDE_SECTION_META, KITCHEN_SECTIONS } from "@/lib/kitchen";
 
-const TABS = ["sops", "checklists", "playbooks", "licences", "training", "overview"] as const;
-type Tab = (typeof TABS)[number];
-const MANAGER_ONLY: Tab[] = ["licences", "training", "overview"];
+/** Old ?tab= links (notifications, bookmarks) → the new section pages. */
+const LEGACY_TABS: Record<string, string> = {
+  sops: "/sop/dishes",
+  checklists: "/sop/checklists",
+  playbooks: "/sop/delivery",
+  licences: "/sop/amc",
+  training: "/sop/training",
+  overview: "/sop/training?tab=overview",
+};
 
-function KitchenSops() {
-  const { t } = useI18n();
+function KitchenHome() {
   const router = useRouter();
   const params = useSearchParams();
+  const legacy = params.get("tab");
+  useEffect(() => {
+    if (legacy && LEGACY_TABS[legacy]) router.replace(LEGACY_TABS[legacy]);
+  }, [legacy, router]);
+
   const { data: me } = useCurrentUser();
-  const canManage = hasPermission(me?.user, "sop.manage");
-  const tabs = TABS.filter((x) => canManage || !MANAGER_ONLY.includes(x));
-  const asked = params.get("tab") as Tab | null;
-  const tab: Tab = asked && tabs.includes(asked) ? asked : "sops";
+  const manager = hasPermission(me?.user, "sop.manage");
+  const { branchId } = useBranch();
+  const { data: sops } = useSops();
+  const { data: cats } = useSopCategories();
+  const { data: guides } = useGuides();
+  const { data: today } = useChecklistsToday(branchId);
+  const { data: compliance } = useCompliance(branchId, manager);
+  const { main } = useBi();
+  const [q, setQ] = useState("");
+  const [importOpen, setImportOpen] = useState(false);
+
+  const unread = sops?.filter((s) => !s.readCurrent).length ?? 0;
+  const lists = today?.checklists ?? [];
+  const overdueLists = lists.filter((c) => c.overdue).length;
+  const amcAlerts = compliance?.filter((c) => c.overdue || c.dueSoon).length ?? 0;
+  const amcOverdue = compliance?.filter((c) => c.overdue).length ?? 0;
+  const guideCount = (section: string) => guides?.filter((g) => g.section === section).length ?? 0;
+
+  const results = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    if (needle.length < 2) return null;
+    const match = (t: Record<string, string | undefined>) => Object.values(t).some((v) => v?.toLowerCase().includes(needle));
+    return {
+      dishes: (sops ?? []).filter((s) => match(s.title)).slice(0, 12),
+      pages: (guides ?? []).filter((g) => match(g.title as Record<string, string>)).slice(0, 8),
+    };
+  }, [q, sops, guides]);
+
+  const meta: Record<string, React.ReactNode> = {
+    dishes: sops ? `${sops.length} dishes · ${cats?.length ?? 0} sections${unread ? ` · ${unread} to read` : ""}` : null,
+    cleaning: `${guideCount("CLEANING")} topics`,
+    storage: `${guideCount("STORAGE")} tables`,
+    hygiene: `${guideCount("HYGIENE")} checks`,
+    party: guideCount("PARTY") ? "Ready to pack" : "Not set up",
+    checklists: lists.length ? `${lists.filter((c) => c.completed).length}/${lists.length} done today` : "No checklists yet",
+    amc: compliance ? `${compliance.length} items${amcAlerts ? ` · ${amcAlerts} due` : ""}` : null,
+  };
+  const badge = (key: string) => {
+    const n = key === "dishes" ? unread : key === "checklists" ? overdueLists : key === "amc" ? amcAlerts : 0;
+    return n ? <span className="rounded-full bg-[#C9524F] px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">{n}</span> : undefined;
+  };
+
+  const empty = manager && sops?.length === 0 && guides?.length === 0;
 
   return (
     <div className="flex flex-col gap-5">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">{t("nav.sop")}</h1>
-        <p className="text-sm text-muted-foreground">{t("sop.subtitle")}</p>
+      <KitchenHeader
+        eyebrow="RasoiOS · Kitchen SOPs"
+        title={{ en: "Kitchen", hi: "किचन" }}
+        sub={{ en: "Recipes, hygiene, checklists and delivery — in your language", hi: "रेसिपी, हाइजीन, चेकलिस्ट और डिलीवरी — आपकी भाषा में" }}
+        actions={manager ? <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setImportOpen(true)}><FileUp className="h-4 w-4" /> Import</Button> : undefined}
+      />
+
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Input className="h-11 rounded-full pl-10" placeholder="Search dishes and pages… / डिश खोजें…" aria-label="Search the kitchen" value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
-      <Tabs value={tab} onValueChange={(v) => router.replace(`/sop?tab=${v}`, { scroll: false })}>
-        {/* Scrolls sideways on phones instead of squeezing six labels together. */}
-        <div className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden">
-          <TabsList className="h-10 w-max max-w-none justify-start">
-            {tabs.map((x) => (
-              <TabsTrigger key={x} value={x} className="h-full flex-none px-3.5">{t(`sop.tab.${x}`)}</TabsTrigger>
-            ))}
-          </TabsList>
+
+      {(amcOverdue > 0 || overdueLists > 0) && !results && (
+        <div className="flex flex-col gap-1 rounded-xl border border-[#C9524F] bg-[#FBEAE3] p-3 text-sm text-[#7A2610] dark:bg-[#3a1d18] dark:text-[#f2a19e]">
+          {amcOverdue > 0 && (
+            <Link href="/sop/amc" className="flex items-center gap-2 font-semibold"><AlertTriangle className="h-4 w-4" /> {amcOverdue} AMC / licence item{amcOverdue === 1 ? "" : "s"} overdue</Link>
+          )}
+          {overdueLists > 0 && (
+            <Link href="/sop/checklists" className="flex items-center gap-2 font-semibold"><AlertTriangle className="h-4 w-4" /> {overdueLists} checklist{overdueLists === 1 ? "" : "s"} not done on time</Link>
+          )}
         </div>
-        <TabsContent value="sops" className="pt-2"><SopsTab canManage={canManage} /></TabsContent>
-        <TabsContent value="checklists" className="pt-2"><ChecklistsTab canManage={canManage} /></TabsContent>
-        <TabsContent value="playbooks" className="pt-2"><PlaybooksTab canManage={canManage} /></TabsContent>
-        {canManage && (
-          <>
-            <TabsContent value="licences" className="pt-2"><ComplianceTab /></TabsContent>
-            <TabsContent value="training" className="pt-2"><TrainingTab /></TabsContent>
-            <TabsContent value="overview" className="pt-2"><OverviewTab /></TabsContent>
-          </>
-        )}
-      </Tabs>
+      )}
+
+      {results ? (
+        <div className="flex flex-col gap-2">
+          {results.dishes.length === 0 && results.pages.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">Nothing matches “{q}”.</p>}
+          {results.dishes.map((s) => (
+            <Link key={s.id} href={`/sop/${s.id}`} className="flex items-center gap-3 rounded-xl border border-border bg-card p-2.5 hover:bg-secondary/50">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-secondary">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                {s.coverUrl ? <img src={s.coverUrl} alt="" className="h-full w-full object-cover" /> : <VegMark className="text-sm opacity-50" />}
+              </span>
+              <Bi t={s.title} className="text-sm font-semibold" />
+            </Link>
+          ))}
+          {results.pages.map((g) => (
+            <Link key={g.id} href={`/sop/guides/${g.section.toLowerCase()}?g=${g.id}`} className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card p-3 hover:bg-secondary/50">
+              <Bi t={g.title} className="text-sm font-semibold" />
+              <span className="text-xs text-muted-foreground">{main(GUIDE_SECTION_META[g.section]?.title)}</span>
+            </Link>
+          ))}
+        </div>
+      ) : (
+        <>
+          {empty && <SetupCard onImport={() => setImportOpen(true)} />}
+          <QuickGrid wide>
+            {KITCHEN_SECTIONS.filter((s) => manager || !s.managerOnly).map((s, i) => (
+              <QuickTab
+                key={s.key}
+                href={s.href}
+                title={s.title}
+                meta={meta[s.key] ?? main(s.sub)}
+                toneKey={s.tone}
+                featured={i === 0}
+                badge={badge(s.key)}
+              />
+            ))}
+          </QuickGrid>
+        </>
+      )}
+      <ImportDialog open={importOpen} onClose={() => setImportOpen(false)} />
     </div>
   );
 }
 
-export default function KitchenSopsPage() {
+export default function KitchenPage() {
   return (
     <Suspense>
-      <KitchenSops />
+      <KitchenHome />
     </Suspense>
   );
 }

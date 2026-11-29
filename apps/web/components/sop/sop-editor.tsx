@@ -18,6 +18,8 @@ import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   SOP_VARIANT_PRESETS,
+  type SopLine,
+  type SopVariantMedia,
   type SopDto,
   type SopLang,
   type VariantChange,
@@ -29,6 +31,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useBranch } from "@/hooks/use-branch";
 import { uploadSopAudio, uploadSopPhoto, useSopActions, type SopFull } from "@/hooks/use-sop";
+import { useSopCategories } from "@/hooks/use-kitchen";
 import { ApiError } from "@/lib/api";
 import { useI18n } from "@/lib/i18n/context";
 import { variantKeyOf, variantLabel } from "@/lib/sop";
@@ -38,22 +41,32 @@ import { LANG_LABEL } from "./sop-view";
 
 const errMsg = (e: unknown) => (e instanceof ApiError ? e.message : "Something went wrong");
 
-type VDraft = { mode: "same" | "omit" | "swap"; text: LDraft; qty: string };
-interface IngDraft { name: LDraft; qty: string; unit: string; variants: Record<string, VDraft> }
+type VDraft = { mode: "same" | "omit" | "swap" | "only"; text: LDraft; qty: string };
+/** Fields the editor doesn't show but must keep (costing rates, exact amounts). */
+type Keep = Record<string, unknown>;
+interface IngDraft { name: LDraft; qty: string; unit: string; variants: Record<string, VDraft>; keep: Keep }
 interface StepDraft { text: LDraft; minutes: string; photoUrl: string; critical: boolean; variants: Record<string, VDraft> }
-interface LineDraft { name: LDraft; qty: string }
+interface LineDraft { name: LDraft; qty: string; details: LDraft; photos: string[]; keep: Keep; variants: Record<string, VDraft> }
 interface QuizDraft { q: LDraft; options: LDraft[]; answer: number }
 
-const toVDrafts = (v?: Record<string, VariantChange>): Record<string, VDraft> =>
-  Object.fromEntries(
-    Object.entries(v ?? {}).map(([k, c]) => [k, { mode: c.omit ? "omit" : "swap", text: c.text ?? {}, qty: c.qty ?? "" }]),
-  );
+const toVDrafts = (v?: Record<string, VariantChange>, only?: string[]): Record<string, VDraft> => ({
+  ...Object.fromEntries(
+    Object.entries(v ?? {}).map(([k, c]) => [k, { mode: c.omit ? "omit" : "swap", text: c.text ?? {}, qty: c.qty ?? "" } as VDraft]),
+  ),
+  ...Object.fromEntries((only ?? []).map((k) => [k, { mode: "only", text: {}, qty: "" } as VDraft])),
+});
+
+/** Variants where this line is the only one shown (e.g. a Jain-only step). */
+const onlyOf = (v: Record<string, VDraft>, keep: string[]) => {
+  const only = keep.filter((k) => v[k]?.mode === "only");
+  return only.length ? { only } : {};
+};
 
 function fromVDrafts(v: Record<string, VDraft>, keep: string[]): Record<string, VariantChange> | undefined {
   const out: Record<string, VariantChange> = {};
   for (const k of keep) {
     const d = v[k];
-    if (!d || d.mode === "same") continue;
+    if (!d || d.mode === "same" || d.mode === "only") continue;
     if (d.mode === "omit") out[k] = { omit: true };
     else {
       const text = toLText(d.text);
@@ -64,7 +77,19 @@ function fromVDrafts(v: Record<string, VDraft>, keep: string[]): Record<string, 
 }
 
 const emptyStep = (): StepDraft => ({ text: {}, minutes: "", photoUrl: "", critical: false, variants: {} });
-const emptyIng = (): IngDraft => ({ name: {}, qty: "", unit: "", variants: {} });
+const emptyIng = (): IngDraft => ({ name: {}, qty: "", unit: "", variants: {}, keep: {} });
+const emptyLine = (): LineDraft => ({ name: {}, qty: "", details: {}, photos: [], keep: {}, variants: {} });
+const COST_KEYS = ["costQty", "costUnit", "rate", "wastePct"] as const;
+const pick = (o: object, keys: readonly string[]): Keep =>
+  Object.fromEntries(Object.entries(o).filter(([k, v]) => keys.includes(k) && v !== undefined));
+const toLine = (p: SopLine): LineDraft => ({
+  name: p.name,
+  qty: p.qty ?? "",
+  details: p.details ?? {},
+  photos: p.photos ?? [],
+  keep: pick(p, ["cost"]),
+  variants: toVDrafts(undefined, p.only),
+});
 
 function move<T>(list: T[], i: number, by: number): T[] {
   const j = i + by;
@@ -123,6 +148,7 @@ function VariantChanges({
                 <option value="same">{t("sop.ed.same")}</option>
                 <option value="omit">{t("sop.ed.omit")}</option>
                 <option value="swap">{t("sop.ed.swap")}</option>
+                <option value="only">{t("sop.ed.onlyHere", { variant: variantLabel(k) })}</option>
               </select>
               {withQty && d.mode === "swap" && (
                 <Input className="h-9 w-24" placeholder={t("sop.ed.qty")} aria-label={`${variantLabel(k)} ${t("sop.ed.qty")}`} value={d.qty} onChange={(e) => set({ qty: e.target.value })} />
@@ -168,6 +194,48 @@ function PhotoButton({ url, onChange, label }: { url: string; onChange: (url: st
       <Button type="button" variant="outline" size="sm" className="gap-1.5" disabled={busy} onClick={() => ref.current?.click()}>
         <ImagePlus className="h-4 w-4" /> {busy ? "…" : label}
       </Button>
+    </div>
+  );
+}
+
+/** Several photos (carousel, cutting photos, packaging): add or remove. */
+export function PhotoList({ label, photos, onChange, max = 20 }: { label: string; photos: string[]; onChange: (p: string[]) => void; max?: number }) {
+  const ref = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const pick = async (files: FileList | null) => {
+    if (!files?.length) return;
+    setBusy(true);
+    try {
+      const urls: string[] = [];
+      for (const f of Array.from(files).slice(0, max - photos.length)) urls.push((await uploadSopPhoto(f)).url);
+      onChange([...photos, ...urls]);
+    } catch (e) {
+      toast.error(errMsg(e));
+    } finally {
+      setBusy(false);
+      if (ref.current) ref.current.value = "";
+    }
+  };
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label>{label}</Label>
+      <div className="flex flex-wrap items-center gap-2">
+        {photos.map((u, i) => (
+          <div key={u + i} className="relative">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={u} alt="" className="h-16 w-16 rounded-lg border border-border object-cover" />
+            <button type="button" aria-label={`Remove ${label} ${i + 1}`} onClick={() => onChange(photos.filter((_, j) => j !== i))} className="absolute -right-1.5 -top-1.5 rounded-full bg-destructive p-0.5 text-white">
+              <X className="h-3 w-3" />
+            </button>
+          </div>
+        ))}
+        <input ref={ref} type="file" accept="image/*" multiple className="hidden" onChange={(e) => pick(e.target.files)} />
+        {photos.length < max && (
+          <Button type="button" variant="outline" size="sm" className="h-16 gap-1.5 border-dashed" disabled={busy} onClick={() => ref.current?.click()}>
+            <ImagePlus className="h-4 w-4" /> {busy ? "…" : "Add"}
+          </Button>
+        )}
+      </div>
     </div>
   );
 }
@@ -244,7 +312,7 @@ function AudioNote({ url, onChange }: { url: string; onChange: (url: string) => 
   );
 }
 
-export function SopEditor({ sop }: { sop?: SopFull }) {
+export function SopEditor({ sop, initialCategoryId }: { sop?: SopFull; initialCategoryId?: string }) {
   const { t, locale } = useI18n();
   const router = useRouter();
   const { branchId } = useBranch();
@@ -258,20 +326,36 @@ export function SopEditor({ sop }: { sop?: SopFull }) {
   const [category, setCategory] = useState(sop?.category ?? "");
   const [yieldText, setYieldText] = useState(sop?.yieldText ?? "");
   const [prep, setPrep] = useState(sop?.prepMinutes ? String(sop.prepMinutes) : "");
-  const [coverUrl, setCoverUrl] = useState(sop?.coverUrl ?? "");
+  const [coverUrl] = useState(sop?.coverUrl ?? "");
   const [audioUrl, setAudioUrl] = useState(sop?.audioUrl ?? "");
   const [variants, setVariants] = useState<string[]>(sop?.variants ?? []);
   const [customVariant, setCustomVariant] = useState("");
   const [ings, setIngs] = useState<IngDraft[]>(
-    sop?.ingredients.map((i) => ({ name: i.name, qty: i.qty ?? "", unit: i.unit ?? "", variants: toVDrafts(i.variants) })) ?? [emptyIng()],
+    sop?.ingredients.map((i) => ({
+      name: i.name, qty: i.qty ?? "", unit: i.unit ?? "", variants: toVDrafts(i.variants, i.only), keep: pick(i, COST_KEYS),
+    })) ?? [emptyIng()],
   );
   const [steps, setSteps] = useState<StepDraft[]>(
     sop?.steps.map((s) => ({
-      text: s.text, minutes: s.minutes ? String(s.minutes) : "", photoUrl: s.photoUrl ?? "", critical: !!s.critical, variants: toVDrafts(s.variants),
+      text: s.text, minutes: s.minutes ? String(s.minutes) : "", photoUrl: s.photoUrl ?? "", critical: !!s.critical, variants: toVDrafts(s.variants, s.only),
     })) ?? [emptyStep()],
   );
-  const [packaging, setPackaging] = useState<LineDraft[]>(sop?.packaging.map((p) => ({ name: p.name, qty: p.qty ?? "" })) ?? []);
-  const [accomp, setAccomp] = useState<LineDraft[]>(sop?.accompaniments.map((p) => ({ name: p.name, qty: p.qty ?? "" })) ?? []);
+  const [packaging, setPackaging] = useState<LineDraft[]>(sop?.packaging.map(toLine) ?? []);
+  const [accomp, setAccomp] = useState<LineDraft[]>(sop?.accompaniments.map(toLine) ?? []);
+  const [categoryId, setCategoryId] = useState(sop?.categoryId ?? initialCategoryId ?? "");
+  const [menuPrice, setMenuPrice] = useState(sop?.menuPrice != null ? String(Number(sop.menuPrice)) : "");
+  const [description, setDescription] = useState<LDraft>(sop?.description ?? {});
+  const [servingFormat, setServingFormat] = useState<LDraft>(sop?.servingFormat ?? {});
+  const [photos, setPhotos] = useState<string[]>(sop?.photos?.length ? sop.photos : sop?.coverUrl ? [sop.coverUrl] : []);
+  const [videoUrl, setVideoUrl] = useState(sop?.videoUrl ?? "");
+  const [cuttingPhotos, setCuttingPhotos] = useState<string[]>(sop?.cuttingPhotos ?? []);
+  const [cuttingVideoUrl, setCuttingVideoUrl] = useState(sop?.cuttingVideoUrl ?? "");
+  const [doList, setDoList] = useState<LDraft[]>(sop?.doList ?? []);
+  const [dontList, setDontList] = useState<LDraft[]>(sop?.dontList ?? []);
+  const [packingNotes, setPackingNotes] = useState<LDraft>(sop?.packingNotes ?? {});
+  const [allergenNotes, setAllergenNotes] = useState<LDraft>(sop?.allergenNotes ?? {});
+  const [variantMedia, setVariantMedia] = useState<Record<string, SopVariantMedia>>(sop?.variantMedia ?? {});
+  const { data: categories } = useSopCategories();
   const [plating, setPlating] = useState<LDraft>(sop?.plating ?? {});
   const [quiz, setQuiz] = useState<QuizDraft[]>(sop?.quiz.map((q) => ({ q: q.q, options: q.options, answer: q.answer })) ?? []);
   const [changeNote, setChangeNote] = useState("");
@@ -306,10 +390,24 @@ export function SopEditor({ sop }: { sop?: SopFull }) {
         ...(s.photoUrl ? { photoUrl: s.photoUrl } : {}),
         ...(s.critical ? { critical: true } : {}),
         ...(fromVDrafts(s.variants, variants) ? { variants: fromVDrafts(s.variants, variants) } : {}),
+        ...onlyOf(s.variants, variants),
       }];
     });
-    if (!stepsOut.length) return t("sop.ed.needStep");
-    const lines = (l: LineDraft[]) => l.flatMap((p) => { const name = toLText(p.name); return name ? [{ name, ...(p.qty.trim() ? { qty: p.qty.trim() } : {}) }] : []; });
+    const lines = (l: LineDraft[]) =>
+      l.flatMap((p) => {
+        const name = toLText(p.name);
+        if (!name) return [];
+        const details = toLText(p.details);
+        return [{
+          ...p.keep,
+          name,
+          ...(p.qty.trim() ? { qty: p.qty.trim() } : {}),
+          ...(details ? { details } : {}),
+          ...(p.photos.length ? { photos: p.photos } : {}),
+          ...onlyOf(p.variants, variants),
+        }];
+      });
+    const ltList = (l: LDraft[]) => l.map(toLText).filter((x): x is NonNullable<typeof x> => !!x);
     const quizOut = [];
     for (const [i, q] of quiz.entries()) {
       const qt = toLText(q.q);
@@ -321,7 +419,6 @@ export function SopEditor({ sop }: { sop?: SopFull }) {
     const platingOut = toLText(plating);
     return {
       title: tl,
-      category: category.trim() || undefined,
       yieldText: yieldText.trim() || undefined,
       prepMinutes: Number(prep) > 0 ? Math.round(Number(prep)) : undefined,
       variants,
@@ -329,7 +426,14 @@ export function SopEditor({ sop }: { sop?: SopFull }) {
         const name = toLText(i.name);
         if (!name) return [];
         const v = fromVDrafts(i.variants, variants);
-        return [{ name, ...(i.qty.trim() ? { qty: i.qty.trim() } : {}), ...(i.unit.trim() ? { unit: i.unit.trim() } : {}), ...(v ? { variants: v } : {}) }];
+        return [{
+          ...i.keep,
+          name,
+          ...(i.qty.trim() ? { qty: i.qty.trim() } : {}),
+          ...(i.unit.trim() ? { unit: i.unit.trim() } : {}),
+          ...(v ? { variants: v } : {}),
+          ...onlyOf(i.variants, variants),
+        }];
       }),
       steps: stepsOut,
       packaging: lines(packaging),
@@ -337,7 +441,23 @@ export function SopEditor({ sop }: { sop?: SopFull }) {
       plating: platingOut ?? undefined,
       quiz: quizOut,
       audioUrl: audioUrl || null,
-      coverUrl: coverUrl || null,
+      coverUrl: photos[0] || coverUrl || null,
+      categoryId: categoryId || null,
+      category: categories?.find((c) => c.id === categoryId)?.name.en ?? (category.trim() || undefined),
+      menuPrice: menuPrice.trim() === "" ? null : Number(menuPrice),
+      description: toLText(description) ?? undefined,
+      servingFormat: toLText(servingFormat) ?? undefined,
+      photos,
+      videoUrl: videoUrl.trim() || null,
+      cuttingPhotos,
+      cuttingVideoUrl: cuttingVideoUrl.trim() || null,
+      doList: ltList(doList),
+      dontList: ltList(dontList),
+      packingNotes: toLText(packingNotes) ?? undefined,
+      allergenNotes: toLText(allergenNotes) ?? undefined,
+      variantMedia: Object.fromEntries(Object.entries(variantMedia).filter(([k]) => variants.includes(k))),
+      // Costing lines are edited on the dish page; kept as they are here.
+      costExtras: sop?.costExtras ?? [],
       changeNote: changeNote.trim() || undefined,
     };
   };
@@ -380,7 +500,14 @@ export function SopEditor({ sop }: { sop?: SopFull }) {
         <div className="grid gap-3 sm:grid-cols-3">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="sop-cat">{t("sop.ed.category")}</Label>
-            <Input id="sop-cat" placeholder="Main course" value={category} onChange={(e) => setCategory(e.target.value)} maxLength={60} />
+            {categories?.length ? (
+              <select id="sop-cat" className={NATIVE_SELECT} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+                <option value="">{t("sop.ed.noSection")}</option>
+                {categories.map((c) => <option key={c.id} value={c.id}>{c.code ? `${c.code} · ` : ""}{c.name.en}</option>)}
+              </select>
+            ) : (
+              <Input id="sop-cat" placeholder="Main course" value={category} onChange={(e) => setCategory(e.target.value)} maxLength={60} />
+            )}
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="sop-yield">{t("sop.ed.yield")}</Label>
@@ -391,7 +518,33 @@ export function SopEditor({ sop }: { sop?: SopFull }) {
             <Input id="sop-prep" inputMode="numeric" placeholder="15" value={prep} onChange={(e) => setPrep(e.target.value.replace(/\D/g, ""))} />
           </div>
         </div>
-        <PhotoButton url={coverUrl} onChange={setCoverUrl} label={t("sop.ed.coverPhoto")} />
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="sop-price">{t("sop.ed.menuPrice")}</Label>
+            <Input id="sop-price" inputMode="decimal" placeholder="450" value={menuPrice} onChange={(e) => setMenuPrice(e.target.value.replace(/[^\d.]/g, ""))} />
+          </div>
+          <div className="flex flex-col gap-1.5 sm:col-span-2">
+            <Label>{t("sop.ed.servingFormat")}</Label>
+            <LTextField label={t("sop.ed.servingFormat")} placeholder="Served on a sizzler plate" value={servingFormat} onChange={setServingFormat} lang2={lang2} />
+          </div>
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label>{t("sop.ed.description")}</Label>
+          <LTextField label={t("sop.ed.description")} placeholder="Creamy blend of chickpea, roasted garlic and tahini" value={description} onChange={setDescription} lang2={lang2} multiline />
+        </div>
+      </Section>
+
+      <Section title={t("sop.ed.media")} hint={t("sop.ed.mediaHint")}>
+        <PhotoList label={t("sop.ed.photos")} photos={photos} onChange={setPhotos} />
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="sop-video">{t("sop.ed.videoUrl")}</Label>
+          <Input id="sop-video" placeholder="https://youtu.be/…" value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} maxLength={300} />
+        </div>
+        <PhotoList label={t("sop.ed.cuttingPhotos")} photos={cuttingPhotos} onChange={setCuttingPhotos} />
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="sop-cut-video">{t("sop.ed.cuttingVideoUrl")}</Label>
+          <Input id="sop-cut-video" placeholder="https://youtu.be/…" value={cuttingVideoUrl} onChange={(e) => setCuttingVideoUrl(e.target.value)} maxLength={300} />
+        </div>
       </Section>
 
       <Section title={t("sop.ed.variants")} hint={t("sop.ed.variantsHint")}>
@@ -511,23 +664,92 @@ export function SopEditor({ sop }: { sop?: SopFull }) {
           [t("sop.accompaniments"), accomp, setAccomp, "Green chutney"],
         ] as const
       ).map(([label, list, setList, ph]) => (
-        <Section key={label} title={label} action={<Button type="button" variant="outline" size="sm" className="gap-1" onClick={() => setList((l) => [...l, { name: {}, qty: "" }])}><Plus className="h-4 w-4" /> {t("sop.ed.add")}</Button>}>
+        <Section key={label} title={label} action={<Button type="button" variant="outline" size="sm" className="gap-1" onClick={() => setList((l) => [...l, emptyLine()])}><Plus className="h-4 w-4" /> {t("sop.ed.add")}</Button>}>
           {list.length === 0 && <p className="text-sm text-muted-foreground">{t("sop.ed.none")}</p>}
-          {list.map((p, i) => (
+          {list.map((p, i) => {
+            const set = (patch: Partial<LineDraft>) => setList((l) => l.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+            return (
+              <div key={i} className="flex flex-col gap-2 border-b border-border pb-3 last:border-0 last:pb-0">
+                <div className="flex items-start gap-2">
+                  <div className="flex-1">
+                    <LTextField label={`${label} ${i + 1}`} placeholder={ph} value={p.name} lang2={lang2} onChange={(name) => set({ name })} />
+                  </div>
+                  <Input className="w-24" placeholder={t("sop.ed.qty")} aria-label={`${label} ${t("sop.ed.qty")} ${i + 1}`} value={p.qty} onChange={(e) => set({ qty: e.target.value })} />
+                  <Button type="button" variant="ghost" size="icon" className="h-9 w-9 shrink-0 text-muted-foreground" aria-label={`${t("sop.ed.remove")} ${label} ${i + 1}`} onClick={() => setList((l) => l.filter((_, j) => j !== i))}><Trash2 className="h-4 w-4" /></Button>
+                </div>
+                <LTextField label={`${label} ${i + 1} ${t("sop.ed.details")}`} placeholder={t("sop.ed.details")} value={p.details} lang2={lang2} onChange={(details) => set({ details })} />
+                <PhotoList label={t("sop.ed.photos")} photos={p.photos} onChange={(ph2) => set({ photos: ph2 })} max={10} />
+                {variants.length > 0 && (
+                  <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
+                    {variants.map((v) => (
+                      <label key={v} className="flex items-center gap-1.5">
+                        <input
+                          type="checkbox"
+                          checked={p.variants[v]?.mode === "only"}
+                          onChange={(e) => set({ variants: { ...p.variants, [v]: { mode: e.target.checked ? "only" : "same", text: {}, qty: "" } } })}
+                        />
+                        {t("sop.ed.onlyHere", { variant: variantLabel(v) })}
+                      </label>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </Section>
+      ))}
+
+      {(
+        [
+          [t("sop.ed.doList"), doList, setDoList, "Keep the plate smoking hot"],
+          [t("sop.ed.dontList"), dontList, setDontList, "Don't pour sauce before the plate is hot"],
+        ] as const
+      ).map(([label, list, setList, ph]) => (
+        <Section key={label} title={label} action={<Button type="button" variant="outline" size="sm" className="gap-1" onClick={() => setList((l) => [...l, {}])}><Plus className="h-4 w-4" /> {t("sop.ed.add")}</Button>}>
+          {list.length === 0 && <p className="text-sm text-muted-foreground">{t("sop.ed.none")}</p>}
+          {list.map((d, i) => (
             <div key={i} className="flex items-start gap-2">
               <div className="flex-1">
-                <LTextField label={`${label} ${i + 1}`} placeholder={ph} value={p.name} lang2={lang2} onChange={(name) => setList((l) => l.map((x, j) => (j === i ? { ...x, name } : x)))} />
+                <LTextField label={`${label} ${i + 1}`} placeholder={ph} value={d} lang2={lang2} onChange={(v) => setList((l) => l.map((x, j) => (j === i ? v : x)))} />
               </div>
-              <Input className="w-24" placeholder={t("sop.ed.qty")} aria-label={`${label} ${t("sop.ed.qty")} ${i + 1}`} value={p.qty} onChange={(e) => setList((l) => l.map((x, j) => (j === i ? { ...x, qty: e.target.value } : x)))} />
               <Button type="button" variant="ghost" size="icon" className="h-9 w-9 shrink-0 text-muted-foreground" aria-label={`${t("sop.ed.remove")} ${label} ${i + 1}`} onClick={() => setList((l) => l.filter((_, j) => j !== i))}><Trash2 className="h-4 w-4" /></Button>
             </div>
           ))}
         </Section>
       ))}
 
-      <Section title={t("sop.plating")}>
-        <LTextField label={t("sop.plating")} placeholder={t("sop.ed.platingPlaceholder")} value={plating} onChange={setPlating} lang2={lang2} multiline />
+      <Section title={t("sop.ed.notes")}>
+        <div className="flex flex-col gap-1.5">
+          <Label>{t("sop.plating")}</Label>
+          <LTextField label={t("sop.plating")} placeholder={t("sop.ed.platingPlaceholder")} value={plating} onChange={setPlating} lang2={lang2} multiline />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label>{t("sop.ed.packingNotes")}</Label>
+          <LTextField label={t("sop.ed.packingNotes")} placeholder="Sauce in a separate sealed cup" value={packingNotes} onChange={setPackingNotes} lang2={lang2} multiline />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label>{t("sop.ed.allergenNotes")}</Label>
+          <LTextField label={t("sop.ed.allergenNotes")} placeholder="Contains dairy, sesame" value={allergenNotes} onChange={setAllergenNotes} lang2={lang2} multiline />
+        </div>
       </Section>
+
+      {variants.map((v) => {
+        const m = variantMedia[v] ?? {};
+        const setM = (patch: Partial<SopVariantMedia>) => setVariantMedia((all) => ({ ...all, [v]: { ...(all[v] ?? {}), ...patch } }));
+        return (
+          <Section key={v} title={t("sop.ed.variantMedia", { variant: variantLabel(v) })} hint={t("sop.ed.variantMediaHint")}>
+            <PhotoList label={t("sop.ed.photos")} photos={m.photos ?? []} onChange={(p) => setM({ photos: p })} />
+            <div className="flex flex-col gap-1.5">
+              <Label>{t("sop.ed.videoUrl")}</Label>
+              <Input aria-label={`${variantLabel(v)} ${t("sop.ed.videoUrl")}`} placeholder="https://youtu.be/…" value={m.videoUrl ?? ""} onChange={(e) => setM({ videoUrl: e.target.value })} maxLength={300} />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label>{t("sop.ed.packingNotes")}</Label>
+              <LTextField label={`${variantLabel(v)} ${t("sop.ed.packingNotes")}`} value={m.packingNotes ?? {}} onChange={(n) => setM({ packingNotes: n })} lang2={lang2} multiline />
+            </div>
+          </Section>
+        );
+      })}
 
       <Section
         title={t("sop.ed.quiz")}

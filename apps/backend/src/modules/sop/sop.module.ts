@@ -4,11 +4,18 @@ import { BranchTimeService } from '../../common/services/branch-time.service';
 import { NotificationsModule } from '../../notifications/notifications.module';
 import { PublicSopController, SopController } from './sop.controller';
 import { SopService } from './sop.service';
+import { KitchenController } from './kitchen.controller';
+import { KitchenService } from './kitchen.service';
 
 @Module({
   imports: [NotificationsModule],
-  controllers: [SopController, PublicSopController],
-  providers: [SopService, BranchAccessService, BranchTimeService],
-  exports: [SopService],
+  controllers: [SopController, KitchenController, PublicSopController],
+  providers: [
+    SopService,
+    KitchenService,
+    BranchAccessService,
+    BranchTimeService,
+  ],
+  exports: [SopService, KitchenService],
 })
 export class SopModule {}

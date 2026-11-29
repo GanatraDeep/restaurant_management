@@ -89,6 +89,13 @@ model Restaurant {
   planRequests         PlanRequest[]
   sops                 Sop[]
   playbooks            Playbook[]
+  sopCategories        SopCategory[]
+  kitchenGuides        KitchenGuide[]
+  vendors              Vendor[]
+  /// RasoiOS costing: food cost target (% of menu price) and sales channels
+  /// with their commission [{ name, commissionPct }].
+  sopFoodCostTarget    Int                     @default(28)
+  sopChannels          Json                    @default("[]")
 
   @@map("restaurants")
 }
@@ -212,6 +219,7 @@ model Branch {
   integrationApiKeys IntegrationApiKey[]
   checklistTemplates ChecklistTemplate[]
   complianceItems    ComplianceItem[]
+  kitchenLogs        KitchenLog[]
 
   @@index([restaurantId])
   @@map("branches")
@@ -2758,11 +2766,135 @@ model Sop {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
+  categoryId      String?
+  sopCategory     SopCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  menuPrice       Decimal?     @db.Decimal(10, 2)
+  description     Json?
+  servingFormat   Json?
+  photos          Json         @default("[]")
+  videoUrl        String?
+  cuttingPhotos   Json         @default("[]")
+  cuttingVideoUrl String?
+  doList          Json         @default("[]")
+  dontList        Json         @default("[]")
+  packingNotes    Json?
+  allergenNotes   Json?
+  /// Per variant (JAIN…): photos, video, voice note, notes of its own.
+  variantMedia    Json         @default("{}")
+  /// Other costs per plate: [{ label, amount }].
+  costExtras      Json         @default("[]")
+  sortOrder       Int          @default(0)
+
   versions SopVersion[]
   acks     SopAck[]
+  photoLog SopPhoto[]
 
   @@index([restaurantId, isArchived])
+  @@index([categoryId])
   @@map("sops")
+}
+
+/// Dish Library sections (Sizzlers, Bowls…) with a short code and colour.
+model SopCategory {
+  id           String     @id @default(cuid())
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  name         Json
+  code         String?
+  color        String?
+  sortOrder    Int        @default(0)
+  /// false = only managers see it (recipes not ready for staff).
+  staffVisible Boolean    @default(true)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  sops Sop[]
+
+  @@index([restaurantId, sortOrder])
+  @@map("sop_categories")
+}
+
+/// Plated photos chefs send from a dish page (the photo log).
+model SopPhoto {
+  id        String   @id @default(cuid())
+  sopId     String
+  sop       Sop      @relation(fields: [sopId], references: [id], onDelete: Cascade)
+  branchId  String?
+  variant   String?
+  url       String
+  note      String?
+  byName    String
+  createdAt DateTime @default(now())
+
+  @@index([sopId, createdAt])
+  @@index([branchId, createdAt])
+  @@map("sop_photos")
+}
+
+/// Knowledge pages: cleaning & washing, storage, hygiene tips, party list.
+model KitchenGuide {
+  id            String     @id @default(cuid())
+  restaurantId  String
+  restaurant    Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  section       String // CLEANING | STORAGE | HYGIENE | PARTY
+  kind          String // STEPS | POINTS | TABLE | CHECKLIST | LOG
+  title         Json
+  color         String?
+  frequency     Json?
+  target        Json?
+  featured      Boolean    @default(false)
+  points        Json       @default("[]")
+  rows          Json       @default("[]")
+  groups        Json       @default("[]")
+  doList        Json       @default("[]")
+  dontList      Json       @default("[]")
+  logKind       String?
+  photos        Json       @default("[]")
+  sortOrder     Int        @default(0)
+  starterKey    String?
+  updatedByName String?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  @@index([restaurantId, section, sortOrder])
+  @@map("kitchen_guides")
+}
+
+/// Dated kitchen logs per outlet: oil changes, items coming in / going out.
+model KitchenLog {
+  id        String   @id @default(cuid())
+  branchId  String
+  branch    Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  kind      String // OIL | IN | OUT
+  at        DateTime
+  item      String?
+  qty       String?
+  note      String?
+  byName    String
+  createdAt DateTime @default(now())
+
+  @@index([branchId, kind, at])
+  @@map("kitchen_logs")
+}
+
+/// Vendor directory: who to call for groceries, gas, repairs…
+model Vendor {
+  id            String     @id @default(cuid())
+  restaurantId  String
+  restaurant    Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  category      String
+  name          String
+  contactPerson String?
+  phone         String?
+  altPhone      String?
+  website       String?
+  notes         String?
+  photoUrl      String?
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+
+  @@index([restaurantId, category])
+  @@map("vendors")
 }
 
 model SopVersion {
@@ -2806,6 +2938,9 @@ model Playbook {
   channel   String
   title     Json
   sections  Json     @default("[]")
+  /// Delivery vehicle fit chart: [{ name, tier: BEST|LIMITED|NO, capacity }].
+  vehicles  Json     @default("[]")
+  sortOrder Int      @default(0)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -2873,6 +3008,8 @@ model ComplianceItem {
   remindDays     Int       @default(30)
   cost           Decimal?  @db.Decimal(12, 2)
   notes          String?
+  group          String?
+  cycle          String? // NONE | MONTHLY | QUARTERLY | HALF_YEARLY | YEARLY
   isActive       Boolean   @default(true)
   lastRemindedAt DateTime?
   createdAt      DateTime  @default(now())
