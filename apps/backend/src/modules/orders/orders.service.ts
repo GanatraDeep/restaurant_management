@@ -1,3 +1,4 @@
+import { WalletService } from '../billing/wallet.service';
 import {
   BadRequestException,
   ConflictException,
@@ -5,6 +6,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { Prisma, type AggregatorProvider } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
@@ -42,6 +44,10 @@ import {
   settlePayments,
   type Bill,
 } from './settlement';
+import {
+  appliesTakeawayCharge,
+  computeTakeawayCharge,
+} from './takeaway-charge';
 import type { TaxMode } from '@nodedr-restaurant/types';
 import { VerifactuService } from '../verifactu/verifactu.service';
 import { itemVariants } from '../menu/menu-variants';
@@ -73,6 +79,8 @@ export class OrdersService {
     private readonly webhooks: WebhooksService,
     private readonly verifactu: VerifactuService,
     private readonly aggregatorStatus: AggregatorStatusService,
+    // Optional: absent in unit tests that build the service by hand.
+    @Optional() private readonly wallet?: WalletService,
   ) {}
 
   async listOpen(branchId: string, tableId?: string) {
@@ -470,7 +478,7 @@ export class OrdersService {
       );
     }
 
-    void this.webhooks.emitForBranch(branchId, 'order.created', {
+    void this.withCustomer(full.id, {
       orderId: full.id,
       orderNumber: full.orderNumber,
       type: full.type,
@@ -479,7 +487,9 @@ export class OrdersService {
       deliveryAddress: full.deliveryAddress,
       deliveryPhone: full.deliveryPhone,
       scheduledFor: full.scheduledFor,
-    });
+    }).then((data) =>
+      this.webhooks.emitForBranch(branchId, 'order.created', data),
+    );
 
     return full;
   }
@@ -1020,11 +1030,13 @@ export class OrdersService {
         total: order.totalAmount.toString(),
       },
     });
-    void this.webhooks.emitForBranch(branchId, 'order.cancelled', {
+    void this.withCustomer(orderId, {
       orderId,
       orderNumber: order.orderNumber,
       type: order.type,
-    });
+    }).then((data) =>
+      this.webhooks.emitForBranch(branchId, 'order.cancelled', data),
+    );
     void this.aggregatorStatus.push(
       orderId,
       options.declineIncoming || options.source === 'ONLINE_DECLINED'
@@ -1033,6 +1045,39 @@ export class OrdersService {
     );
 
     return this.getOrder(branchId, orderId);
+  }
+
+  /**
+   * Adds who the order is for (customer or guest name, phone) and its table
+   * to webhook data, so e.g. a WhatsApp "thank you" can go out on order.paid.
+   */
+  private async withCustomer<T extends object>(orderId: string, data: T) {
+    try {
+      const o = await this.prisma.order.findUnique({
+        where: { id: orderId },
+        select: {
+          guestName: true,
+          deliveryPhone: true,
+          customer: { select: { id: true, name: true, phone: true } },
+          table: { select: { number: true } },
+        },
+      });
+      return {
+        ...data,
+        customerId: o?.customer?.id ?? null,
+        customerName: o?.customer?.name || o?.guestName || null,
+        customerPhone: o?.customer?.phone || o?.deliveryPhone || null,
+        tableNumber: o?.table?.number ?? null,
+      };
+    } catch {
+      return {
+        ...data,
+        customerId: null,
+        customerName: null,
+        customerPhone: null,
+        tableNumber: null,
+      };
+    }
   }
 
   private emitOrderWithdrawn(
@@ -1370,6 +1415,7 @@ export class OrdersService {
         loyaltyDiscountAmount: Number(order.loyaltyDiscountAmount),
         tipAmount: Number(order.tipAmount),
         deliveryFee: Number(order.deliveryFee),
+        takeawayCharge: Number(order.takeawayCharge),
         totalDue: Number(order.totalAmount),
       };
       return {
@@ -1420,8 +1466,53 @@ export class OrdersService {
         pointsToRedeem * Number(branch.restaurant.loyaltyPointValue),
       tip: adj.tipAmount,
       deliveryFee: Number(order.deliveryFee),
+      // Zomato / Swiggy orders are priced and paid on the aggregator's side.
+      takeawayCharge: order.aggregator
+        ? 0
+        : await this.takeawayChargeFor(order.id, order.type, branch),
     });
     return { bill, locked, paid, auto, pointsToRedeem };
+  }
+
+  /** Takeaway charge for an open bill, from the current item/category/branch settings. */
+  private async takeawayChargeFor(
+    orderId: string,
+    orderType: string,
+    branch: {
+      takeawayChargePerOrder: Prisma.Decimal | number;
+      takeawayChargeOnDelivery: boolean;
+    },
+  ) {
+    if (!appliesTakeawayCharge(orderType, branch.takeawayChargeOnDelivery))
+      return 0;
+    const items = await this.prisma.orderItem.findMany({
+      where: { orderId, status: { not: 'CANCELLED' } },
+      select: {
+        quantity: true,
+        menuItem: {
+          select: {
+            takeawayCharge: true,
+            category: { select: { takeawayCharge: true } },
+          },
+        },
+      },
+    });
+    return computeTakeawayCharge({
+      orderType,
+      perOrder: Number(branch.takeawayChargePerOrder),
+      onDelivery: branch.takeawayChargeOnDelivery,
+      lines: items.map((i) => ({
+        quantity: i.quantity,
+        itemCharge:
+          i.menuItem.takeawayCharge === null
+            ? null
+            : Number(i.menuItem.takeawayCharge),
+        categoryCharge:
+          i.menuItem.category.takeawayCharge === null
+            ? null
+            : Number(i.menuItem.category.takeawayCharge),
+      })),
+    });
   }
 
   // The figures a bill would settle at right now - what the Print Bill button
@@ -1456,6 +1547,7 @@ export class OrdersService {
         loyaltyDiscountAmount: Number(order.loyaltyDiscountAmount),
         tipAmount: Number(order.tipAmount),
         deliveryFee: Number(order.deliveryFee),
+        takeawayCharge: Number(order.takeawayCharge),
         totalDue: total,
         amountPaid: total,
         balanceDue: 0,
@@ -1496,6 +1588,14 @@ export class OrdersService {
   // Receipt data plus the numbers to print for it. A paid order prints what
   // was stored; an open one prints the bill as previewed, marked provisional,
   // so the paper always matches what Complete Payment will charge.
+  /** Which branch an order belongs to (public invoice link). */
+  branchOfOrder(orderId: string) {
+    return this.prisma.order.findUnique({
+      where: { id: orderId },
+      select: { branchId: true },
+    });
+  }
+
   async getBillForPrint(
     branchId: string,
     orderId: string,
@@ -1514,6 +1614,8 @@ export class OrdersService {
         discountPercent: view.discountPercent,
         taxAmount: view.taxAmount,
         tipAmount: view.tipAmount,
+        deliveryFee: view.deliveryFee,
+        takeawayCharge: view.takeawayCharge,
         loyaltyPointsRedeemed: view.loyaltyPointsRedeemed,
         loyaltyDiscountAmount: view.loyaltyDiscountAmount,
         totalAmount: view.totalDue,
@@ -1720,6 +1822,7 @@ export class OrdersService {
               loyaltyPointsRedeemed: actualPointsRedeemed,
               loyaltyDiscountAmount,
               tipAmount: bill.tipAmount,
+              takeawayCharge: bill.takeawayCharge,
               totalAmount: bill.totalDue,
             };
 
@@ -1862,7 +1965,7 @@ export class OrdersService {
           orderId: updated.id,
         });
       }
-      void this.webhooks.emitForBranch(branchId, 'order.paid', {
+      void this.withCustomer(updated.id, {
         orderId: updated.id,
         orderNumber: updated.orderNumber,
         type: updated.type,
@@ -1874,7 +1977,11 @@ export class OrdersService {
           method: p.method,
           amount: Number(p.amount),
         })),
-      });
+      }).then((data) =>
+        this.webhooks.emitForBranch(branchId, 'order.paid', data),
+      );
+      // WhatsApp bill from Annapurna's number, if the restaurant turned it on.
+      void this.wallet?.autoSendOnPaid(branchId, updated.id);
     }
     return {
       ...updated,
@@ -2261,10 +2368,15 @@ export class OrdersService {
     const links = await this.prisma.menuItemModifierGroup.findMany({
       where: {
         menuItemId: { in: [...new Set(items.map((i) => i.menuItemId))] },
-        modifierGroup: { branchId },
+        modifierGroup: { branchId, isActive: true },
       },
       include: {
-        modifierGroup: { include: { modifiers: { select: { id: true } } } },
+        // Sold-out / removed options can't be ordered.
+        modifierGroup: {
+          include: {
+            modifiers: { where: { isActive: true }, select: { id: true } },
+          },
+        },
       },
     });
     for (const item of items) {

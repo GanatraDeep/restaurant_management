@@ -66,6 +66,14 @@ model Restaurant {
   // many currency units of net spend earn 1 point (floor division).
   loyaltyPointValue      Decimal @default(1) @db.Decimal(6, 2)
   loyaltyEarnPerCurrency Int     @default(100)
+  /// Branches allowed beyond the platform's included count — bought (one-time)
+  /// or granted by a super admin.
+  extraBranches          Int     @default(0)
+  /// WhatsApp message wallet (paise): bills sent from Annapurna's own WhatsApp
+  /// number are charged per message from this balance.
+  waWalletMinor          Int     @default(0)
+  /// Send the bill on WhatsApp automatically when an order is paid.
+  waBillAuto             Boolean @default(false)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -77,6 +85,7 @@ model Restaurant {
   webhookEndpoints     WebhookEndpoint[]
   subscription         RestaurantSubscription?
   subscriptionPayments SubscriptionPayment[]
+  walletTransactions   WalletTransaction[]
   planRequests         PlanRequest[]
   sops                 Sop[]
   playbooks            Playbook[]
@@ -130,23 +139,27 @@ model Branch {
 
   // Online order / table-booking handling: false = staff must accept each
   // one from the dashboard; true = accepted automatically on arrival.
-  autoConfirmOrders       Boolean @default(false)
-  autoConfirmReservations Boolean @default(false)
+  autoConfirmOrders        Boolean @default(false)
+  autoConfirmReservations  Boolean @default(false)
   // Table-QR orders must be paid (UPI) before staff accept them.
-  qrPayFirst              Boolean @default(false)
+  qrPayFirst               Boolean @default(false)
   // Table / takeaway QR: a new guest number is checked with a WhatsApp code.
   // Off = guests just type their name and number.
-  qrOtpRequired           Boolean @default(true)
+  qrOtpRequired            Boolean @default(true)
   // Table QR asks the guest's name and number. Off = guests go straight to
   // the menu; orders carry no customer. (The takeaway QR always asks: the
   // counter needs a name to call.)
-  qrCollectGuestInfo      Boolean @default(true)
+  qrCollectGuestInfo       Boolean @default(true)
+  /// Flat takeaway charge per invoice, on top of item/category charges.
+  takeawayChargePerOrder   Decimal @default(0) @db.Decimal(10, 2)
+  /// Delivery orders pay the takeaway charges too.
+  takeawayChargeOnDelivery Boolean @default(false)
   // Token system: every order gets a daily token number (the order's daily
   // sequence), stamped on the KOT and bill, with a token slip for the guest.
-  tokenEnabled            Boolean @default(false)
+  tokenEnabled             Boolean @default(false)
   // Branch-level QR for takeaway: guests scan it at the counter and order
   // without a table. Opaque like Table.qrToken; null = not created yet.
-  takeawayQrToken         String? @unique
+  takeawayQrToken          String? @unique
 
   // Self-service kiosk (2026-10-17). kioskToken is the opaque, unguessable
   // credential in the public /kiosk/<token> URL (same idea as
@@ -569,12 +582,14 @@ model MenuCategory {
   branchId String
   branch   Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
 
-  name          String
-  sortOrder     Int     @default(0)
-  isActive      Boolean @default(true)
+  name           String
+  sortOrder      Int      @default(0)
+  isActive       Boolean  @default(true)
   // false = still on the POS, but hidden from the QR/online ordering page and
   // from the Integration API that feeds the restaurant's own website.
-  showOnWebsite Boolean @default(true)
+  showOnWebsite  Boolean  @default(true)
+  /// Takeaway (packing) charge per unit for this category's items; null = none.
+  takeawayCharge Decimal? @db.Decimal(10, 2)
 
   items MenuItem[]
 
@@ -1103,15 +1118,19 @@ model MenuItem {
   seasonStart   DateTime?
   seasonEnd     DateTime?
 
-  barcode       String?
-  isActive      Boolean @default(true)
-  isCombo       Boolean @default(false)
+  barcode        String?
+  isActive       Boolean  @default(true)
+  isCombo        Boolean  @default(false)
   // Starred on the Menu page: shown first on the POS ("Favourite items")
   // and as a Favourites section at the top of the QR menu and kiosk.
-  isFavorite    Boolean @default(false)
+  isFavorite     Boolean  @default(false)
   // false = served straight from the counter (water, soft drinks): never on
   // a KOT or the Kitchen Display.
-  sendToKitchen Boolean @default(true)
+  sendToKitchen  Boolean  @default(true)
+  /// For items not sent to the kitchen: print them on the counter slip (false = no ticket at all).
+  counterSlip    Boolean  @default(true)
+  /// Takeaway (packing) charge per unit; null = use the category\'s.
+  takeawayCharge Decimal? @db.Decimal(10, 2)
 
   inventoryTracking    InventoryTracking @default(NONE)
   stockIngredientId    String?
@@ -1148,6 +1167,8 @@ model ModifierGroup {
   minSelect  Int     @default(0)
   maxSelect  Int     @default(1)
   isRequired Boolean @default(false)
+  /// false = deleted after it was used on orders (kept for order history).
+  isActive   Boolean @default(true)
 
   modifiers Modifier[]
   menuItems MenuItemModifierGroup[]
@@ -1167,6 +1188,9 @@ model Modifier {
   kitchenNote     String?
   isDefault       Boolean  @default(false)
   sortOrder       Int      @default(0)
+  /// false = sold out / hidden from menus; also set when an option that was
+  /// already ordered is removed (kept for order history).
+  isActive        Boolean  @default(true)
 
   orderItemModifiers OrderItemModifier[]
 
@@ -1396,6 +1420,8 @@ model Order {
   deliveryZoneId  String?
   deliveryZone    DeliveryZone?   @relation(fields: [deliveryZoneId], references: [id], onDelete: SetNull)
   deliveryFee     Decimal         @default(0) @db.Decimal(12, 2)
+  /// Takeaway (packing) charge, fixed on the bill when the first payment is taken.
+  takeawayCharge  Decimal         @default(0) @db.Decimal(12, 2)
   deliveryAddress String?
   deliveryPincode String?
   deliveryPhone   String?
@@ -1446,10 +1472,14 @@ model OrderItem {
   unitPriceSnapshot Decimal @db.Decimal(12, 2)
   taxRateSnapshot   Decimal @db.Decimal(5, 2)
 
-  quantity    Int           @default(1)
-  lineTotal   Decimal       @db.Decimal(12, 2)
-  kitchenNote String?
-  status      KotItemStatus @default(NEW)
+  quantity         Int           @default(1)
+  lineTotal        Decimal       @db.Decimal(12, 2)
+  kitchenNote      String?
+  status           KotItemStatus @default(NEW)
+  createdAt        DateTime      @default(now())
+  /// Counter items (menu item not sent to the kitchen) print on a counter slip
+  /// instead of a KOT; set when that slip is printed, so a round prints once.
+  counterPrintedAt DateTime?
 
   modifiers    OrderItemModifier[]
   kotItems     KotItem[]
@@ -2085,12 +2115,18 @@ model WebhookEndpoint {
   restaurantId String
   restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
 
-  url         String
-  secret      String // sealed (auth/totp.ts sealSecret); shown in full once
-  events      String[] @default([])
-  description String?
-  isActive    Boolean  @default(true)
-  createdAt   DateTime @default(now())
+  url             String
+  secret          String // sealed (auth/totp.ts sealSecret); shown in full once
+  events          String[] @default([])
+  description     String?
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  /// Optional JSON body template with {{placeholders}}; null = the standard envelope.
+  payloadTemplate String?
+  /// Extra request headers (e.g. an API key), sealed like `secret`: JSON [{name,value}].
+  headers         String?
+  /// Header names only, so the settings screen can list them without the values.
+  headerNames     String[] @default([])
 
   deliveries WebhookDelivery[]
 
@@ -2433,6 +2469,8 @@ model SubscriptionPayment {
   restaurant        Restaurant                @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
   planId            String?
   plan              SubscriptionPlan?         @relation(fields: [planId], references: [id], onDelete: SetNull)
+  /// PLAN (a subscription period) or BRANCH (one extra branch, one-time).
+  purpose           String                    @default("PLAN")
   razorpayOrderId   String                    @unique
   razorpayPaymentId String?
   amountMinor       Int
@@ -2459,10 +2497,45 @@ model PlatformSettings {
   androidApkUrl       String?
   desktopAppUrl       String?
   desktopAppVersion   String?
+  /// Extra branches: ADMIN_ONLY (a super admin allows each), FREE (unlimited),
+  /// ONE_TIME (pay branchPriceMinor once per extra branch) or MONTHLY
+  /// (branchPriceMinor per extra branch per month, added to each renewal).
+  branchMode          String  @default("ADMIN_ONLY")
+  /// Branches every restaurant gets with its plan (usually 1).
+  includedBranches    Int     @default(1)
+  branchPriceMinor    Int     @default(0)
+  /// WhatsApp bill messages sent from the platform's number: price per
+  /// message (paise) and the smallest wallet top-up.
+  waMessagePriceMinor Int     @default(15)
+  waMinTopUpMinor     Int     @default(10000)
+  /// Credit a new restaurant gets to try bill messages (paise).
+  waTrialCreditMinor  Int     @default(0)
 
   updatedAt DateTime @updatedAt
 
   @@map("platform_settings")
+}
+
+/// Every change to a restaurant's WhatsApp wallet: top-ups, admin credits,
+/// and one row per message charged.
+model WalletTransaction {
+  id           String     @id @default(cuid())
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  /// TOPUP, CREDIT (admin), DEBIT (admin), MESSAGE
+  kind         String
+  /// Signed, in paise: + adds to the wallet, - takes from it.
+  amountMinor  Int
+  balanceAfter Int
+  note         String?
+  orderId      String?
+  /// Masked number a message went to, e.g. 98******10.
+  sentTo       String?
+  userId       String?
+  createdAt    DateTime   @default(now())
+
+  @@index([restaurantId, createdAt])
+  @@map("wallet_transactions")
 }
 
 // ─── Zomato / Swiggy (food-delivery marketplaces) ───────────────────────────
@@ -2631,6 +2704,8 @@ model GuestOtp {
 // only the hash of the code is kept.
 model SignupOtp {
   id        String   @id @default(cuid())
+  /// "signup" (new owner's number) or "login" (WhatsApp OTP sign-in).
+  purpose   String   @default("signup")
   phone     String
   codeHash  String
   attempts  Int      @default(0)
@@ -2805,4 +2880,23 @@ model ComplianceItem {
 
   @@index([branchId, expiresOn])
   @@map("compliance_items")
+}
+
+// Shared to-do list for the platform team (super admins), e.g. a demo
+// checklist so nothing is forgotten in front of a client.
+model AdminTodo {
+  id            String    @id @default(cuid())
+  list          String    @default("Demo checklist")
+  title         String
+  notes         String?
+  done          Boolean   @default(false)
+  doneByName    String?
+  doneAt        DateTime?
+  sortOrder     Int       @default(0)
+  createdByName String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([list, sortOrder])
+  @@map("admin_todos")
 }

@@ -9,6 +9,8 @@ import { ComboComponentsDialog } from "@/components/menu/combo-components-dialog
 import { EditCategoryDialog } from "@/components/menu/edit-category-dialog";
 import { EditItemDialog } from "@/components/menu/edit-item-dialog";
 import { MenuTransferMenu } from "@/components/menu/menu-transfer";
+import { StationsDialog } from "@/components/menu/stations-dialog";
+import { AddOnsDialog } from "@/components/menu/add-ons-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ResponsiveTabs } from "@/components/ui/nav-picker";
@@ -126,7 +128,11 @@ export default function MenuPage() {
           <h1 className="text-[32px] font-semibold tracking-tight text-foreground">Menu</h1>
           <p className="text-sm text-muted-foreground">{canManage ? "Categories, items, and pricing" : "Categories, items, and pricing (view only)"}</p>
         </div>
-        {branchId && <MenuTransferMenu branchId={branchId} canManage={canManage} />}
+        <div className="flex flex-wrap gap-2">
+          {branchId && canManage && <AddOnsDialog branchId={branchId} />}
+          {branchId && canManage && <StationsDialog branchId={branchId} />}
+          {branchId && <MenuTransferMenu branchId={branchId} canManage={canManage} />}
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[260px_1fr]">
@@ -275,8 +281,12 @@ export default function MenuPage() {
                         <span className="min-w-0 break-words">{item.name}</span>
                         {favouriteButton(item)}
                         {item.sendToKitchen === false && (
-                          <Badge variant="outline" className="shrink-0 px-1.5 py-0 text-[10px] font-medium" title="Not printed on the KOT — served from the counter">
-                            No KOT
+                          <Badge
+                            variant="outline"
+                            className="shrink-0 px-1.5 py-0 text-[10px] font-medium"
+                            title={item.counterSlip === false ? "Never printed on any KOT or counter slip" : "Printed on the counter slip, not the kitchen KOT"}
+                          >
+                            {item.counterSlip === false ? "No KOT" : "Counter"}
                           </Badge>
                         )}
                       </p>
@@ -354,8 +364,12 @@ export default function MenuPage() {
                         {item.name}
                         {favouriteButton(item)}
                         {item.sendToKitchen === false && (
-                          <Badge variant="outline" className="shrink-0 px-1.5 py-0 text-[10px] font-medium" title="Not printed on the KOT — served from the counter">
-                            No KOT
+                          <Badge
+                            variant="outline"
+                            className="shrink-0 px-1.5 py-0 text-[10px] font-medium"
+                            title={item.counterSlip === false ? "Never printed on any KOT or counter slip" : "Printed on the counter slip, not the kitchen KOT"}
+                          >
+                            {item.counterSlip === false ? "No KOT" : "Counter"}
                           </Badge>
                         )}
                       </div>
