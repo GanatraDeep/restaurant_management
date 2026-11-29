@@ -14,7 +14,7 @@ import { ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 /**
- * Sends the order's bill to the guest on WhatsApp from Annapurna's number
+ * Sends the order's bill to the guest on WhatsApp from Rasoi OS's number
  * (charged from the restaurant's WhatsApp credit). Hidden where the server
  * has no WhatsApp set up.
  */

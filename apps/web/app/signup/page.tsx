@@ -138,7 +138,7 @@ export default function SignupPage() {
             toast.error("Your account is ready, but the logo didn't upload. You can add it in Settings.");
           }
         }
-        router.push("/dashboard");
+        router.push("/sop");
       },
       onError: (err) => {
         const msg = err instanceof ApiError ? err.message : "Something went wrong";

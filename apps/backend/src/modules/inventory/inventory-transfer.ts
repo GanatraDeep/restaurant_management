@@ -144,7 +144,7 @@ export async function buildInventoryWorkbook(
   opts: { restaurantName: string; example?: boolean },
 ): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'Annapurna';
+  wb.creator = 'Rasoi OS';
   const ws = wb.addWorksheet('Inventory');
   ws.columns = COLUMNS.map((c) => ({
     header: c.header,

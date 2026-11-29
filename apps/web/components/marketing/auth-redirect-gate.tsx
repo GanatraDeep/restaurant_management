@@ -14,7 +14,7 @@ export function AuthRedirectGate() {
 
   useEffect(() => {
     if (isSuccess && data?.user) {
-      router.replace("/dashboard");
+      router.replace("/sop");
     }
   }, [isSuccess, data, router]);
 

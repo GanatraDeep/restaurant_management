@@ -3,15 +3,15 @@ import Link from "next/link";
 import { DocPage, DocSection } from "@/components/marketing/doc-page";
 
 export const metadata: Metadata = {
-  title: "Documentation — Annapurna",
-  description: "API & MCP, Zomato & Swiggy, accessibility, and India compliance docs for Annapurna.",
+  title: "Documentation — Rasoi OS",
+  description: "API & MCP, Zomato & Swiggy, accessibility, and India compliance docs for Rasoi OS.",
 };
 
 const docs = [
   {
     href: "/docs/api",
     title: "API & MCP",
-    description: "Connect an AI client via MCP, or use Annapurna as a backend for your own website.",
+    description: "Connect an AI client via MCP, or use Rasoi OS as a backend for your own website.",
   },
   {
     href: "/docs/aggregators",
@@ -21,12 +21,12 @@ const docs = [
   {
     href: "/docs/accessibility",
     title: "Accessibility",
-    description: "How Annapurna is built to work with keyboards, screen readers, and reduced motion.",
+    description: "How Rasoi OS is built to work with keyboards, screen readers, and reduced motion.",
   },
   {
     href: "/docs/compliance-india",
     title: "India compliance",
-    description: "GST, receipts, and data-residency notes for running Annapurna in India.",
+    description: "GST, receipts, and data-residency notes for running Rasoi OS in India.",
   },
 ];
 

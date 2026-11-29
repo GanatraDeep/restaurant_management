@@ -57,7 +57,7 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
         <DialogHeader>
           <DialogTitle>Import your kitchen</DialogTitle>
           <DialogDescription>
-            Upload a RasoiOS bundle (.json) or a Kitchen SOP app file (.html). Dishes come with their photos, Jain versions,
+            Upload a Rasoi OS bundle (.json) or a Kitchen SOP app file (.html). Dishes come with their photos, Jain versions,
             accompaniments and packaging. Anything already here (same name) is skipped, so it is safe to run again.
           </DialogDescription>
         </DialogHeader>

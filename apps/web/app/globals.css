@@ -7,9 +7,9 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-geist-sans);
+  --font-sans: var(--font-app-sans), var(--font-app-hi);
+  --font-mono: var(--font-app-mono);
+  --font-heading: var(--font-app-sans), var(--font-app-hi);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -51,43 +51,42 @@
 }
 
 :root {
-  /* Annapurna — light palette. Primary is the logo's coral, deepened to
-     #D13644 so white text on it and coral text on the page both meet
-     WCAG AA (4.5:1); dark mode uses the logo coral #FA6C76 itself. */
-  --background: #FBF9F8;
-  --foreground: #111827;
+  /* Rasoi OS — light palette from the Kitchen SOP app: white page, warm greys,
+     maroon brand (#AD4670 — white text on it passes WCAG AA). */
+  --background: #FFFFFF;
+  --foreground: #1D1B18;
   --card: #FFFFFF;
-  --card-foreground: #111827;
+  --card-foreground: #1D1B18;
   --popover: #FFFFFF;
-  --popover-foreground: #111827;
-  --primary: #D13644;
+  --popover-foreground: #1D1B18;
+  --primary: #AD4670;
   --primary-foreground: #FFFFFF;
-  --secondary: #F5F1F0;
-  --secondary-foreground: #111827;
-  --muted: #F5F1F0;
-  --muted-foreground: #6B7280;
-  --accent: #FFF0F1;
-  --accent-foreground: #B42A37;
-  --destructive: #EF4444;
-  --success: #22C55E;
-  --warning: #F59E0B;
-  --border: #ECE6E4;
-  --input: #E4DCDA;
-  --ring: #D13644;
-  --chart-1: #D13644;
-  --chart-2: #22C55E;
-  --chart-3: #F59E0B;
-  --chart-4: #6366F1;
-  --chart-5: #6B7280;
-  --radius: 1rem;
-  --sidebar: #FFFDFC;
-  --sidebar-foreground: #111827;
-  --sidebar-primary: #D13644;
+  --secondary: #F2F1EE;
+  --secondary-foreground: #1D1B18;
+  --muted: #F2F1EE;
+  --muted-foreground: #6B6459;
+  --accent: #F7E8EE;
+  --accent-foreground: #8E3359;
+  --destructive: #C9524F;
+  --success: #3D8B49;
+  --warning: #C4922B;
+  --border: #DDDAD3;
+  --input: #DDDAD3;
+  --ring: #AD4670;
+  --chart-1: #AD4670;
+  --chart-2: #3D8B49;
+  --chart-3: #C4922B;
+  --chart-4: #3E8B82;
+  --chart-5: #6B6459;
+  --radius: 0.625rem;
+  --sidebar: #FFFFFF;
+  --sidebar-foreground: #1D1B18;
+  --sidebar-primary: #AD4670;
   --sidebar-primary-foreground: #FFFFFF;
-  --sidebar-accent: #FFF0F1;
-  --sidebar-accent-foreground: #B42A37;
-  --sidebar-border: #ECE6E4;
-  --sidebar-ring: #D13644;
+  --sidebar-accent: #F2F1EE;
+  --sidebar-accent-foreground: #1D1B18;
+  --sidebar-border: #DDDAD3;
+  --sidebar-ring: #AD4670;
 }
 
 .dark {
@@ -97,33 +96,33 @@
   --card-foreground: #F4F4F5;
   --popover: #151517;
   --popover-foreground: #F4F4F5;
-  --primary: #FA6C76;
-  --primary-foreground: #14161B;
+  --primary: #E58BB0;
+  --primary-foreground: #1D1B18;
   --secondary: #1D1D20;
   --secondary-foreground: #F4F4F5;
   --muted: #1D1D20;
   --muted-foreground: #9CA3AF;
-  --accent: #2A1719;
-  --accent-foreground: #FA6C76;
+  --accent: #33202A;
+  --accent-foreground: #E58BB0;
   --destructive: #F87171;
   --success: #34D399;
   --warning: #FBBF24;
   --border: #26262A;
   --input: #26262A;
-  --ring: #FA6C76;
-  --chart-1: #FA6C76;
+  --ring: #E58BB0;
+  --chart-1: #E58BB0;
   --chart-2: #34D399;
   --chart-3: #FBBF24;
   --chart-4: #818CF8;
   --chart-5: #9CA3AF;
   --sidebar: #111113;
   --sidebar-foreground: #F4F4F5;
-  --sidebar-primary: #FA6C76;
-  --sidebar-primary-foreground: #14161B;
-  --sidebar-accent: #2A1719;
-  --sidebar-accent-foreground: #FA6C76;
+  --sidebar-primary: #E58BB0;
+  --sidebar-primary-foreground: #1D1B18;
+  --sidebar-accent: #33202A;
+  --sidebar-accent-foreground: #E58BB0;
   --sidebar-border: #26262A;
-  --sidebar-ring: #FA6C76;
+  --sidebar-ring: #E58BB0;
 }
 
 /* Customer kiosk (/kiosk/*): always the light palette, whatever the device's
@@ -154,7 +153,7 @@
   --ring: #D13644;
   /* Explicit system fallbacks so the kiosk never renders in a serif face if the
      bundled web font is unavailable (offline start-up, blocked fonts CDN). */
-  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, "Segoe UI", Roboto,
+  font-family: var(--font-app-sans), var(--font-app-hi), ui-sans-serif, system-ui, "Segoe UI", Roboto,
     "Helvetica Neue", Arial, sans-serif;
 }
 
@@ -243,14 +242,14 @@
    rules would silently beat every utility class.
    --------------------------------------------------------------------------- */
 :root {
-  --shadow-card: 0 1px 2px rgb(17 24 39 / 0.04), 0 8px 24px -12px rgb(120 32 40 / 0.10);
-  --shadow-card-hover: 0 2px 4px rgb(17 24 39 / 0.05), 0 16px 32px -14px rgb(120 32 40 / 0.18);
-  --gradient-primary: linear-gradient(135deg, #DA3E4C 0%, #D13644 45%, #B42A37 100%);
+  --shadow-card: 0 1px 2px rgb(17 24 39 / 0.04), 0 8px 24px -12px rgb(29 27 24 / 0.06);
+  --shadow-card-hover: 0 2px 4px rgb(17 24 39 / 0.05), 0 16px 32px -14px rgb(29 27 24 / 0.12);
+  --gradient-primary: linear-gradient(135deg, #B65079 0%, #AD4670 50%, #9A3C63 100%);
 }
 .dark {
   --shadow-card: 0 1px 2px rgb(0 0 0 / 0.4), 0 10px 28px -14px rgb(0 0 0 / 0.6);
-  --shadow-card-hover: 0 2px 4px rgb(0 0 0 / 0.45), 0 18px 36px -14px rgb(250 108 118 / 0.18);
-  --gradient-primary: linear-gradient(135deg, #FB7E86 0%, #FA6C76 55%, #EE5A65 100%);
+  --shadow-card-hover: 0 2px 4px rgb(0 0 0 / 0.45), 0 18px 36px -14px rgb(229 139 176 / 0.18);
+  --gradient-primary: linear-gradient(135deg, #EA9ABB 0%, #E58BB0 55%, #D97BA2 100%);
 }
 
 @layer base {
@@ -260,16 +259,12 @@
     font-feature-settings: "cv11", "ss01";
   }
   body {
-    background-image:
-      radial-gradient(60rem 28rem at 100% -10%, rgb(159 18 57 / 0.045), transparent 60%),
-      radial-gradient(48rem 24rem at -10% 110%, rgb(245 158 11 / 0.035), transparent 60%);
-    background-attachment: fixed;
   }
   h1, h2, h3 {
     letter-spacing: -0.015em;
   }
   ::selection {
-    background: rgb(159 18 57 / 0.18);
+    background: rgb(173 70 112 / 0.18);
   }
   :focus-visible {
     outline: 2px solid var(--ring);
@@ -317,7 +312,7 @@
   [data-slot="button"][data-variant="default"],
   button[data-slot="button"].bg-primary {
     background-image: var(--gradient-primary);
-    box-shadow: 0 1px 0 rgb(255 255 255 / 0.18) inset, 0 6px 14px -6px rgb(159 18 57 / 0.55);
+    box-shadow: 0 1px 0 rgb(255 255 255 / 0.18) inset, 0 4px 10px -6px rgb(173 70 112 / 0.45);
     transition: filter 150ms ease, transform 150ms ease, box-shadow 150ms ease;
   }
   [data-slot="button"][data-variant="default"]:hover:not(:disabled) {

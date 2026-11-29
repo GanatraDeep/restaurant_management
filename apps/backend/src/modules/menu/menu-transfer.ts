@@ -238,7 +238,7 @@ export async function buildMenuWorkbook(
   opts: { restaurantName: string; example?: boolean },
 ): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'Annapurna';
+  wb.creator = 'Rasoi OS';
   const ws = wb.addWorksheet('Menu');
   ws.columns = MENU_COLUMNS.map((c) => ({
     header: c.header,

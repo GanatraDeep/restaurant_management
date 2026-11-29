@@ -217,7 +217,7 @@ export class AggregatorsController {
   }
 }
 
-// Marketplace → Annapurna. Public: authenticated per connection by an HMAC
+// Marketplace → Rasoi OS. Public: authenticated per connection by an HMAC
 // signature (or bearer secret), not a session. See docs/aggregators.md.
 @ApiTags('aggregators')
 @Controller('v1/aggregators/inbound')

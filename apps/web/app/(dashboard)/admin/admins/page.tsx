@@ -55,7 +55,7 @@ export default function AdminsPage() {
               <UserPlus className="h-5 w-5" /> Add an admin
             </h2>
             <p className="text-sm text-muted-foreground">
-              Someone who already has an Annapurna account: enter their email. Someone new: also give a name and a password
+              Someone who already has an Rasoi OS account: enter their email. Someone new: also give a name and a password
               — they get an account that opens only this admin console.
             </p>
           </div>

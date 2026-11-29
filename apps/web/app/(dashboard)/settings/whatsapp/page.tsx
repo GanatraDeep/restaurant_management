@@ -20,13 +20,13 @@ const errMsg = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.
 
 const KIND_LABEL: Record<WalletTransaction["kind"], string> = {
   TOPUP: "Top-up",
-  CREDIT: "Credit from Annapurna",
+  CREDIT: "Credit from Rasoi OS",
   DEBIT: "Adjustment",
   MESSAGE: "Bill sent",
 };
 
 /**
- * WhatsApp bills from Annapurna's own WhatsApp number: no WhatsApp API of the
+ * WhatsApp bills from Rasoi OS's own WhatsApp number: no WhatsApp API of the
  * restaurant's own needed. Each message is paid from a prepaid wallet.
  */
 export default function WhatsAppSettingsPage() {
@@ -113,7 +113,7 @@ export default function WhatsAppSettingsPage() {
                 </div>
               ) : (
                 <p className="rounded-lg bg-secondary/60 p-3 text-xs text-muted-foreground">
-                  Online top-up isn&rsquo;t switched on yet. Ask the Annapurna team to add credit for you.
+                  Online top-up isn&rsquo;t switched on yet. Ask the Rasoi OS team to add credit for you.
                 </p>
               )}
             </Card>

@@ -318,11 +318,11 @@ export class BillingService {
         'You can already add a branch — no payment needed',
       );
     if (policy.priceMinor <= 0)
-      throw new BadRequestException('Ask Annapurna to allow another branch');
+      throw new BadRequestException('Ask Rasoi OS to allow another branch');
     const config = razorpayConfig();
     if (!config) {
       throw new ServiceUnavailableException(
-        "Online payments aren't set up yet — ask Annapurna to allow another branch.",
+        "Online payments aren't set up yet — ask Rasoi OS to allow another branch.",
       );
     }
     const restaurant = await this.prisma.restaurant.findUniqueOrThrow({
@@ -417,7 +417,7 @@ export class BillingService {
     const config = razorpayConfig();
     if (!config) {
       throw new ServiceUnavailableException(
-        "Online payments aren't set up yet. Please contact Annapurna support.",
+        "Online payments aren't set up yet. Please contact Rasoi OS support.",
       );
     }
     const restaurant = await this.prisma.restaurant.findUniqueOrThrow({
@@ -877,7 +877,7 @@ export class BillingService {
   }
 }
 
-/** The Annapurna Android app (a WebView wrapper) until a super admin sets another link. */
+/** The Rasoi OS Android app (a WebView wrapper) until a super admin sets another link. */
 export const DEFAULT_ANDROID_APK_URL =
   'https://drive.google.com/file/d/1FxFWZLr3NCtogFA0g631ZbPxBNuZ6ak1/view?usp=sharing';
 

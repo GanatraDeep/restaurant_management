@@ -65,7 +65,7 @@ export class BranchesController {
           policy.onlinePayments &&
           policy.priceMinor > 0
           ? 'Pay for the new branch first'
-          : 'Your plan includes no more branches — ask Annapurna to allow another',
+          : 'Your plan includes no more branches — ask Rasoi OS to allow another',
       );
     }
     const dup = await this.prisma.branch.findFirst({

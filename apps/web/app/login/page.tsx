@@ -61,7 +61,7 @@ export default function LoginPage() {
 
   // Still signed in on this device (e.g. "Remember me" last time): go straight in.
   useEffect(() => {
-    if (session?.user) router.replace("/dashboard");
+    if (session?.user) router.replace("/sop");
   }, [session, router]);
 
   useEffect(() => {
@@ -85,7 +85,7 @@ export default function LoginPage() {
         } catch {
           // Private window or storage blocked — sign-in works without it.
         }
-        router.push("/dashboard");
+        router.push("/sop");
       },
       onError: (err) => {
         if (err instanceof ApiError && err.message === "TWO_FACTOR_REQUIRED") {
@@ -151,7 +151,7 @@ export default function LoginPage() {
         )}
 
         {method === "whatsapp" && options?.whatsappOtp ? (
-          <WhatsAppLogin onSignedIn={() => router.push("/dashboard")} />
+          <WhatsAppLogin onSignedIn={() => router.push("/sop")} />
         ) : (
         <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-5">
           <div className="flex flex-col gap-2">

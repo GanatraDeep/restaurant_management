@@ -14,7 +14,7 @@ import { ApiError } from "@/lib/api";
 const errMsg = (e: unknown) => (e instanceof ApiError ? e.message : e instanceof Error ? e.message : "Something went wrong");
 const rupees = (minor: number) => `₹${(minor / 100).toLocaleString("en-IN")}`;
 
-/** The owner's branches, and adding one under the rule Annapurna set. */
+/** The owner's branches, and adding one under the rule Rasoi OS set. */
 export function BranchesCard() {
   const { branches } = useBranch();
   const { data: policy } = useBranchPolicy();
@@ -52,7 +52,7 @@ export function BranchesCard() {
         <div>
           <h2 className="text-[18px] font-medium text-foreground">Branches</h2>
           <p className="text-sm text-muted-foreground">
-            Each branch has its own tables, menu, kitchen display, stock and reports. {limitText}
+            Each branch (outlet) has its own checklists, logs and AMC items; dishes and guides are shared. {limitText}
           </p>
         </div>
         {!blocked && (
@@ -107,7 +107,7 @@ export function BranchesCard() {
           <p className="text-muted-foreground">
             {canBuy
               ? "Pay once and the branch is yours for good — then add it here."
-              : "Ask the Annapurna team and they'll allow another branch for your restaurant."}
+              : "Ask the Rasoi OS team and they'll allow another branch for your restaurant."}
           </p>
           <div>
             {canBuy ? (

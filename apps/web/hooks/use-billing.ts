@@ -29,7 +29,7 @@ export interface BillingStatus {
   accessEndsAt: string | null;
   trialUsed: boolean;
   // null = online payment isn't set up on this server: paid plans are
-  // requested from Annapurna and activated by a super admin instead.
+  // requested from Rasoi OS and activated by a super admin instead.
   razorpayKeyId: string | null;
   planRequest: { id: string; planId: string | null; planName: string | null; createdAt: string } | null;
 }
@@ -167,7 +167,7 @@ export async function payWithRazorpay(
       order_id: result.orderId,
       amount: result.amount,
       currency: result.currency,
-      name: "Annapurna",
+      name: "Rasoi OS",
       description,
       prefill: { name: result.prefill.name, email: result.prefill.email ?? undefined },
       theme: { color: "#d13644" },

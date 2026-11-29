@@ -42,6 +42,9 @@ import {
 import { ApiError } from "@/lib/api";
 import { useCurrentUser } from "@/hooks/use-auth";
 
+/** Rasoi OS is a kitchen SOP app: billing, ordering and printing settings stay hidden (their values are kept on save). */
+const SHOW_POS_SETTINGS = false;
+
 export default function SettingsPage() {
   const { branchId } = useBranch();
   const { data, isLoading } = useSettings(branchId);
@@ -51,7 +54,7 @@ export default function SettingsPage() {
     <div className="flex flex-col gap-6">
       <div>
         <h1 className="text-[32px] font-semibold tracking-tight text-foreground">Settings</h1>
-        <p className="text-sm text-muted-foreground">Restaurant, branch, and staff configuration</p>
+        <p className="text-sm text-muted-foreground">Kitchen, branch and staff setup</p>
       </div>
 
       <SettingsTabs />
@@ -72,21 +75,18 @@ export default function SettingsPage() {
 
       {data && me && ["OWNER", "ADMINISTRATOR"].includes(me.user.roleName) && <BranchesCard />}
 
-      {data && (
-        <OnlineOrdersCard key={data.branch.id} branchId={branchId} branch={data.branch} hasUpi={!!data.restaurant.upiVpa} />
-      )}
-
-      {data && <TakeawayChargeCard key={`takeaway-${data.branch.id}`} branchId={branchId} branch={data.branch} />}
-
-      {data && <KioskCard key={`kiosk-${data.branch.id}`} branchId={branchId} branch={data.branch} />}
-
       <NotificationSettingsCard />
 
-      {data && <TokenCard key={`token-${data.branch.id}`} branchId={branchId} enabled={data.branch.tokenEnabled} />}
-
-      <PrintingCard />
-
-      <AppsCard />
+      {SHOW_POS_SETTINGS && data && (
+        <>
+          <OnlineOrdersCard key={data.branch.id} branchId={branchId} branch={data.branch} hasUpi={!!data.restaurant.upiVpa} />
+          <TakeawayChargeCard key={`takeaway-${data.branch.id}`} branchId={branchId} branch={data.branch} />
+          <KioskCard key={`kiosk-${data.branch.id}`} branchId={branchId} branch={data.branch} />
+          <TokenCard key={`token-${data.branch.id}`} branchId={branchId} enabled={data.branch.tokenEnabled} />
+          <PrintingCard />
+          <AppsCard />
+        </>
+      )}
     </div>
   );
 }
@@ -241,16 +241,15 @@ function NotificationSettingsCard() {
       <div>
         <h2 className="text-[18px] font-medium text-foreground">Notifications</h2>
         <p className="text-sm text-muted-foreground">
-          New orders, table reservations, and kitchen tickets on this device.
+          Photo approvals, overdue checklists and AMC reminders on this device.
         </p>
       </div>
       <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-4">
         <div className="flex flex-col gap-0.5">
           <Label htmlFor="notification-sound">Notification sound</Label>
           <p className="text-xs text-muted-foreground">
-            Plays a chime for new orders, reservations, and kitchen display
-            tickets. This only affects this device/browser — mute the
-            kitchen display separately from the office if needed.
+            Plays a chime when a new notification arrives. This only
+            affects this device/browser.
           </p>
         </div>
         <Switch
@@ -408,7 +407,7 @@ function GeneralSettingsForm({
                 </button>
               )}
               <p className="text-xs text-muted-foreground">
-                Shows in the app sidebar and on the kiosk instead of the Annapurna mark.
+                Shows in the top bar instead of the Rasoi OS mark.
                 Square, at least 256×256px, PNG with a transparent background works best.
               </p>
             </div>
@@ -447,6 +446,8 @@ function GeneralSettingsForm({
             </div>
           </div>
 
+          {SHOW_POS_SETTINGS && (
+          <>
           <div className="flex flex-col gap-2 border-t border-border pt-4">
             <h3 className="text-sm font-medium text-foreground">Loyalty program</h3>
             <p className="text-xs text-muted-foreground">
@@ -485,7 +486,11 @@ function GeneralSettingsForm({
               </div>
             </div>
           </div>
+          </>
+          )}
 
+          {SHOW_POS_SETTINGS && (
+          <>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-2">
               <Label htmlFor="r-upi">UPI id (for QR payments)</Label>
@@ -526,6 +531,8 @@ function GeneralSettingsForm({
               amount due also print a UPI Scan &amp; Pay QR when a UPI id is set.
             </p>
           </div>
+          </>
+          )}
 
           <Button type="submit" disabled={updateRestaurant.isPending} className="self-start">
             {updateRestaurant.isPending ? "Saving…" : "Save restaurant"}
@@ -550,11 +557,13 @@ function GeneralSettingsForm({
               <Input id="b-phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
             </div>
             <div className="flex flex-col gap-2">
-              <Label htmlFor="b-gst">GST number (legacy)</Label>
+              <Label htmlFor="b-gst">GST number</Label>
               <Input id="b-gst" value={gstNumber} onChange={(e) => setGstNumber(e.target.value)} />
             </div>
           </div>
 
+          {SHOW_POS_SETTINGS && (
+          <>
           <div className="flex flex-col gap-2 border-t border-border pt-4">
             <h3 className="text-sm font-medium text-foreground">Tax</h3>
             <p className="text-xs text-muted-foreground">
@@ -618,6 +627,8 @@ function GeneralSettingsForm({
             />
           </div>
 
+          </>
+          )}
           <Button type="submit" disabled={updateBranch.isPending} className="self-start">
             {updateBranch.isPending ? "Saving…" : "Save branch"}
           </Button>

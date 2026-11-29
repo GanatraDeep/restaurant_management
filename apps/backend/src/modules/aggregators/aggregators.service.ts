@@ -438,11 +438,11 @@ export class AggregatorsService {
     );
   }
 
-  // ─── Inbound (marketplace → Annapurna) ───────────────────────────────────
+  // ─── Inbound (marketplace → Rasoi OS) ───────────────────────────────────
 
   /**
    * Accepts either the X-FCartel-Signature HMAC over the raw body (same
-   * scheme as Annapurna's outgoing webhooks) or `Authorization: Bearer
+   * scheme as Rasoi OS's outgoing webhooks) or `Authorization: Bearer
    * <secret>` for middleware that can only send a static header.
    */
   async receive(

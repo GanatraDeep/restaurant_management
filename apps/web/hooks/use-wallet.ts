@@ -33,7 +33,7 @@ export const rupees = (minor: number) => {
   return `₹${Number.isInteger(v) ? v : v.toFixed(2)}`;
 };
 
-/** WhatsApp bill messages from Annapurna's number, paid from the wallet. */
+/** WhatsApp bill messages from Rasoi OS's number, paid from the wallet. */
 export function useWallet(enabled = true) {
   return useQuery({
     queryKey: ["whatsapp-wallet"],

@@ -3,12 +3,10 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { SubscriptionGate } from "@/components/billing/subscription-gate";
-import { AppShell } from "@/components/layout/app-shell";
+import { KitchenShell, SHELL_ROUTES } from "@/components/kitchen/shell";
 import { useCurrentUser } from "@/hooks/use-auth";
 import { BranchProvider, useBranch } from "@/hooks/use-branch";
-import { useKotAutoPrint } from "@/hooks/use-kot-auto-print";
 import { useRealtime } from "@/hooks/use-realtime";
-import { NAV_ITEMS } from "@/components/layout/nav-items";
 import { canOpen, firstAllowedHref } from "@/lib/route-access";
 
 // Subscribes every route in this layout group to realtime push (order/KOT/
@@ -22,8 +20,6 @@ import { canOpen, firstAllowedHref } from "@/lib/route-access";
 function RealtimeBridge() {
   const { branchId } = useBranch();
   useRealtime(branchId);
-  // KOT auto-print, if this device has it switched on (any page, not just KDS).
-  useKotAutoPrint(branchId);
   return null;
 }
 
@@ -32,13 +28,13 @@ export default function DashboardGroupLayout({ children }: { children: React.Rea
   const pathname = usePathname();
   const { data, isLoading, isError } = useCurrentUser();
   const permissions = data?.user.permissions;
-  const allowed = !permissions || canOpen(pathname ?? "", permissions, NAV_ITEMS);
+  const allowed = !permissions || canOpen(pathname ?? "", permissions, SHELL_ROUTES);
   // A platform-team account (admin with no restaurant permissions) lands on the admin console.
   const fallback =
     data?.user.isSuperAdmin && permissions?.length === 0
       ? "/admin"
       : permissions
-        ? firstAllowedHref(permissions, NAV_ITEMS)
+        ? firstAllowedHref(permissions, SHELL_ROUTES)
         : undefined;
 
   useEffect(() => {
@@ -72,7 +68,7 @@ export default function DashboardGroupLayout({ children }: { children: React.Rea
   return (
     <BranchProvider>
       <RealtimeBridge />
-      <AppShell user={data.user}>{children}</AppShell>
+      <KitchenShell user={data.user}>{children}</KitchenShell>
       <SubscriptionGate user={data.user} />
     </BranchProvider>
   );

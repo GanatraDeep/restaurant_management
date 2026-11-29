@@ -18,20 +18,15 @@ interface SettingsTab {
   country?: string;
 }
 
+// Rasoi OS: kitchen-SOP settings only (POS integrations — webhooks, Zomato /
+// Swiggy, WhatsApp bills, sync, API keys, backups, VERI*FACTU — are hidden).
 const TABS: SettingsTab[] = [
   { label: "General", href: "/settings" },
   { label: "Staff", href: "/settings/staff", permission: "users.manage" },
   { label: "Roles", href: "/settings/roles", permission: "roles.manage" },
   { label: "Audit Log", href: "/settings/audit-log", permission: "audit_log.view" },
-  { label: "Backup", href: "/settings/backup", permission: "backup.manage" },
-  { label: "Server Sync", href: "/settings/sync", permission: "settings.manage" },
-  { label: "API Keys", href: "/settings/api-keys" },
   { label: "Security", href: "/settings/security" },
-  { label: "Webhooks", href: "/settings/webhooks", permission: "settings.manage" },
-  { label: "Zomato & Swiggy", href: "/settings/aggregators", permission: "settings.manage" },
-  { label: "WhatsApp", href: "/settings/whatsapp", permission: "settings.manage" },
   { label: "Billing", href: "/settings/billing", permission: "settings.manage" },
-  { label: "VERI*FACTU", href: "/settings/verifactu", permission: "settings.manage", country: "ES" },
 ];
 
 export function SettingsTabs() {

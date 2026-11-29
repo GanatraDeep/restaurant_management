@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Annapurna quickstart — macOS & Linux.
+# Rasoi OS quickstart — macOS & Linux.
 #
 # Checks whether Docker is installed and running; installs it if not
 # (Docker Desktop via Homebrew on macOS, Docker Engine via the official
 # get.docker.com script on Linux). Does the same for git (Homebrew on macOS,
 # the system package manager on Linux) if it's missing too. Then clones (or
-# updates) Annapurna into ./restaurant_management and runs its
+# updates) Rasoi OS into ./restaurant_management and runs its
 # installer (which generates a .env with random secrets on first run).
 #
 # Usage:
@@ -121,7 +121,7 @@ if ! command -v git >/dev/null 2>&1; then
   esac
 fi
 
-echo "==> Getting Annapurna..."
+echo "==> Getting Rasoi OS..."
 if [ -d "$REPO_DIR/.git" ]; then
   echo "Existing checkout found in ./$REPO_DIR — updating it instead of re-cloning."
   git -C "$REPO_DIR" pull --ff-only
@@ -130,5 +130,5 @@ else
 fi
 
 cd "$REPO_DIR"
-echo "==> Installing and starting Annapurna..."
+echo "==> Installing and starting Rasoi OS..."
 $SUDO ./install.sh

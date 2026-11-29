@@ -32,7 +32,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { SkipSubscription } from './skip-subscription.decorator';
 import { SuperAdminGuard } from './super-admin.guard';
 
-// Annapurna platform console — plans, trials, and every restaurant's
+// Rasoi OS platform console — plans, trials, and every restaurant's
 // subscription. Super admins only (see common/super-admin.ts).
 @ApiTags('admin')
 @Controller('v1/admin')
@@ -70,8 +70,8 @@ export class AdminController {
         note:
           body.note ||
           (body.amountMinor > 0
-            ? 'Credit from Annapurna'
-            : 'Adjusted by Annapurna'),
+            ? 'Credit from Rasoi OS'
+            : 'Adjusted by Rasoi OS'),
         userId: user.id,
       },
     );
@@ -100,7 +100,7 @@ export class AdminController {
     }
     return this.whatsapp.sendText(
       number,
-      'Annapurna test message: guest OTPs from your restaurant will arrive like this.',
+      'Rasoi OS test message: guest OTPs from your restaurant will arrive like this.',
     );
   }
 

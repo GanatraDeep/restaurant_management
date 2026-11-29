@@ -1,22 +1,18 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { IBM_Plex_Mono, Inter, Noto_Sans_Devanagari } from "next/font/google";
 import { AppProviders } from "@/components/providers/app-providers";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+// The Kitchen SOP app's type: Inter, Noto Sans Devanagari for Hindi /
+// Marathi text, IBM Plex Mono for codes and labels.
+const appSans = Inter({ variable: "--font-app-sans", subsets: ["latin"] });
+const appHindi = Noto_Sans_Devanagari({ variable: "--font-app-hi", subsets: ["devanagari"], weight: ["400", "500", "600", "700"] });
+const appMono = IBM_Plex_Mono({ variable: "--font-app-mono", subsets: ["latin"], weight: ["400", "500", "600"] });
 
 export const metadata: Metadata = {
-  title: "Annapurna — restaurant management under your own brand",
+  title: "Rasoi OS — kitchen SOPs your chefs can follow",
   description:
-    "POS, kitchen display, tables, reservations, inventory, and CRM — with your restaurant's name and logo front and center.",
+    "Dish SOPs with photos and Jain versions, hygiene, checklists, delivery playbooks, AMC and food costing — in English and Hindi.",
   manifest: "/manifest.json",
   icons: {
     icon: [{ url: "/icons/favicon-32.png", sizes: "32x32", type: "image/png" }],
@@ -25,7 +21,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#d13644",
+  themeColor: "#AD4670",
   // Lets the bottom nav / sheets sit inside the notch + home-indicator safe areas.
   viewportFit: "cover",
 };
@@ -38,7 +34,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${appSans.variable} ${appHindi.variable} ${appMono.variable} h-full antialiased`}
       suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col">

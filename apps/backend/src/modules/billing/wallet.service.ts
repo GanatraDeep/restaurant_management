@@ -34,7 +34,7 @@ const rupees = (minor: number) => {
 };
 
 /**
- * WhatsApp bill messages sent from Annapurna's own WhatsApp number, so a
+ * WhatsApp bill messages sent from Rasoi OS's own WhatsApp number, so a
  * restaurant can use the feature before (or instead of) getting its own
  * WhatsApp API. Each message is charged from the restaurant's prepaid wallet
  * at the price a super admin sets (e.g. 15 paise); top-ups go through
@@ -168,7 +168,7 @@ export class WalletService {
     const config = razorpayConfig();
     if (!config) {
       throw new ServiceUnavailableException(
-        "Online payments aren't set up yet — ask Annapurna to add credit.",
+        "Online payments aren't set up yet — ask Rasoi OS to add credit.",
       );
     }
     const restaurant = await this.prisma.restaurant.findUniqueOrThrow({

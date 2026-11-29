@@ -294,7 +294,7 @@ export class AuthService {
     const viaEmail = !viaWhatsApp && !!user.email && this.email.isConfigured();
     if (!viaWhatsApp && !viaEmail) return { ok: true };
     const { code, id } = await this.signupOtp.issue(`user:${user.id}`, 'reset');
-    const text = `Hello ${user.name},\n\nYour Annapurna password reset code is:\n\n${code}\n\nIt expires in 10 minutes. If you didn't ask to reset your password, ignore this message.`;
+    const text = `Hello ${user.name},\n\nYour Rasoi OS password reset code is:\n\n${code}\n\nIt expires in 10 minutes. If you didn't ask to reset your password, ignore this message.`;
     let sent = false;
     if (viaWhatsApp) {
       // Same number format as the WhatsApp sign-in code.
@@ -305,7 +305,7 @@ export class AuthService {
       sent = await this.email
         .send({
           to: user.email!,
-          subject: 'Your Annapurna password reset code',
+          subject: 'Your Rasoi OS password reset code',
           text,
         })
         .then(() => true)

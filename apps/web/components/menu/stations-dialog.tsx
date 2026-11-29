@@ -135,7 +135,7 @@ export function StationsDialog({ branchId }: { branchId: string | null }) {
           {(stations ?? []).length > 0 && (
             <p className="rounded-lg bg-secondary/60 p-3 text-xs text-muted-foreground">
               <Printer className="mr-1 inline h-3.5 w-3.5" />
-              Printer per station is saved for this branch and used by the Annapurna desktop app (1.3 or newer): each
+              Printer per station is saved for this branch and used by the Rasoi OS desktop app (1.3 or newer): each
               station&rsquo;s KOT goes to its own printer. Leave it on &ldquo;KOT printer&rdquo; to use the printer set in
               Settings → Printing. A printer this computer doesn&rsquo;t have also falls back to the KOT printer. In a
               browser, all station slips print together.

@@ -41,7 +41,14 @@ function KitchenHome() {
   const { data: today } = useChecklistsToday(branchId);
   const { data: compliance } = useCompliance(branchId, manager);
   const { main } = useBi();
-  const [q, setQ] = useState("");
+  // The top-bar search lands here as ?q=…
+  const urlQ = params.get("q") ?? "";
+  const [q, setQ] = useState(urlQ);
+  const [seenQ, setSeenQ] = useState(urlQ);
+  if (urlQ !== seenQ) {
+    setSeenQ(urlQ);
+    setQ(urlQ);
+  }
   const [importOpen, setImportOpen] = useState(false);
 
   const unread = sops?.filter((s) => !s.readCurrent).length ?? 0;
@@ -80,7 +87,7 @@ function KitchenHome() {
   return (
     <div className="flex flex-col gap-5">
       <KitchenHeader
-        eyebrow="RasoiOS · Kitchen SOPs"
+        eyebrow="Rasoi OS · Kitchen SOPs"
         title={{ en: "Kitchen", hi: "किचन" }}
         sub={{ en: "Recipes, hygiene, checklists and delivery — in your language", hi: "रेसिपी, हाइजीन, चेकलिस्ट और डिलीवरी — आपकी भाषा में" }}
         actions={manager ? <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setImportOpen(true)}><FileUp className="h-4 w-4" /> Import</Button> : undefined}

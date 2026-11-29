@@ -48,7 +48,7 @@ export const sessionUserSchema = z.object({
   roleId: z.string(),
   roleName: z.string(),
   permissions: z.array(z.string()),
-  // Platform operator (Annapurna super admin) — see /admin.
+  // Platform operator (Rasoi OS super admin) — see /admin.
   isSuperAdmin: z.boolean().optional(),
   // A super admin from the server's SUPER_ADMIN_EMAILS: can add / remove admins.
   isRootAdmin: z.boolean().optional(),

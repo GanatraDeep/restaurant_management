@@ -1980,7 +1980,7 @@ export class OrdersService {
       }).then((data) =>
         this.webhooks.emitForBranch(branchId, 'order.paid', data),
       );
-      // WhatsApp bill from Annapurna's number, if the restaurant turned it on.
+      // WhatsApp bill from Rasoi OS's number, if the restaurant turned it on.
       void this.wallet?.autoSendOnPaid(branchId, updated.id);
     }
     return {

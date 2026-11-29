@@ -121,7 +121,7 @@ export function WebhookForm({
         <Label>Request body</Label>
         <div role="radiogroup" aria-label="Request body" className="inline-flex w-fit rounded-lg bg-secondary p-1">
           {[
-            [false, "Standard Annapurna JSON"],
+            [false, "Standard Rasoi OS JSON"],
             [true, "Custom body"],
           ].map(([v, label]) => (
             <button

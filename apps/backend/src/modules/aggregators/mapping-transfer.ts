@@ -24,7 +24,7 @@ const COLS = [
   { key: 'sku', header: 'SKU', width: 12 },
   { key: 'price', header: 'Price', width: 10 },
   { key: 'externalItemId', header: 'Marketplace item ID', width: 24 },
-  { key: 'id', header: 'Annapurna item ID (do not change)', width: 30 },
+  { key: 'id', header: 'Rasoi OS item ID (do not change)', width: 30 },
 ] as const;
 
 export async function buildMappingWorkbook(
@@ -32,7 +32,7 @@ export async function buildMappingWorkbook(
   items: MappingSheetItem[],
 ): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'Annapurna';
+  wb.creator = 'Rasoi OS';
   const ws = wb.addWorksheet('Mapping');
   ws.columns = COLS.map((c) => ({
     key: c.key,
@@ -66,7 +66,7 @@ export async function buildMappingWorkbook(
     '',
     `1. In the yellow column, type the item ID ${provider} uses for each dish (from your ${provider} menu / partner panel). Several IDs for one dish: separate them with commas.`,
     '2. Leave it empty for items you do not sell there. Clear an ID to remove that mapping.',
-    '3. Do not change the last column — it tells Annapurna which item the row is.',
+    '3. Do not change the last column — it tells Rasoi OS which item the row is.',
     '4. Upload this file back on Settings → Zomato & Swiggy → Item mapping → Upload Excel.',
     '',
     'You can also add rows: fill Category + Item name (exactly as on your menu) and the marketplace ID.',
@@ -95,6 +95,8 @@ const HEADINGS: Record<string, keyof MappingRow> = {
   'f cartel item id': 'id',
   'annapurna item id': 'id',
   'annapurna item id (do not change)': 'id',
+  'rasoi os item id': 'id',
+  'rasoi os item id (do not change)': 'id',
 };
 
 export async function parseMappingFile(buf: Buffer, fileName: string) {
@@ -109,7 +111,8 @@ export async function parseMappingFile(buf: Buffer, fileName: string) {
         HEADINGS[h] ??
         (/(item id|external id|marketplace)/.test(h) &&
         !h.startsWith('f cartel') &&
-        !h.startsWith('annapurna')
+        !h.startsWith('annapurna') &&
+        !h.startsWith('rasoi os')
           ? 'externalItemId'
           : undefined);
       if (key && !found.has(key)) found.set(key, c);

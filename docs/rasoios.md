@@ -1,7 +1,7 @@
 # RasoiOS — Kitchen SOPs
 
 Sidebar → **Kitchen SOPs** (`/sop`). Built from the "RasoiOS: Feature Comparison and
-Idea Assessment" list. Uses Annapurna's existing outlets, staff, roles and notifications.
+Idea Assessment" list. Uses Rasoi OS's existing outlets, staff, roles and notifications.
 
 | Feature from the assessment | Where |
 |---|---|
@@ -43,7 +43,7 @@ floating Back / Top on long pages).
 
 Not built from the draft: the Community "black book".
 
-Already in Annapurna (not rebuilt): recipes for stock, auto stock deduction, POS,
+Already in Rasoi OS (not rebuilt): recipes for stock, auto stock deduction, POS,
 aggregator integration, vendor directory (Inventory → Suppliers), multi-outlet.
 
 Not built: AI photo-to-SOP (needs an AI provider key), full offline mode.

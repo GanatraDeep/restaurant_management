@@ -46,10 +46,10 @@ export class SignupOtpService {
     const r = await this.whatsapp.sendText(
       phone,
       purpose === 'login'
-        ? `Hello${name ? ` ${name}` : ''},\n\nYour Annapurna sign-in code is:\n\n${code}\n\nIt expires in 10 minutes. Never share it — Annapurna staff will never ask for it.`
+        ? `Hello${name ? ` ${name}` : ''},\n\nYour Rasoi OS sign-in code is:\n\n${code}\n\nIt expires in 10 minutes. Never share it — Rasoi OS staff will never ask for it.`
         : purpose === 'reset'
-          ? `Hello${name ? ` ${name}` : ''},\n\nYour Annapurna password reset code is:\n\n${code}\n\nIt expires in 10 minutes. If you didn't ask to reset your password, ignore this message.`
-          : `Hello${name ? ` ${name}` : ''},\n\nYour Annapurna verification code is:\n\n${code}\n\nIt expires in 10 minutes. Do not share it with anyone.`,
+          ? `Hello${name ? ` ${name}` : ''},\n\nYour Rasoi OS password reset code is:\n\n${code}\n\nIt expires in 10 minutes. If you didn't ask to reset your password, ignore this message.`
+          : `Hello${name ? ` ${name}` : ''},\n\nYour Rasoi OS verification code is:\n\n${code}\n\nIt expires in 10 minutes. Do not share it with anyone.`,
     );
     if (!r.ok) {
       // A failed send doesn't count against the resend wait.

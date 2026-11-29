@@ -230,7 +230,7 @@ export class WebhooksService {
   private sampleEnvelope(event: string, phone?: string): WebhookEnvelope {
     const data: Record<string, unknown> = {
       ...(WEBHOOK_SAMPLE_DATA[event as WebhookEvent] ?? {
-        message: 'Hello from Annapurna',
+        message: 'Hello from Rasoi OS',
       }),
     };
     if (phone)
@@ -258,7 +258,7 @@ export class WebhooksService {
         lower.startsWith('x-fcartel-')
       )
         throw new BadRequestException(
-          `The header "${name}" is set by Annapurna and can't be changed`,
+          `The header "${name}" is set by Rasoi OS and can't be changed`,
         );
       if (seen.has(lower))
         throw new BadRequestException(`"${name}" is listed twice`);
