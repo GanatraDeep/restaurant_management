@@ -15,6 +15,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { Skeleton } from "@/components/ui/skeleton";
 import { useI18n } from "@/lib/i18n/context";
 import { api, ApiError } from "@/lib/api";
+import { getGuestLocation } from "@/lib/guest-location";
 import { playSuccessChime, vibrateSuccess } from "@/lib/celebrate";
 import { formatCurrency } from "@/lib/format";
 
@@ -134,11 +135,15 @@ export default function PublicMenuPage({ params }: { params: Promise<{ qrToken: 
   });
 
   const placeOrder = useMutation({
-    mutationFn: () =>
-      api.post<{ orderNumber: string }>(`/public/menu/${qrToken}/order`, {
+    mutationFn: async () => {
+      // Orders from this QR are only taken inside the restaurant.
+      const location = data?.geofence ? await getGuestLocation() : undefined;
+      return api.post<{ orderNumber: string }>(`/public/menu/${qrToken}/order`, {
         guestToken: session?.token,
+        ...(location ? { location } : {}),
         items: cart.map((l) => ({ menuItemId: l.menuItemId, quantity: l.quantity, modifierIds: l.modifierIds, ...(l.portion ? { portion: l.portion } : {}), ...(l.variant ? { variant: l.variant } : {}) })),
-      }),
+      });
+    },
     onSuccess: (order) => {
       setCart([]);
       setCartOpen(false);
@@ -247,7 +252,7 @@ export default function PublicMenuPage({ params }: { params: Promise<{ qrToken: 
             <p className="mt-1 text-sm text-muted-foreground">{subtitle(data)}</p>
           </div>
         </div>
-        <GuestVerify qrToken={qrToken} restaurantName={data.restaurantName} onVerified={saveSession} />
+        <GuestVerify qrToken={qrToken} restaurantName={data.restaurantName} onVerified={saveSession} needsLocation={!!data.geofence} />
       </div>
     );
   }
@@ -407,6 +412,11 @@ export default function PublicMenuPage({ params }: { params: Promise<{ qrToken: 
                 ? t("order.placingOrder")
                 : `${data.payFirst ? "Place order & pay" : t("order.placeOrder")} · ${formatCurrency(cartTotal)}`}
             </Button>
+            {data.geofence && (
+              <p className="text-center text-[11px] text-muted-foreground">
+                Your phone will ask to share its location — orders from this QR are only taken inside the restaurant.
+              </p>
+            )}
             {placeOrder.isError && (
               <p className="text-center text-xs text-destructive">
                 {placeOrder.error instanceof ApiError ? placeOrder.error.message : t("order.couldNotPlace")}

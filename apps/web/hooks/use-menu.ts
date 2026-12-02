@@ -102,6 +102,8 @@ export interface MenuItem {
   variants: { name: string; price: number }[];
   taxRatePercent: string;
   isVeg: boolean;
+  /** "Jain available" (or a Jain variant / add-on option — see jainAvailable). */
+  isJain?: boolean;
   isActive: boolean;
   isCombo: boolean;
   isFavorite: boolean;
@@ -189,7 +191,12 @@ export function useUpdateCategory(branchId: string | null) {
 export function useDeleteCategory(branchId: string | null) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => api.delete(`/menu/categories/${id}?branchId=${branchId}`),
+    mutationFn: ({ id, moveTo, deleteItems }: { id: string; moveTo?: string; deleteItems?: boolean }) => {
+      const q = new URLSearchParams({ branchId: branchId ?? "" });
+      if (moveTo) q.set("moveTo", moveTo);
+      if (deleteItems) q.set("deleteItems", "1");
+      return api.delete(`/menu/categories/${id}?${q}`);
+    },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["menu", "categories", branchId] });
       queryClient.invalidateQueries({ queryKey: ["menu", "items", branchId] });

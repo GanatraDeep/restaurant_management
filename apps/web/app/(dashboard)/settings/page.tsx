@@ -11,6 +11,8 @@ import {
   type TaxRegime,
 } from "@nodedr-restaurant/types";
 import { KioskCard } from "@/components/settings/kiosk-card";
+import { BusinessDayCard } from "@/components/settings/business-day-card";
+import { QrGeofenceCard } from "@/components/settings/qr-geofence-card";
 import { BranchesCard } from "@/components/settings/branches-card";
 import { TakeawayChargeCard } from "@/components/settings/takeaway-charge-card";
 import { PrintingCard } from "@/components/settings/printing-card";
@@ -75,6 +77,10 @@ export default function SettingsPage() {
       {data && (
         <OnlineOrdersCard key={data.branch.id} branchId={branchId} branch={data.branch} hasUpi={!!data.restaurant.upiVpa} />
       )}
+
+      {data && <QrGeofenceCard key={`geo-${data.branch.id}`} branchId={branchId} branch={data.branch} />}
+
+      {data && <BusinessDayCard key={`day-${data.branch.id}`} branchId={branchId} branch={data.branch} />}
 
       {data && <TakeawayChargeCard key={`takeaway-${data.branch.id}`} branchId={branchId} branch={data.branch} />}
 

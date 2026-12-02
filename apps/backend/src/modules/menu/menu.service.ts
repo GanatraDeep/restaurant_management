@@ -50,10 +50,67 @@ export class MenuService {
     return this.prisma.menuCategory.update({ where: { id }, data: dto });
   }
 
-  async deleteCategory(branchId: string, id: string) {
+  /**
+   * A category can only go once it is empty. Its items are either moved to
+   * another category (`moveTo`) or deleted with it (`deleteItems`); items
+   * that are on past bills can't be deleted, so those must be moved.
+   */
+  async deleteCategory(
+    branchId: string,
+    id: string,
+    opts: { moveTo?: string; deleteItems?: boolean } = {},
+  ) {
     await this.assertCategoryInBranch(branchId, id);
+    const items = await this.prisma.menuItem.findMany({
+      where: { categoryId: id },
+      select: {
+        id: true,
+        name: true,
+        _count: { select: { orderItems: true } },
+        usedInCombos: {
+          select: { comboItem: { select: { name: true, categoryId: true } } },
+        },
+      },
+    });
+    if (items.length) {
+      if (opts.moveTo) {
+        if (opts.moveTo === id)
+          throw new BadRequestException('Pick a different category');
+        await this.assertCategoryInBranch(branchId, opts.moveTo);
+        await this.prisma.menuItem.updateMany({
+          where: { categoryId: id },
+          data: { categoryId: opts.moveTo },
+        });
+      } else if (opts.deleteItems) {
+        const sold = items.filter((i) => i._count.orderItems > 0);
+        if (sold.length)
+          throw new BadRequestException(
+            `${listNames(sold.map((i) => i.name))} ${sold.length === 1 ? 'is' : 'are'} on past bills, so ${sold.length === 1 ? 'it' : 'they'} can't be deleted. Move the items to another category instead (and turn them Off if you no longer sell them).`,
+          );
+        const inCombo = items.flatMap((i) =>
+          i.usedInCombos
+            .filter((c) => c.comboItem.categoryId !== id)
+            .map((c) => c.comboItem.name),
+        );
+        if (inCombo.length)
+          throw new BadRequestException(
+            `Some of these items are part of the combo ${listNames([...new Set(inCombo)])}. Take them out of the combo, or move the items to another category instead.`,
+          );
+        // Combos first, so their components are free to go.
+        await this.prisma.$transaction([
+          this.prisma.menuItem.deleteMany({
+            where: { categoryId: id, isCombo: true },
+          }),
+          this.prisma.menuItem.deleteMany({ where: { categoryId: id } }),
+        ]);
+      } else {
+        throw new BadRequestException(
+          `This category still has ${items.length} item${items.length === 1 ? '' : 's'}. Move them to another category or delete them first.`,
+        );
+      }
+    }
     await this.prisma.menuCategory.delete({ where: { id } });
-    return { ok: true };
+    return { ok: true, items: items.length };
   }
 
   private async assertCategoryInBranch(branchId: string, id: string) {
@@ -263,7 +320,22 @@ export class MenuService {
   }
 
   async deleteItem(branchId: string, id: string) {
-    await this.getItem(branchId, id);
+    const item = await this.getItem(branchId, id);
+    const sold = await this.prisma.orderItem.count({
+      where: { menuItemId: id },
+    });
+    if (sold)
+      throw new BadRequestException(
+        `"${item.name}" is on past bills, so it can't be deleted. Turn it Off instead — it disappears from the POS and the QR menu.`,
+      );
+    const combos = await this.prisma.comboComponent.findMany({
+      where: { componentItemId: id },
+      select: { comboItem: { select: { name: true } } },
+    });
+    if (combos.length)
+      throw new BadRequestException(
+        `"${item.name}" is part of the combo ${listNames(combos.map((c) => c.comboItem.name))}. Take it out of the combo first.`,
+      );
     await this.prisma.menuItem.delete({ where: { id } });
     return { ok: true };
   }
@@ -526,4 +598,12 @@ export function withVariantPrice<T extends Partial<MenuItemDto>>(dto: T): T {
   return variants.length > 0
     ? { ...dto, variants, price: variants[0].price }
     : { ...dto, variants };
+}
+
+/** "A", "A and B", "A, B and 2 more" — for messages. */
+function listNames(names: string[]) {
+  const quoted = names.map((n) => `"${n}"`);
+  if (quoted.length <= 2) return quoted.join(' and ');
+  if (quoted.length === 3) return `${quoted[0]}, ${quoted[1]} and ${quoted[2]}`;
+  return `${quoted[0]}, ${quoted[1]} and ${quoted.length - 2} more`;
 }

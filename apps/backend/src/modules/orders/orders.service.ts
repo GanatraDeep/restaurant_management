@@ -30,6 +30,8 @@ import { MarketingService } from '../marketing/marketing.service';
 import { WebhooksService } from '../webhooks/webhooks.service';
 import { resolveProfile } from './escpos/encoder';
 import { PrismaService } from '../../prisma/prisma.service';
+import { rulesFromBranch } from '../../common/services/branch-time.service';
+import { businessDate } from '../../common/time';
 import { RealtimeGateway } from '../../realtime/realtime.gateway';
 import {
   computeOrderTotals,
@@ -2340,8 +2342,25 @@ export class OrdersService {
   // count collides with an existing number as soon as any earlier order of the
   // day has been deleted (orders.delete), and that surfaced as a 409 on the
   // unique (branchId, orderNumber) index.
+  //
+  // "Today" is the branch's business day (restaurant timezone + shift
+  // timings), so numbers and tokens restart when the restaurant's day does —
+  // not at UTC midnight (05:30 in India) or in the middle of a late night.
   private async nextOrderNumber(branchId: string): Promise<string> {
-    const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    const branch = await this.prisma.branch.findUnique({
+      where: { id: branchId },
+      select: {
+        dayEndTime: true,
+        weeklyHours: true,
+        hoursOverrides: true,
+        restaurant: { select: { timezone: true } },
+      },
+    });
+    const datePart = businessDate(
+      new Date(),
+      branch?.restaurant.timezone ?? 'Asia/Kolkata',
+      rulesFromBranch(branch ?? {}),
+    ).replace(/-/g, '');
     const latest = await this.prisma.order.findFirst({
       where: { branchId, orderNumber: { startsWith: `${datePart}-` } },
       orderBy: { orderNumber: 'desc' },

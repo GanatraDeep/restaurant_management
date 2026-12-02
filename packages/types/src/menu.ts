@@ -106,3 +106,23 @@ export const menuItemSchema = z.object({
   modifierGroupIds: z.array(z.string()).default([]),
 });
 export type MenuItemDto = z.infer<typeof menuItemSchema>;
+
+/** "Jain", "Jain style", "Regular / Jain" — a variant or add-on option that is the Jain way. */
+export function isJainName(name: string): boolean {
+  return /\bjain\b/i.test(name);
+}
+
+/**
+ * Whether a dish can be had Jain: the item is marked Jain, or one of its
+ * variants or add-on options is ("Jain", "Jain style"). Shown as a Jain badge
+ * on the POS and the QR menu.
+ */
+export function jainAvailable(item: {
+  isJain?: boolean;
+  variants?: { name: string }[] | null;
+  modifierGroups?: { modifierGroup: { modifiers: { name: string }[] } }[];
+}): boolean {
+  if (item.isJain) return true;
+  if (item.variants?.some((v) => isJainName(v.name))) return true;
+  return !!item.modifierGroups?.some((g) => g.modifierGroup.modifiers.some((m) => isJainName(m.name)));
+}

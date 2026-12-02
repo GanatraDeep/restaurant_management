@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { permissionSatisfied } from '@nodedr-restaurant/types';
 import { BranchTimeService } from '../../common/services/branch-time.service';
-import { localDate, localMinuteAndDay, zonedRange } from '../../common/time';
+import { localMinuteAndDay } from '../../common/time';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AccountingService } from '../accounting/accounting.service';
 import type { CsvValue } from './csv';
@@ -114,8 +114,11 @@ export class ReportsService {
     if (Date.parse(to) - Date.parse(from) > 366 * 86_400_000)
       throw new BadRequestException('Choose a range of at most one year');
 
-    const tz = await this.time.tzForBranch(branchId);
-    const range = zonedRange(from, to, tz);
+    // Report days follow the branch's shift timings (a bill settled at
+    // 01:00 after a late night still counts for the evening before).
+    const day = await this.time.dayForBranch(branchId);
+    const tz = day.tz;
+    const range = day.range(from, to);
     const base = { key, title: entry.title };
     const out = (columns: string[], rows: CsvValue[][]) => ({
       ...base,
@@ -140,7 +143,7 @@ export class ReportsService {
           { n: number; sales: number; tax: number; disc: number; tips: number }
         >();
         for (const o of orders) {
-          const d = localDate(o.billedAt!, tz);
+          const d = day.dateOf(o.billedAt!);
           const row = byDay.get(d) ?? {
             n: 0,
             sales: 0,
@@ -287,7 +290,7 @@ export class ReportsService {
           ['Order', 'Date', 'Discount', 'Coupon', 'Happy hour'],
           orders.map((o) => [
             o.orderNumber,
-            localDate(o.billedAt!, tz),
+            day.dateOf(o.billedAt!),
             round2(Number(o.discountAmount)),
             o.couponCode,
             o.promotionName,
@@ -502,7 +505,7 @@ export class ReportsService {
         const returning = new Set(earlier.map((o) => o.customerId!));
         const byMonth = new Map<string, { n: Set<string>; r: Set<string> }>();
         for (const o of inRange) {
-          const m = localDate(o.billedAt!, tz).slice(0, 7);
+          const m = day.dateOf(o.billedAt!).slice(0, 7);
           const row = byMonth.get(m) ?? {
             n: new Set<string>(),
             r: new Set<string>(),
