@@ -75,3 +75,115 @@ export function localMinuteAndDay(instant: Date, tz: string) {
     day: days.indexOf(get('weekday')),
   };
 }
+
+// ─── Business day (shift timings) ─────────────────────────────────────────
+//
+// A restaurant's "day" for reports often runs past midnight: open 11:00,
+// close 00:30, and a busy Sunday till 03:00. Business day D runs from
+// boundary(D) to boundary(D + 1), where boundary(D) is a time on the
+// morning of calendar date D: the standard day end, pushed later when the
+// previous day closed after that (never past day D's own opening time).
+
+export interface DayHoursRule {
+  open: string | null;
+  close: string | null;
+  closed?: boolean;
+}
+
+export interface BusinessDayRules {
+  /** Standard day end "HH:MM" (00:00–12:00); "00:00" = calendar days. */
+  dayEndTime: string;
+  /** Sun..Sat opening hours, or null. */
+  weeklyHours?: (DayHoursRule | null)[] | null;
+  /** One-off days by date (YYYY-MM-DD). */
+  overrides?: Record<string, DayHoursRule> | null;
+}
+
+const NOON = 12 * 60;
+
+function minutesOf(hhmm: string | null | undefined): number | null {
+  if (!hhmm || !/^\d{2}:\d{2}$/.test(hhmm)) return null;
+  const [h, m] = hhmm.split(':').map(Number);
+  return h * 60 + m;
+}
+
+function weekdayOf(date: string): number {
+  return new Date(`${date}T00:00:00Z`).getUTCDay();
+}
+
+/** The opening hours that apply on a calendar date (override, else weekly). */
+export function hoursOn(
+  date: string,
+  rules: BusinessDayRules,
+): DayHoursRule | null {
+  return (
+    rules.overrides?.[date] ?? rules.weeklyHours?.[weekdayOf(date)] ?? null
+  );
+}
+
+/** Minutes after local midnight of `date` at which business day `date` begins. */
+export function businessDayBoundary(
+  date: string,
+  rules: BusinessDayRules,
+): number {
+  let boundary = Math.min(minutesOf(rules.dayEndTime) ?? 0, NOON);
+  const prev = hoursOn(addDaysToDate(date, -1), rules);
+  const open = minutesOf(prev?.open);
+  const close = minutesOf(prev?.close);
+  // The day before closed after midnight (close earlier than open, or an
+  // early-morning close with no opening time given).
+  if (
+    prev &&
+    !prev.closed &&
+    close != null &&
+    close <= NOON &&
+    (open == null || close < open)
+  ) {
+    boundary = Math.max(boundary, close);
+  }
+  const today = hoursOn(date, rules);
+  const todayOpen = minutesOf(today?.open);
+  if (today && !today.closed && todayOpen != null && todayOpen < boundary) {
+    boundary = Math.max(todayOpen, minutesOf(rules.dayEndTime) ?? 0);
+  }
+  return boundary;
+}
+
+/** The instant business day `date` begins. */
+export function businessDayStart(
+  date: string,
+  tz: string,
+  rules: BusinessDayRules,
+): Date {
+  const minutes = businessDayBoundary(date, rules);
+  if (!minutes) return zonedDayStart(date, tz);
+  const hh = String(Math.floor(minutes / 60)).padStart(2, '0');
+  const mm = String(minutes % 60).padStart(2, '0');
+  // Resolve the wall time in `tz` (DST-safe, same two-pass trick).
+  const wall = Date.parse(`${date}T${hh}:${mm}:00Z`);
+  const first = wall - offsetMs(wall, tz);
+  return new Date(wall - offsetMs(first, tz));
+}
+
+/** Half-open range covering business days from..to inclusive. */
+export function businessRange(
+  from: string,
+  to: string,
+  tz: string,
+  rules: BusinessDayRules,
+) {
+  return {
+    gte: businessDayStart(from, tz, rules),
+    lt: businessDayStart(addDaysToDate(to, 1), tz, rules),
+  };
+}
+
+/** The business day (YYYY-MM-DD) an instant belongs to. */
+export function businessDate(
+  instant: Date,
+  tz: string,
+  rules: BusinessDayRules,
+): string {
+  const d = localDate(instant, tz);
+  return instant < businessDayStart(d, tz, rules) ? addDaysToDate(d, -1) : d;
+}

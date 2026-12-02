@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api, ApiError } from "@/lib/api";
+import { getGuestLocation } from "@/lib/guest-location";
 import type { GuestSession } from "./guest-types";
 
 type StartResult = { verified: true; guestToken: string } | { verified: false; resendAfterSeconds: number };
@@ -21,9 +22,12 @@ export function GuestVerify({
   restaurantName,
   defaults,
   onVerified,
+  needsLocation,
 }: {
   qrToken: string;
   restaurantName: string;
+  /** The branch only takes QR orders from inside the restaurant. */
+  needsLocation?: boolean;
   defaults?: { name: string; phone: string };
   onVerified: (session: GuestSession) => void;
 }) {
@@ -48,7 +52,8 @@ export function GuestVerify({
     setBusy(true);
     setError(null);
     try {
-      const r = await api.post<StartResult>(`/public/menu/${qrToken}/verify/start`, { name: name.trim(), phone: cleanPhone });
+      const location = needsLocation ? await getGuestLocation() : undefined;
+      const r = await api.post<StartResult>(`/public/menu/${qrToken}/verify/start`, { name: name.trim(), phone: cleanPhone, ...(location ? { location } : {}) });
       if (r.verified) {
         onVerified({ token: r.guestToken, name: name.trim(), phone: cleanPhone });
       } else {

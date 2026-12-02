@@ -1,3 +1,4 @@
+import { BranchDay } from '../../common/services/branch-time.service';
 /* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-call */
 import { AccountingService } from './accounting.service';
 
@@ -16,7 +17,14 @@ describe('AccountingService day windows', () => {
         aggregate: jest.fn().mockResolvedValue({ _sum: { amount: 0 } }),
       },
     };
-    const time = { tzForBranch: jest.fn().mockResolvedValue('Asia/Kolkata') };
+    const time = {
+      tzForBranch: jest.fn().mockResolvedValue('Asia/Kolkata'),
+      dayForBranch: jest
+        .fn()
+        .mockResolvedValue(
+          new BranchDay('Asia/Kolkata', { dayEndTime: '00:00' }),
+        ),
+    };
     return {
       svc: new AccountingService(prisma as never, time as never),
       prisma,

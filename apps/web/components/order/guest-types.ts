@@ -10,6 +10,8 @@ export interface PublicMenuItem {
   /** Plain / Butter / Oil — the guest picks one; priced on the server. */
   variants?: { name: string; price: number }[];
   isVeg: boolean;
+  /** Marked "Jain available" on the Menu page. */
+  isJain?: boolean;
   spiceLevel: "NONE" | "MILD" | "MEDIUM" | "HOT" | "EXTRA_HOT";
   modifierGroups: {
     modifierGroup: {
@@ -40,6 +42,8 @@ export interface PublicMenuResponse {
   collectGuestInfo?: boolean;
   otpEnabled: boolean;
   payFirst: boolean;
+  /** Orders need the guest's phone location within radiusM of the restaurant. */
+  geofence?: { radiusM: number } | null;
   upi: { vpa: string; payeeName: string } | null;
   categories: PublicMenuCategory[];
 }

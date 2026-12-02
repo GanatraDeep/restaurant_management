@@ -15,6 +15,7 @@ import {
   publicRequestSchema,
   publicVerifyCheckSchema,
   publicVerifyStartSchema,
+  type PublicOrderDto,
   type PublicVerifyCheckDto,
   type PublicVerifyStartDto,
 } from '@nodedr-restaurant/types';
@@ -42,8 +43,13 @@ export class PublicMenuController {
   @Post('menu/:qrToken/order')
   @UsePipes(new ZodValidationPipe(publicOrderSchema))
   createOrder(@Param('qrToken') qrToken: string, @Body() body: unknown) {
-    const { items, guestToken } = body as { items: never; guestToken: string };
-    return this.publicMenuService.createOrder(qrToken, items, guestToken);
+    const { items, guestToken, location } = body as PublicOrderDto;
+    return this.publicMenuService.createOrder(
+      qrToken,
+      items,
+      guestToken,
+      location,
+    );
   }
 
   // Name + phone. A number new to this restaurant gets a WhatsApp code;
@@ -52,8 +58,8 @@ export class PublicMenuController {
   @Post('menu/:qrToken/verify/start')
   @UsePipes(new ZodValidationPipe(publicVerifyStartSchema))
   verifyStart(@Param('qrToken') qrToken: string, @Body() body: unknown) {
-    const { name, phone } = body as PublicVerifyStartDto;
-    return this.publicMenuService.verifyStart(qrToken, name, phone);
+    const { name, phone, location } = body as PublicVerifyStartDto;
+    return this.publicMenuService.verifyStart(qrToken, name, phone, location);
   }
 
   // Table QR with guest info switched off: straight to ordering.

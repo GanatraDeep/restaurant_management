@@ -1,14 +1,40 @@
 "use client";
 
 import { Flame, Minus, Plus, Search, Star, X } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { formatCurrency } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { jainAvailable } from "@nodedr-restaurant/types";
+import { JainBadge } from "@/components/menu/jain-badge";
 import type { PublicMenuCategory, PublicMenuItem } from "./guest-types";
 import { useI18n } from "@/lib/i18n/context";
 
 type DietFilter = "all" | "veg" | "nonveg";
+
+/**
+ * Whether a line-clamped paragraph is actually cut off. Measured, not guessed
+ * from its length: how many lines a description takes depends on the phone's
+ * width, the photo beside it and the font, so a short text can still be cut.
+ */
+function useClamped(text: string | null | undefined) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  const [clamped, setClamped] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const check = () => {
+      // Only meaningful while the clamp is on (collapsed); keep the last answer otherwise.
+      if (getComputedStyle(el).webkitLineClamp === "none") return;
+      setClamped(el.scrollHeight - el.clientHeight > 1);
+    };
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [text]);
+  return [ref, clamped] as const;
+}
 
 /** The Indian veg / non-veg mark: a square with a dot (green) or triangle (red). */
 export function DietMark({ veg, className, decorative }: { veg: boolean; className?: string; decorative?: boolean }) {
@@ -46,7 +72,7 @@ function ItemCard({
   const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
   const spice = SPICE[item.spiceLevel] ?? 0;
-  const long = (item.description?.length ?? 0) > 90;
+  const [descRef, descClamped] = useClamped(item.description);
   // Over a photo the control must stand out from any picture: solid brand
   // colour, a white ring and a shadow. Without a photo the lighter style fits.
   const onImage = !!item.imageUrl;
@@ -87,6 +113,7 @@ function ItemCard({
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           <DietMark veg={item.isVeg} />
+          {jainAvailable(item) && <JainBadge />}
           {spice > 0 && (
             <span className="flex text-destructive" aria-label={`Spice level ${item.spiceLevel.toLowerCase().replace("_", " ")}`}>
               {Array.from({ length: Math.min(spice, 3) }).map((_, i) => (
@@ -118,11 +145,11 @@ function ItemCard({
           )}
         </p>
         {item.description && (
-          <p className={cn("mt-1.5 break-words text-sm leading-relaxed text-muted-foreground", !expanded && "line-clamp-2")}>
+          <p ref={descRef} className={cn("mt-1.5 break-words text-sm leading-relaxed text-muted-foreground", !expanded && "line-clamp-2")}>
             {item.description}
           </p>
         )}
-        {long && (
+        {(descClamped || expanded) && (
           <button type="button" className="mt-0.5 text-xs font-medium text-foreground underline-offset-2 hover:underline" onClick={() => setExpanded((v) => !v)}>
             {expanded ? "Less" : "More"}
           </button>

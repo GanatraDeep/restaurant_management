@@ -1,3 +1,4 @@
+import { guestLocationSchema } from "./settings";
 import { z } from "zod";
 
 export const orderTypeSchema = z.enum([
@@ -116,6 +117,8 @@ export type AddOrderItemsDto = z.infer<typeof addOrderItemsSchema>;
 export const publicOrderSchema = z.object({
   guestToken: z.string().min(10),
   items: z.array(cartItemSchema).min(1),
+  // Required when the branch only takes QR orders from inside the restaurant.
+  location: guestLocationSchema.optional(),
 });
 
 /** Indian mobile number: 10 digits, optionally with +91 / 0 in front. */
@@ -127,6 +130,7 @@ export const guestPhoneSchema = z
 export const publicVerifyStartSchema = z.object({
   name: z.string().trim().min(1, "Please enter your name").max(60),
   phone: guestPhoneSchema,
+  location: guestLocationSchema.optional(),
 });
 export type PublicVerifyStartDto = z.infer<typeof publicVerifyStartSchema>;
 

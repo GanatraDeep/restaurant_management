@@ -159,6 +159,26 @@ model Branch {
   // without a table. Opaque like Table.qrToken; null = not created yet.
   takeawayQrToken          String? @unique
 
+  // Business day (restaurant shift timings, like Petpooja's "day end"). A
+  // report day runs from this time to the same time next morning, so a bill
+  // settled at 00:40 still counts for the evening it belongs to. "00:00" =
+  // plain calendar days. weeklyHours: 7 entries (Sun..Sat) of
+  // { open, close, closed }; hoursOverrides: [{ date, open, close, closed,
+  // note }] for one-off days. A day that closes after midnight pushes its
+  // end to that closing time.
+  dayEndTime     String @default("00:00")
+  weeklyHours    Json?
+  hoursOverrides Json?
+
+  // QR ordering only from inside the restaurant: the guest's phone location
+  // must be within geoRadiusM metres of (geoLat, geoLng). geoFenceScope:
+  // TABLE, TAKEAWAY or BOTH (which QR codes it applies to).
+  geoFenceEnabled Boolean @default(false)
+  geoLat          Float?
+  geoLng          Float?
+  geoRadiusM      Int     @default(150)
+  geoFenceScope   String  @default("BOTH")
+
   // Self-service kiosk (2026-10-17). kioskToken is the opaque, unguessable
   // credential in the public /kiosk/<token> URL (same idea as
   // Table.qrToken); null = kiosk switched off for this branch. The two

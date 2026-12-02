@@ -1,13 +1,20 @@
 import { Injectable } from '@nestjs/common';
+import { BranchTimeService } from '../../common/services/branch-time.service';
+import { addDaysToDate } from '../../common/time';
 import { PrismaService } from '../../prisma/prisma.service';
 
 @Injectable()
 export class DashboardService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly time: BranchTimeService,
+  ) {}
 
   async getSummary(branchId: string) {
-    const startOfDay = new Date();
-    startOfDay.setHours(0, 0, 0, 0);
+    // "Today" is the branch's business day: after a late night it is still
+    // yesterday's until the day end set in Settings.
+    const day = await this.time.dayForBranch(branchId);
+    const startOfDay = day.range(day.today(), day.today()).gte;
 
     const [
       revenueAgg,
@@ -98,9 +105,10 @@ export class DashboardService {
   }
 
   async getTrends(branchId: string, days = 14) {
-    const since = new Date();
-    since.setHours(0, 0, 0, 0);
-    since.setDate(since.getDate() - (days - 1));
+    const day = await this.time.dayForBranch(branchId);
+    const today = day.today();
+    const first = addDaysToDate(today, -(days - 1));
+    const since = day.range(first, first).gte;
 
     const [orders, wasteLogs] = await Promise.all([
       this.prisma.order.findMany({
@@ -113,20 +121,12 @@ export class DashboardService {
       }),
     ]);
 
-    // Local-calendar-day key, not UTC — this server runs on-site at the
-    // restaurant (the whole point of the offline-first/LAN deployment
-    // model), so its local timezone is the restaurant's. toISOString()
-    // would convert to UTC first, shifting "today" onto "yesterday"'s
-    // label for any positive UTC offset (e.g. IST) once local time passes
-    // midnight but UTC hasn't yet.
-    const dateKey = (d: Date) =>
-      `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    // Business-day keys (restaurant timezone + shift timings).
+    const dateKey = (d: Date) => day.dateOf(d);
     const revenueByDay = new Map<string, number>();
     const wasteByDay = new Map<string, number>();
     for (let i = 0; i < days; i++) {
-      const d = new Date(since);
-      d.setDate(d.getDate() + i);
-      const key = dateKey(d);
+      const key = addDaysToDate(first, i);
       revenueByDay.set(key, 0);
       wasteByDay.set(key, 0);
     }

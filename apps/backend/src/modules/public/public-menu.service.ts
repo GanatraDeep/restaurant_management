@@ -5,12 +5,13 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { CartItemDto } from '@nodedr-restaurant/types';
+import type { CartItemDto, GuestLocation } from '@nodedr-restaurant/types';
 import { NotificationsService } from '../../notifications/notifications.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RealtimeGateway } from '../../realtime/realtime.gateway';
 import { OrdersService } from '../orders/orders.service';
 import { tokenOf } from '../orders/token';
+import { assertInsideGeofence, geofenceApplies } from './geofence';
 import { GuestVerificationService } from './guest-verification.service';
 
 @Injectable()
@@ -93,6 +94,10 @@ export class PublicMenuService {
           this.config.get<string>('WHATSAPP_SESSION_NAME')
         ),
       payFirst,
+      // Orders need the guest's phone location within this many metres.
+      geofence: geofenceApplies(branch, scan.table ? 'TABLE' : 'TAKEAWAY')
+        ? { radiusM: branch.geoRadiusM }
+        : null,
       upi: payFirst
         ? {
             vpa: branch.restaurant.upiVpa,
@@ -110,8 +115,15 @@ export class PublicMenuService {
     return scan.branch.qrPayFirst && !!scan.branch.restaurant.upiVpa;
   }
 
-  async verifyStart(qrToken: string, name: string, phone: string) {
-    const { branch } = await this.resolveScan(qrToken);
+  async verifyStart(
+    qrToken: string,
+    name: string,
+    phone: string,
+    location?: GuestLocation,
+  ) {
+    const { branch, table } = await this.resolveScan(qrToken);
+    // No WhatsApp code is sent to someone ordering from far away.
+    assertInsideGeofence(branch, table ? 'TABLE' : 'TAKEAWAY', location);
     return this.guests.start(branch.id, branch.restaurant.name, name, phone);
   }
 
@@ -150,6 +162,7 @@ export class PublicMenuService {
             isVeg: true,
             isFavorite: true,
             isVegan: true,
+            isJain: true,
             spiceLevel: true,
             allergens: true,
             modifierGroups: {
@@ -198,9 +211,15 @@ export class PublicMenuService {
     ];
   }
 
-  async createOrder(qrToken: string, items: CartItemDto[], guestToken: string) {
+  async createOrder(
+    qrToken: string,
+    items: CartItemDto[],
+    guestToken: string,
+    location?: GuestLocation,
+  ) {
     const scan = await this.resolveScan(qrToken);
     const { table } = scan;
+    assertInsideGeofence(scan.branch, table ? 'TABLE' : 'TAKEAWAY', location);
     const branchId = scan.branch.id;
     const guest = await this.guests.verify(guestToken, branchId);
     const payFirst = this.payFirst(scan);

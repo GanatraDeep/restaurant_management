@@ -153,8 +153,8 @@ export class ReportSchedulesService {
 
   async sendNow(branchId: string, id: string) {
     const s = await this.get(branchId, id);
-    const tz = await this.time.tzForBranch(branchId);
-    return this.deliver(s, this.localToday(tz).date);
+    // "Today" by the branch's shift timings, so "yesterday" is a whole day.
+    return this.deliver(s, (await this.time.dayForBranch(branchId)).today());
   }
 
   private localToday(tz: string) {
@@ -190,7 +190,10 @@ export class ReportSchedulesService {
           : null;
         if (!isDue(s, now.date, now.hour, lastLocal)) continue;
         try {
-          await this.deliver(s, now.date);
+          await this.deliver(
+            s,
+            (await this.time.dayForBranch(s.branchId)).today(),
+          );
           this.logger.log(`Sent scheduled report ${s.reportKey} (${s.id})`);
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);

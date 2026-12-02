@@ -22,6 +22,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { JainBadge } from "@/components/menu/jain-badge";
 import { ItemAddOnsField } from "@/components/menu/add-ons-dialog";
 import { routeFields, routeOf, TicketRouteField, type TicketRoute } from "@/components/menu/ticket-route";
 import { draftsToVariants, toDrafts, VariantsEditor, type VariantDraft } from "@/components/menu/variants-editor";
@@ -61,6 +62,7 @@ export function EditItemDialog({
   const [variants, setVariants] = useState<VariantDraft[]>(() => toDrafts(item.variants));
   const hasVariants = variants.length > 0;
   const [taxRatePercent, setTaxRatePercent] = useState(item.taxRatePercent);
+  const [isJain, setIsJain] = useState(item.isJain ?? false);
   const [isVeg, setIsVeg] = useState(item.isVeg);
   const [ticketRoute, setTicketRoute] = useState<TicketRoute>(routeOf(item.sendToKitchen, item.counterSlip));
   const [imageUrl, setImageUrl] = useState<string | undefined>(item.imageUrl ?? undefined);
@@ -112,6 +114,7 @@ export function EditItemDialog({
           variants: v.variants,
           taxRatePercent: Number(taxRatePercent),
           isVeg,
+          isJain,
           ...routeFields(ticketRoute),
           takeawayCharge: takeawayCharge.trim() === "" ? null : Number(takeawayCharge),
           modifierGroupIds: addOns,
@@ -315,6 +318,14 @@ export function EditItemDialog({
               Vegetarian
             </Label>
             <Switch id="edit-is-veg" checked={isVeg} onCheckedChange={setIsVeg} />
+          </div>
+
+          <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2.5">
+            <Label htmlFor="edit-is-jain" className="flex cursor-pointer flex-col items-start gap-0.5">
+              <span className="flex items-center gap-1.5">Jain available <JainBadge /></span>
+              <span className="text-xs font-normal text-muted-foreground">Shows a Jain badge on the POS and the QR menu. Variants or add-on options named &ldquo;Jain&rdquo; show it automatically.</span>
+            </Label>
+            <Switch id="edit-is-jain" checked={isJain} onCheckedChange={setIsJain} />
           </div>
 
           <TicketRouteField idPrefix="edit" value={ticketRoute} onChange={setTicketRoute} />
