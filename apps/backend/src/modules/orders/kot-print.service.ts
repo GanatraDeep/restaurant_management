@@ -179,6 +179,34 @@ export class KotPrintService {
   }
 
   /**
+   * How many items a counter slip would print — read-only, nothing is
+   * claimed. The POS asks first so an empty slip is never sent to a printer
+   * (some printer apps print the "nothing here" page anyway).
+   */
+  async counterSlipCount(branchId: string, orderId: string, onlyNew: boolean) {
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, branchId },
+      select: { status: true, acceptance: true },
+    });
+    if (!order) throw new NotFoundException('Order not found');
+    if (
+      order.status === 'CANCELLED' ||
+      ['PENDING', 'REJECTED'].includes(order.acceptance)
+    ) {
+      return { items: 0 };
+    }
+    const items = await this.prisma.orderItem.count({
+      where: {
+        orderId,
+        status: { not: 'CANCELLED' },
+        menuItem: { sendToKitchen: false, counterSlip: true },
+        ...(onlyNew ? { counterPrintedAt: null } : {}),
+      },
+    });
+    return { items };
+  }
+
+  /**
    * Counter slip: items served from the counter (menu item ticket = "Counter
    * slip" — water bottles, soft drinks) never get a KOT, so they print on their
    * own slip, which the POS sends to the counter (bill) printer. Items set to
