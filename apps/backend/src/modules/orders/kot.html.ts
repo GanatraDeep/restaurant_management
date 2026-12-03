@@ -159,6 +159,7 @@ export function buildKotHtml({
 <body>
   <script>
     window.addEventListener('message', function (e) { if (e.data === 'print') window.print(); });
+    if (/[?&]autoprint=1/.test(location.search)) window.addEventListener('load', function () { if (!document.body.hasAttribute('data-noprint')) window.print(); });
   </script>
   ${token ? `<div class="token">TOKEN<b>${token}</b></div>` : ''}
   <div class="head">

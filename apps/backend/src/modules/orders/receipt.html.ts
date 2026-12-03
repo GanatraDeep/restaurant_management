@@ -220,12 +220,13 @@ export function buildReceiptHtml({
   const due = order.isProvisional
     ? (order.balanceDue ?? order.totalAmount)
     : (order.balanceDue ?? 0);
-  const payQr =
+  const upiLink =
     upi?.vpa && due > 0
-      ? upiQrSvg(
-          `upi://pay?pa=${encodeURIComponent(upi.vpa)}&pn=${encodeURIComponent(upi.payeeName.slice(0, 60))}&am=${due.toFixed(2)}&cu=INR&tn=${encodeURIComponent(`Bill ${order.orderNumber}`)}`,
-        )
+      ? `upi://pay?pa=${encodeURIComponent(upi.vpa)}&pn=${encodeURIComponent(upi.payeeName.slice(0, 60))}&am=${due.toFixed(2)}&cu=INR&tn=${encodeURIComponent(`Bill ${order.orderNumber}`)}`
       : null;
+  // Text-only printing (the Android Bluetooth app) drops the SVG; it reads the
+  // link from data-escpos-qr and prints the QR with the printer's own command.
+  const payQr = upiLink ? upiQrSvg(upiLink) : null;
   const taxLabel = resolveTaxLabel(branch.taxRegime, branch.taxLabel);
   // gstNumber is the pre-multi-region field every India install already
   // has populated; taxId is the new generic one. India falls back to the
@@ -325,8 +326,9 @@ export function buildReceiptHtml({
 <body>
   <script>
     window.addEventListener('message', function (e) { if (e.data === 'print') window.print(); });
+    if (/[?&]autoprint=1/.test(location.search)) window.addEventListener('load', function () { if (!document.body.hasAttribute('data-noprint')) window.print(); });
   </script>
-  ${payQr ? `<div class="pay"><p class="scan">Scan &amp; Pay ${money(due)}</p>${payQr}</div>` : ''}
+  ${payQr ? `<div class="pay" data-escpos-qr="${esc(upiLink)}"><p class="scan">Scan &amp; Pay ${money(due)}</p>${payQr}</div>` : ''}
   <p class="doc">${taxIdValue ? 'TAX INVOICE' : 'RETAIL INVOICE'}</p>
   <h1>${esc(restaurantName)}</h1>
   <p class="addr">

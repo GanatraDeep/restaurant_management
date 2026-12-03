@@ -188,6 +188,12 @@ export function setPaperWidth(w: 58 | 80) {
   }
 }
 
+/** iPhone / iPad browsers, including iPadOS that reports itself as a Mac. */
+export function isIosBrowser(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+}
+
 function printPage(src: string, kind: PrintKind, printer?: string | null): Promise<void> {
   const paper = getPaperWidth() === 58 ? "&paper=58" : "";
   const url = `${src}${src.includes("?") ? "&" : "?"}t=${Date.now()}${paper}`;
@@ -203,6 +209,13 @@ function printPage(src: string, kind: PrintKind, printer?: string | null): Promi
       .catch(() => undefined);
   }
   if (typeof bridge?.print === "function") return printInAppPopup(url);
+  if (isIosBrowser()) {
+    // iOS (Safari and Chrome are both WebKit) ignores print() from an iframe
+    // and prints the whole POS screen instead. Open the page in its own tab,
+    // where it prints itself on load (autoprint=1).
+    const tab = window.open(`${url}&autoprint=1`, "_blank");
+    if (tab) return Promise.resolve();
+  }
   return new Promise((resolve) => {
     const frame = getPrintFrame();
     frame.onload = () => {
