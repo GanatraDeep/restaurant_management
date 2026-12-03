@@ -71,6 +71,10 @@ interface DesktopPrintBridge {
   getPrinterSettings?: () => Promise<DesktopPrinterSettings | null>;
   setPrinter?: (kind: "default" | PrintKind, name: string) => Promise<boolean>;
   version?: string;
+  /** The Android app (Bluetooth printer): "android". */
+  platform?: string;
+  /** Android app: opens its printer panel. */
+  openPrinterSettings?: () => Promise<unknown>;
 }
 function desktopBridge(): DesktopPrintBridge | undefined {
   if (typeof window === "undefined") return undefined;
@@ -83,10 +87,29 @@ export function hasSilentPrinting(): boolean {
   return typeof b?.printUrl === "function" || typeof b?.print === "function";
 }
 
+/**
+ * The F Cartel Android app (prints to a Bluetooth printer), if this is it.
+ * Builds before bridge 2 don't say "android"; they're the WebView (wv) UA.
+ */
+export function androidApp(): { canOpenSettings: boolean } | null {
+  const b = desktopBridge();
+  if (!b || typeof b.printUrl !== "function") return null;
+  const isApp =
+    b.platform === "android" ||
+    (typeof b.getPrinters !== "function" && /Android/.test(navigator.userAgent) && /; wv\)/.test(navigator.userAgent));
+  return isApp ? { canOpenSettings: typeof b.openPrinterSettings === "function" } : null;
+}
+
+/** Android app: opens its printer panel (Bluetooth printer, paper width, test print). */
+export function openAppPrinterSettings() {
+  void desktopBridge()?.openPrinterSettings?.();
+}
+
 /** The desktop app, if this is it: its version and what it can do. */
 export function desktopApp(): { version: string; perKindPrinters: boolean; outdated: boolean } | null {
   const b = desktopBridge();
   if (!b || (typeof b.print !== "function" && typeof b.printUrl !== "function")) return null;
+  if (androidApp()) return null;
   const perKindPrinters = typeof b.getPrinters === "function" && typeof b.setPrinter === "function";
   return {
     version: b.version ?? (typeof b.printUrl === "function" ? "1.1" : "1.0"),

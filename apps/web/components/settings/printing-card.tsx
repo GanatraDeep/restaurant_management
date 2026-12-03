@@ -1,11 +1,11 @@
 "use client";
 
-import { Printer } from "lucide-react";
+import { Bluetooth, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AutoPrintToggle } from "@/components/kds/auto-print-toggle";
 import { Card } from "@/components/ui/card";
 import { useBranch } from "@/hooks/use-branch";
-import { getPaperWidth, openSampleKotPrint, setPaperWidth } from "@/lib/print";
+import { androidApp, getPaperWidth, openAppPrinterSettings, openSampleKotPrint, setPaperWidth } from "@/lib/print";
 import { DesktopPrinters } from "@/components/settings/desktop-printers";
 import { cn } from "@/lib/utils";
 import { useEffect, useState } from "react";
@@ -22,10 +22,13 @@ export function PrintingCard() {
   const { branchId } = useBranch();
   // Only known in the browser (the desktop app adds its bridge to window).
   const [paper, setPaper] = useState<58 | 80>(80);
+  const [app, setApp] = useState<ReturnType<typeof androidApp>>(null);
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setPaper(getPaperWidth());
+    setApp(androidApp());
   }, []);
+  if (app) return <AndroidAppPrinting canOpenSettings={app.canOpenSettings} branchId={branchId} />;
   return (
     <Card className="flex flex-col gap-4 p-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -95,6 +98,59 @@ export function PrintingCard() {
       </div>
 
       <DesktopPrinters />
+    </Card>
+  );
+}
+
+/**
+ * Inside the F Cartel Android app the printer is a Bluetooth one the app talks
+ * to directly: no print dialog, no driver. Its setup lives in the app.
+ */
+function AndroidAppPrinting({ canOpenSettings, branchId }: { canOpenSettings: boolean; branchId: string | null }) {
+  return (
+    <Card className="flex flex-col gap-4 p-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h2 className="text-[18px] font-medium text-foreground">Printing</h2>
+          <p className="text-sm text-muted-foreground">
+            This phone prints KOTs and bills straight to its Bluetooth printer, with no print dialog.
+          </p>
+        </div>
+        <Button variant="outline" className="shrink-0" onClick={openSampleKotPrint}>
+          <Printer className="h-4 w-4" />
+          Print a test KOT
+        </Button>
+      </div>
+
+      <div className="flex flex-col gap-3 rounded-lg border border-border p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <p className="text-sm font-medium text-foreground">Bluetooth printer</p>
+          <p className="text-xs text-muted-foreground">
+            Pair the printer in the phone&rsquo;s Bluetooth settings once, then pick it here and set the paper width (58 mm
+            or 80 mm). The app reconnects to it by itself.
+            {!canOpenSettings && " You can also shake the phone twice, or tap the red strip at the top when the printer is off."}
+          </p>
+        </div>
+        {canOpenSettings ? (
+          <Button className="shrink-0" onClick={openAppPrinterSettings}>
+            <Bluetooth className="h-4 w-4" />
+            Printer settings
+          </Button>
+        ) : (
+          <p className="shrink-0 text-xs font-medium text-muted-foreground">Shake the phone twice to open</p>
+        )}
+      </div>
+
+      <div className="flex flex-col gap-2 rounded-lg border border-border p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <p className="text-sm font-medium text-foreground">Auto-print KOTs on this device</p>
+          <p className="text-xs text-muted-foreground">
+            Turn this on if this phone stays by the kitchen printer: every order&rsquo;s KOT prints as soon as it&rsquo;s
+            accepted — each KOT prints once, even if two devices have this on.
+          </p>
+        </div>
+        <AutoPrintToggle branchId={branchId} />
+      </div>
     </Card>
   );
 }
