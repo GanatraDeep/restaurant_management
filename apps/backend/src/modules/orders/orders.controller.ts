@@ -558,6 +558,19 @@ export class OrdersController {
   }
 
   @Auth('orders.create')
+  // Read-only: how many items the counter slip would print (0 = don't print).
+  @Get(':id/counter-plan')
+  async counterPlan(
+    @CurrentUser() user: SessionUser,
+    @Query('branchId') branchId: string,
+    @Param('id') id: string,
+    @Query('new') onlyNew: string | undefined,
+  ) {
+    await this.branchAccess.assertAccess(user.restaurantId, branchId);
+    return this.kotPrint.counterSlipCount(branchId, id, onlyNew === '1');
+  }
+
+  @Auth('orders.create')
   @Get(':id/kot-plan')
   async kotPlan(
     @CurrentUser() user: SessionUser,

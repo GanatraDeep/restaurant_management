@@ -176,14 +176,14 @@ export function buildKotHtml({
     <tbody>${itemRows}</tbody>
   </table>
   <hr class="rule">
-  <p class="guest" style="text-align:center">#${esc(order.orderNumber)} · ${esc(branchName)}</p>
+  <p class="guest" style="text-align:center">#${esc(order.orderNumber)} | ${esc(branchName)}</p>
   ${
     token && tokenSlip
       ? `<div class="slip">
     <p class="rname">${esc(tokenSlip.restaurantName)}</p>
     <p class="lbl">TOKEN NO.</p>
     <p class="num">${token}</p>
-    <p class="meta">${esc(kotDateTime(new Date(order.createdAt), timeZone))} · ${esc(service)}${order.table ? ` · ${esc(order.table.label)}` : ''}</p>
+    <p class="meta">${esc(kotDateTime(new Date(order.createdAt), timeZone))} | ${esc(service)}${order.table ? ` | ${esc(order.table.label)}` : ''}</p>
     <hr class="rule">
     <table>${order.items.map((i) => `<tr><td>${esc(i.nameSnapshot)}</td><td class="qty">${i.quantity}</td></tr>`).join('')}</table>
     <hr class="rule">

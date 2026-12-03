@@ -95,6 +95,11 @@ export function desktopApp(): { version: string; perKindPrinters: boolean; outda
   };
 }
 
+/** Desktop app 1.1+: prints are handed over as page addresses (printUrl). */
+function sendsPagesToApp(): boolean {
+  return typeof desktopBridge()?.printUrl === "function";
+}
+
 /** "1.3.0" >= "1.3"? Missing parts count as 0. */
 function atLeast(version: string | undefined, want: string): boolean {
   const a = (version ?? "0").split(".").map((n) => parseInt(n, 10) || 0);
@@ -235,6 +240,18 @@ export function openReceiptPrint(orderId: string, branchId: string, adj: BillQue
  */
 export async function openKotPrint(orderId: string, branchId: string, opts: { onlyNew?: boolean } = {}) {
   const base = `/api/v1/orders/${orderId}/kot?branchId=${branchId}${opts.onlyNew ? "&new=1" : ""}`;
+  // Nothing for the kitchen (e.g. only drinks from the counter): send no page
+  // to the desktop app, which may print the empty one as a blank strip.
+  if (sendsPagesToApp() && !hasStationPrinters()) {
+    try {
+      const { stations } = await api.get<{ stations: unknown[] }>(
+        `/orders/${orderId}/kot-plan?branchId=${branchId}${opts.onlyNew ? "&new=1" : ""}`,
+      );
+      if (stations.length === 0) return;
+    } catch {
+      /* can't tell: print as before */
+    }
+  }
   // Desktop app 1.3+ with a station that has its own printer: one print per
   // station, each to its printer (stations without one use the KOT printer).
   if (hasStationPrinters()) {
@@ -242,6 +259,7 @@ export async function openKotPrint(orderId: string, branchId: string, opts: { on
       const { stations } = await api.get<{ stations: { station: string; printerName: string | null }[] }>(
         `/orders/${orderId}/kot-plan?branchId=${branchId}${opts.onlyNew ? "&new=1" : ""}`,
       );
+      if (stations.length === 0) return; // nothing for the kitchen
       if (stations.length > 1 && stations.some((s) => s.printerName)) {
         for (const s of stations) {
           await printPage(`${base}&station=${encodeURIComponent(s.station)}`, "kot", s.printerName);
@@ -263,8 +281,20 @@ export async function openKotPrint(orderId: string, branchId: string, opts: { on
  * soft drinks) — printed on the counter (bill) printer. `onlyNew` = just the
  * items not on a slip yet. Nothing to print → the page is skipped.
  */
-export function openCounterPrint(orderId: string, branchId: string, opts: { onlyNew?: boolean } = {}) {
-  return printPage(`/api/v1/orders/${orderId}/counter-slip?branchId=${branchId}${opts.onlyNew ? "&new=1" : ""}`, "bill");
+export async function openCounterPrint(orderId: string, branchId: string, opts: { onlyNew?: boolean } = {}) {
+  const q = `branchId=${branchId}${opts.onlyNew ? "&new=1" : ""}`;
+  // The desktop app prints whatever page it's given — some versions even the
+  // "nothing on the counter" one, which came out as a short blank strip. Ask
+  // first (read-only) and don't send an empty slip at all.
+  if (sendsPagesToApp()) {
+    try {
+      const { items } = await api.get<{ items: number }>(`/orders/${orderId}/counter-plan?${q}`);
+      if (items === 0) return;
+    } catch {
+      /* can't tell: print as before (the page itself says when it's empty) */
+    }
+  }
+  return printPage(`/api/v1/orders/${orderId}/counter-slip?${q}`, "bill");
 }
 
 /**
