@@ -128,7 +128,7 @@ function AndroidAppPrinting({ canOpenSettings, branchId }: { canOpenSettings: bo
           <p className="text-xs text-muted-foreground">
             Pair the printer in the phone&rsquo;s Bluetooth settings once, then pick it here and set the paper width (58 mm
             or 80 mm). The app reconnects to it by itself.
-            {!canOpenSettings && " You can also shake the phone twice, or tap the red strip at the top when the printer is off."}
+            {!canOpenSettings && " To open it, shake the phone twice."}
           </p>
         </div>
         {canOpenSettings ? (
