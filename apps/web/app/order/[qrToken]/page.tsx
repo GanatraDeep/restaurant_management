@@ -18,6 +18,7 @@ import { api, ApiError } from "@/lib/api";
 import { getGuestLocation } from "@/lib/guest-location";
 import { playSuccessChime, vibrateSuccess } from "@/lib/celebrate";
 import { formatCurrency } from "@/lib/format";
+import { ItemNote } from "@/components/order/item-note";
 
 const ITEM_STATUS_LABEL: Record<string, string> = {
   NEW: "Received",
@@ -141,7 +142,14 @@ export default function PublicMenuPage({ params }: { params: Promise<{ qrToken: 
       return api.post<{ orderNumber: string }>(`/public/menu/${qrToken}/order`, {
         guestToken: session?.token,
         ...(location ? { location } : {}),
-        items: cart.map((l) => ({ menuItemId: l.menuItemId, quantity: l.quantity, modifierIds: l.modifierIds, ...(l.portion ? { portion: l.portion } : {}), ...(l.variant ? { variant: l.variant } : {}) })),
+        items: cart.map((l) => ({
+          menuItemId: l.menuItemId,
+          quantity: l.quantity,
+          modifierIds: l.modifierIds,
+          ...(l.portion ? { portion: l.portion } : {}),
+          ...(l.variant ? { variant: l.variant } : {}),
+          ...(l.note?.trim() ? { kitchenNote: l.note.trim() } : {}),
+        })),
       });
     },
     onSuccess: (order) => {
@@ -387,7 +395,8 @@ export default function PublicMenuPage({ params }: { params: Promise<{ qrToken: 
           </SheetHeader>
           <ul className="flex flex-col divide-y divide-border overflow-y-auto px-4">
             {cart.map((l) => (
-              <li key={l.key} className="flex items-center gap-3 py-3">
+              <li key={l.key} className="flex flex-col gap-1 py-3">
+                <div className="flex items-center gap-3">
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium text-foreground">{l.name}</p>
                   {l.label && <p className="text-xs text-muted-foreground">{l.label}</p>}
@@ -402,6 +411,13 @@ export default function PublicMenuPage({ params }: { params: Promise<{ qrToken: 
                     <Plus className="h-4 w-4" />
                   </button>
                 </div>
+                </div>
+                <ItemNote
+                  value={l.note ?? ""}
+                  onChange={(note) => setCart((prev) => prev.map((x) => (x.key === l.key ? { ...x, note } : x)))}
+                  addLabel="Add cooking request"
+                  placeholder="e.g. less spicy, no onion"
+                />
               </li>
             ))}
           </ul>

@@ -30,6 +30,7 @@ type Spec =
 
 const SPECS: Record<string, Spec> = {
   "sales-daily": { kind: "time", x: "Date", y: "Sales (excl. tips)", money: true },
+  "sales-monthly": { kind: "bars", x: "Month", y: "Sales (excl. tips)", money: true, short: (m) => m.slice(0, 3) },
   "sales-by-hour": { kind: "bars", x: "Hour", y: "Sales (excl. tips)", money: true, short: (h) => h.slice(0, 2) },
   "peak-hours": { kind: "heat", day: "Day", hour: "Hour", value: "Orders" },
   "sales-by-item": { kind: "ranked", x: "Item", y: "Revenue", money: true },
@@ -68,13 +69,15 @@ export function hasReportChart(key: string) {
 export function ReportChart({
   reportKey,
   columns,
-  rows,
+  rows: allRows,
 }: {
   reportKey: string;
   columns: string[];
   rows: (string | number | null)[][];
 }) {
   const spec = SPECS[reportKey];
+  // A "Total" row closes some tables; it isn't a bar of its own.
+  const rows = allRows.filter((r) => r[0] !== "Total");
   if (!spec || rows.length === 0) return null;
   const col = (name: string) => columns.indexOf(name);
   const num = (v: unknown) => (typeof v === "number" ? v : Number(v) || 0);
