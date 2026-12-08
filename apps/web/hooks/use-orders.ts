@@ -24,6 +24,7 @@ export interface CreatedOrder {
   totalAmount: string;
   deliveryFee?: string;
   status: string;
+  customer?: OpenOrder["customer"];
   payments?: { method: string; amount: string; tendered?: string | null; changeGiven?: string | null }[];
 }
 
@@ -131,6 +132,7 @@ export interface OpenOrder {
     quantity: number;
     lineTotal: string;
     status: string;
+    kitchenNote?: string | null;
     modifiers?: { nameSnapshot: string }[];
   }[];
 }

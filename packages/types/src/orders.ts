@@ -44,7 +44,8 @@ export const cartItemModifierSchema = z.object({
 export const cartItemSchema = z.object({
   menuItemId: z.string(),
   quantity: z.number().int().positive(),
-  kitchenNote: z.string().optional(),
+  // "Less spicy", "No onion": printed on the KOT under the item.
+  kitchenNote: z.string().trim().max(120).optional(),
   modifierIds: z.array(z.string()).default([]),
   // Half / full portion of an item that has a halfPrice. CUSTOM is a
   // staff-typed price + label (never accepted from customer-facing channels).
@@ -97,6 +98,18 @@ export const createOrderSchema = z.object({
   guestCount: z.number().int().positive().optional(),
   customerId: z.string().optional(),
   guestName: z.string().trim().min(1).max(60).optional(),
+  // Staff typed the guest's number (and name) while taking a takeaway /
+  // delivery order: the customer is found by number, or added.
+  customer: z
+    .object({
+      phone: z
+        .string()
+        .transform((v) => v.replace(/\D/g, "").replace(/^(91|0)(?=\d{10}$)/, ""))
+        .refine((v) => v.length >= 6 && v.length <= 15, "Enter a valid mobile number"),
+      name: z.string().trim().max(60).optional(),
+      address: z.string().trim().max(300).optional(),
+    })
+    .optional(),
   notes: z.string().optional(),
   // Required when type is DELIVERY (validated against the branch's zones).
   delivery: deliveryInfoSchema.optional(),

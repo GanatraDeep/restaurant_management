@@ -1,6 +1,9 @@
 "use client";
 
-import { ChefHat, ChevronLeft, CreditCard, Minus, Pencil, Plus, Printer, Save, ShoppingCart, Trash2 } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { ChefHat, ChevronLeft, CreditCard, Minus, Pencil, Plus, Printer, Save, ShoppingCart, Trash2, UserRound } from "lucide-react";
+import { Fragment, useEffect, useRef } from "react";
+import { ItemNote } from "@/components/order/item-note";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -14,6 +17,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { CartLine } from "@/components/pos/cart-line";
 import type { OpenOrder } from "@/hooks/use-orders";
 import type { RestaurantTable } from "@/hooks/use-tables";
+import { api } from "@/lib/api";
 import { formatCurrency } from "@/lib/format";
 import { subtotalOf } from "@/lib/pricing-preview";
 import { useI18n } from "@/lib/i18n/context";
@@ -23,6 +27,82 @@ export interface DeliveryDetails {
   address: string;
   pincode: string;
   phone: string;
+}
+/** Takeaway / delivery guest, typed in while taking the order. */
+export interface GuestDetails {
+  phone: string;
+  name: string;
+}
+
+interface LookupResult {
+  customer: { id: string; name: string | null; address: string | null; orders: number } | null;
+}
+
+/**
+ * Mobile and name for a takeaway / delivery order, like the counter's paper
+ * pad: a returning guest's name (and address) fills in from their number.
+ */
+function GuestFields({
+  branchId,
+  guest,
+  onChange,
+  orderType,
+  delivery,
+  onDeliveryChange,
+}: {
+  branchId: string | null;
+  guest: GuestDetails;
+  onChange: (g: GuestDetails) => void;
+  orderType: PosOrderType;
+  delivery: DeliveryDetails;
+  onDeliveryChange: (d: DeliveryDetails) => void;
+}) {
+  const digits = guest.phone.replace(/\D/g, "");
+  const { data } = useQuery({
+    queryKey: ["pos", "customer-lookup", branchId, digits],
+    queryFn: () => api.get<LookupResult>(`/orders/customer-lookup?branchId=${branchId}&phone=${digits}`),
+    enabled: !!branchId && digits.length >= 10,
+    staleTime: 60_000,
+  });
+  const found = digits.length >= 10 ? data?.customer : null;
+  // Fill in once per number, never over what staff already typed.
+  const filledFor = useRef("");
+  useEffect(() => {
+    if (!found || filledFor.current === digits) return;
+    filledFor.current = digits;
+    if (!guest.name.trim() && found.name) onChange({ ...guest, name: found.name });
+    if (orderType === "DELIVERY" && !delivery.address.trim() && found.address) {
+      onDeliveryChange({ ...delivery, address: found.address });
+    }
+  }, [found, digits, guest, onChange, orderType, delivery, onDeliveryChange]);
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="grid grid-cols-[minmax(0,5fr)_minmax(0,6fr)] gap-2">
+        <Input
+          placeholder={orderType === "DELIVERY" ? "Mobile" : "Mobile (optional)"}
+          inputMode="tel"
+          autoComplete="off"
+          aria-label="Customer mobile"
+          value={guest.phone}
+          onChange={(e) => onChange({ ...guest, phone: e.target.value })}
+        />
+        <Input
+          placeholder="Name"
+          autoComplete="off"
+          aria-label="Customer name"
+          value={guest.name}
+          onChange={(e) => onChange({ ...guest, name: e.target.value })}
+        />
+      </div>
+      {found && (
+        <p className="flex items-center gap-1 text-[11px] text-muted-foreground">
+          <UserRound className="h-3 w-3" />
+          Returning customer{found.orders > 0 ? ` · ${found.orders} order${found.orders === 1 ? "" : "s"} before` : ""}
+        </p>
+      )}
+    </div>
+  );
 }
 
 export function CartPanel({
@@ -35,6 +115,10 @@ export function CartPanel({
   onIncrement,
   onDecrement,
   onRemove,
+  onNoteChange,
+  branchId = null,
+  guest = { phone: "", name: "" },
+  onGuestChange,
   onSubmit,
   isSubmitting,
   submittingPrint = false,
@@ -63,6 +147,12 @@ export function CartPanel({
   onIncrement: (key: string) => void;
   onDecrement: (key: string) => void;
   onRemove: (key: string) => void;
+  /** Kitchen note on a new line ("Less spicy"). */
+  onNoteChange?: (key: string, note: string) => void;
+  branchId?: string | null;
+  /** Takeaway / delivery guest typed in with the order. */
+  guest?: GuestDetails;
+  onGuestChange?: (g: GuestDetails) => void;
   /** Save the new items (KOT to the kitchen); `print` also prints this round's KOT here. */
   onSubmit: (print: boolean) => void;
   isSubmitting: boolean;
@@ -94,7 +184,7 @@ export function CartPanel({
   const subtotal = subtotalOf(lines.map((l) => l.unitPrice * l.quantity));
   const deliveryReady =
     orderType !== "DELIVERY" ||
-    (delivery.address.trim().length >= 5 && delivery.pincode.trim().length >= 3 && delivery.phone.trim().length >= 6);
+    (delivery.address.trim().length >= 5 && delivery.pincode.trim().length >= 3 && guest.phone.replace(/\D/g, "").length >= 6);
   const canSubmit =
     lines.length > 0 && (orderType !== "DINE_IN" || !!tableId) && deliveryReady && !isSubmitting && !checkingTable;
 
@@ -164,27 +254,36 @@ export function CartPanel({
       )
       )}
 
+      {orderType !== "DINE_IN" && !existingOrder && onGuestChange && (
+        <GuestFields
+          branchId={branchId}
+          guest={guest}
+          onChange={onGuestChange}
+          orderType={orderType}
+          delivery={delivery}
+          onDeliveryChange={onDeliveryChange}
+        />
+      )}
+      {orderType !== "DINE_IN" && existingOrder && (existingOrder.guestName || existingOrder.customer) && (
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <UserRound className="h-3.5 w-3.5" />
+          {[existingOrder.guestName ?? existingOrder.customer?.name, existingOrder.customer?.phone].filter(Boolean).join(" · ")}
+        </p>
+      )}
+
       {orderType === "DELIVERY" && (
-        <div className="flex flex-col gap-2">
+        <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-2">
           <Input
             placeholder="Delivery address"
             value={delivery.address}
             onChange={(e) => onDeliveryChange({ ...delivery, address: e.target.value })}
           />
-          <div className="grid grid-cols-2 gap-2">
-            <Input
-              placeholder="Pincode"
-              inputMode="numeric"
-              value={delivery.pincode}
-              onChange={(e) => onDeliveryChange({ ...delivery, pincode: e.target.value })}
-            />
-            <Input
-              placeholder="Phone"
-              inputMode="tel"
-              value={delivery.phone}
-              onChange={(e) => onDeliveryChange({ ...delivery, phone: e.target.value })}
-            />
-          </div>
+          <Input
+            placeholder="Pincode"
+            inputMode="numeric"
+            value={delivery.pincode}
+            onChange={(e) => onDeliveryChange({ ...delivery, pincode: e.target.value })}
+          />
         </div>
       )}
 
@@ -248,6 +347,7 @@ export function CartPanel({
                       <span className="text-[11px] text-muted-foreground no-underline">
                         {[
                           i.modifiers?.map((m) => m.nameSnapshot).join(", "),
+                          i.kitchenNote ? `“${i.kitchenNote}”` : null,
                           ITEM_STATUS[i.status] ? t(`status.${i.status}`) : i.status,
                         ]
                           .filter(Boolean)
@@ -267,7 +367,8 @@ export function CartPanel({
                 </tr>
               )}
               {lines.map((line) => (
-                <tr key={line.key} className="text-foreground">
+                <Fragment key={line.key}>
+                <tr className="text-foreground">
                   <td className="py-2 pr-2 align-middle">
                     <span className="block font-medium">{line.name}</span>
                     {line.modifierLabel && <span className="block text-[11px] text-muted-foreground">{line.modifierLabel}</span>}
@@ -291,6 +392,15 @@ export function CartPanel({
                   </td>
                   <td className="py-2 text-right align-middle font-medium tabular-nums">{formatCurrency(line.unitPrice * line.quantity)}</td>
                 </tr>
+                {onNoteChange && (
+                  // Its own row: the open note box and chips get the full width.
+                  <tr className="border-t-0!">
+                    <td colSpan={3} className="pb-2">
+                      <ItemNote value={line.note ?? ""} onChange={(n) => onNoteChange(line.key, n)} className="-mt-1" />
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               ))}
             </tbody>
           </table>

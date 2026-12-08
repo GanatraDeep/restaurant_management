@@ -77,6 +77,8 @@ export interface CartLine {
   name: string;
   unitPrice: number;
   quantity: number;
+  /** Cooking request ("less spicy"): printed on the KOT. */
+  note?: string;
 }
 
 export interface GuestSession {

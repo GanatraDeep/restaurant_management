@@ -6,7 +6,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { StatusNote, useNoteToast } from "@/components/ui/status-note";
 import { publishDisplay } from "@/lib/customer-display";
 import { BranchNotice } from "@/components/layout/branch-notice";
-import { CartPanel, type DeliveryDetails, type PosOrderType } from "@/components/pos/cart-panel";
+import { CartPanel, type DeliveryDetails, type GuestDetails, type PosOrderType } from "@/components/pos/cart-panel";
 import { cartLineKey, portionText, type CartLine, type Portion } from "@/components/pos/cart-line";
 import { clearDraft, switchTableDraft, type Drafts } from "@/lib/pos-drafts";
 import { CheckoutPanel } from "@/components/pos/checkout-panel";
@@ -62,6 +62,8 @@ function PosPageInner() {
   const [lines, setLines] = useState<CartLine[]>([]);
   const [orderType, setOrderType] = useState<PosOrderType>("DINE_IN");
   const [delivery, setDelivery] = useState<DeliveryDetails>({ address: "", pincode: "", phone: "" });
+  // Takeaway / delivery: the guest's number and name, taken with the order.
+  const [guest, setGuest] = useState<GuestDetails>({ phone: "", name: "" });
   const [scheduledFor, setScheduledFor] = useState("");
   const [tableId, setTableIdRaw] = useState(preselectedTableId);
   // Unsent cart per table, so switching tables never moves or loses items.
@@ -191,6 +193,8 @@ function PosPageInner() {
   };
 
   const removeLine = (key: string) => setLines((prev) => prev.filter((l) => l.key !== key));
+  const setLineNote = (key: string, note: string) =>
+    setLines((prev) => prev.map((l) => (l.key === key ? { ...l, note } : l)));
 
   const [submittingPrint, setSubmittingPrint] = useState(false);
   const { data: features } = useBranchFeatures(branchId);
@@ -240,7 +244,8 @@ function PosPageInner() {
       toast.success(`${verb} #${order.orderNumber}${tokenText(order)}`);
       // Sent: the cart is empty again (it would otherwise go out twice).
       setLines([]);
-      setActiveCustomer(null);
+      setActiveCustomer(order.customer ?? null);
+      setGuest({ phone: "", name: "" });
       setActiveOrder(order);
       setCartOpen(true);
     };
@@ -248,6 +253,7 @@ function PosPageInner() {
       menuItemId: l.menuItemId,
       quantity: l.quantity,
       modifierIds: l.modifierIds,
+      ...(l.note?.trim() ? { kitchenNote: l.note.trim() } : {}),
       ...(l.portion?.kind === "VARIANT"
         ? { variant: l.portion.customLabel, customPrice: l.portion.customPrice }
         : l.portion
@@ -274,7 +280,17 @@ function PosPageInner() {
       {
         type: orderType,
         tableId: orderType === "DINE_IN" ? tableId : undefined,
-        ...(orderType === "DELIVERY" ? { delivery } : {}),
+        ...(orderType === "DELIVERY" ? { delivery: { ...delivery, phone: guest.phone.trim() } } : {}),
+        ...(orderType !== "DINE_IN" && guest.phone.replace(/\D/g, "").length >= 6
+          ? {
+              customer: {
+                phone: guest.phone.trim(),
+                ...(guest.name.trim() ? { name: guest.name.trim() } : {}),
+                ...(orderType === "DELIVERY" && delivery.address.trim() ? { address: delivery.address.trim() } : {}),
+              },
+            }
+          : {}),
+        ...(orderType !== "DINE_IN" && guest.name.trim() ? { guestName: guest.name.trim() } : {}),
         ...(orderType !== "DINE_IN" && scheduledFor
           ? { scheduledFor: new Date(scheduledFor).toISOString() }
           : {}),
@@ -305,6 +321,7 @@ function PosPageInner() {
     setTableIdRaw("");
     setActiveCustomer(null);
     setDelivery({ address: "", pincode: "", phone: "" });
+    setGuest({ phone: "", name: "" });
     setScheduledFor("");
   };
 
@@ -509,6 +526,10 @@ function PosPageInner() {
                 onIncrement={(key) => updateQuantity(key, 1)}
                 onDecrement={(key) => updateQuantity(key, -1)}
                 onRemove={removeLine}
+                onNoteChange={setLineNote}
+                branchId={branchId}
+                guest={guest}
+                onGuestChange={setGuest}
                 onSubmit={handleSubmit}
                 isSubmitting={createOrder.isPending || addOrderItems.isPending}
                 submittingPrint={submittingPrint}

@@ -191,6 +191,55 @@ export class OrdersService {
     return branch?.taxMode ?? 'INCLUSIVE';
   }
 
+  /** Same number as the QR flow stores: digits only, no +91 / leading 0. */
+  private normalPhone(phone: string) {
+    return phone.replace(/\D/g, '').replace(/^(91|0)(?=\d{10}$)/, '');
+  }
+
+  async lookupCustomer(branchId: string, phone: string) {
+    const p = this.normalPhone(phone);
+    if (p.length < 6) return null;
+    const c = await this.prisma.customer.findFirst({
+      where: { branchId, phone: p },
+      orderBy: { createdAt: 'asc' },
+      select: {
+        id: true,
+        name: true,
+        address: true,
+        _count: { select: { orders: true } },
+      },
+    });
+    return c
+      ? { id: c.id, name: c.name, address: c.address, orders: c._count.orders }
+      : null;
+  }
+
+  private async findOrAddCustomer(
+    branchId: string,
+    input: { phone: string; name?: string; address?: string },
+  ) {
+    const phone = this.normalPhone(input.phone);
+    const name = input.name?.trim() || undefined;
+    const address = input.address?.trim() || undefined;
+    const existing = await this.prisma.customer.findFirst({
+      where: { branchId, phone },
+      orderBy: { createdAt: 'asc' },
+    });
+    if (!existing) {
+      return this.prisma.customer.create({
+        data: { branchId, phone, name, address },
+      });
+    }
+    // Fill in what the record is missing; never overwrite what's on file.
+    const fill = {
+      ...(!existing.name && name ? { name } : {}),
+      ...(!existing.address && address ? { address } : {}),
+    };
+    return Object.keys(fill).length
+      ? this.prisma.customer.update({ where: { id: existing.id }, data: fill })
+      : existing;
+  }
+
   async createOrder(
     branchId: string,
     userId: string,
@@ -267,6 +316,16 @@ export class OrdersService {
       if (!table) {
         throw new BadRequestException('Table is invalid for this branch');
       }
+    }
+    // The guest's number (and name) typed in at the POS: their customer
+    // record is found by number, or added, and linked to the order.
+    if (dto.customer && !dto.customerId && channel === 'STAFF') {
+      const c = await this.findOrAddCustomer(branchId, dto.customer);
+      dto = {
+        ...dto,
+        customerId: c.id,
+        guestName: dto.guestName ?? c.name ?? undefined,
+      };
     }
     if (dto.customerId) {
       const customer = await this.prisma.customer.findFirst({

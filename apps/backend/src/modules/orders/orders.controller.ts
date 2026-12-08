@@ -196,6 +196,21 @@ export class OrdersController {
     });
   }
 
+  // POS takeaway / delivery: the number typed for the order fills in a
+  // returning guest's name (and address). Only what the order needs.
+  @Auth('orders.create')
+  @Get('customer-lookup')
+  async customerLookup(
+    @CurrentUser() user: SessionUser,
+    @Query('branchId') branchId: string,
+    @Query('phone') phone: string,
+  ) {
+    await this.branchAccess.assertAccess(user.restaurantId, branchId);
+    return {
+      customer: await this.ordersService.lookupCustomer(branchId, phone ?? ''),
+    };
+  }
+
   @Auth('orders.create')
   @Get(':id')
   async getOrder(

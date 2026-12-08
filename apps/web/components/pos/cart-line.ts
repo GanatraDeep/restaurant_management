@@ -11,6 +11,8 @@ export interface CartLine {
   toKitchen?: boolean;
   /** Not to the kitchen: printed on the counter slip (false = no ticket). */
   counterSlip?: boolean;
+  /** "Less spicy", "No onion": printed on the KOT under the item. */
+  note?: string;
 }
 
 // VARIANT: one of the item's variants (Plain / Butter / Oil); its name is in customLabel.
