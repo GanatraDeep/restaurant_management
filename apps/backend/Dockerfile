@@ -2,7 +2,7 @@
 # because this app depends on the workspace package @nodedr-restaurant/types.
 # Do not try to `docker build` this file with apps/backend as context.
 
-FROM node:22-alpine AS base
+FROM node:22-alpine3.24 AS base
 RUN corepack enable
 WORKDIR /repo
 
@@ -68,7 +68,7 @@ RUN apk add --no-cache curl \
 # node_modules/.pnpm store, and flattening the tree breaks them silently
 # (npx then can't find the local `prisma` binary and falls back to fetching
 # an arbitrary "latest" version from the registry at container start).
-FROM node:22-alpine AS runtime
+FROM node:22-alpine3.24 AS runtime
 # eudev-libs (libudev.so, used by `usb`'s libusb backend for device
 # enumeration) and libstdc++ (the addon is a C++ build) are the only
 # runtime-side additions for direct-USB printing — libusb itself is
@@ -77,7 +77,11 @@ FROM node:22-alpine AS runtime
 # package). postgresql16-client (pg_dump/pg_restore) backs the Backup
 # module (apps/backend/src/backup/) — version-pinned to match the
 # postgres:16-alpine server in docker-compose.yml, since pg_dump's custom
-# format is not guaranteed compatible across major versions.
+# format is not guaranteed compatible across major versions. The Alpine
+# release is pinned (here and in `base`) because Alpine 3.25 dropped
+# postgresql16-client: the floating node:22-alpine tag moved to it on
+# 2026-12-04 and every backend image build failed. Move both stages to a
+# newer Alpine together with the Postgres server upgrade.
 RUN apk add --no-cache openssl eudev-libs libstdc++ postgresql16-client
 RUN mkdir -p /usr/local/lib/docker/cli-plugins
 COPY --from=dockercli /usr/local/bin/docker /usr/local/bin/docker
