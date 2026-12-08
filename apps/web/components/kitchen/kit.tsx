@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { LText } from "@nodedr-restaurant/types";
 import { useI18n } from "@/lib/i18n/context";
+import { SECTION_COLOR, SECTION_ICONS } from "@/components/kitchen/icons";
 import { BACK, boldParts, tone, type Tone } from "@/lib/kitchen";
 import { ltext } from "@/lib/sop";
 import { cn } from "@/lib/utils";
@@ -59,24 +60,43 @@ export function BackButton({ href, label }: { href?: string; label: string }) {
   );
 }
 
-/** Header every kitchen page shares: back button, eyebrow, title (two languages), actions. */
+/** A section's icon in its colour, on a soft tile. */
+export function SectionIcon({ section, size = "md", className }: { section: string; size?: "sm" | "md" | "lg"; className?: string }) {
+  const Icon = SECTION_ICONS[section];
+  if (!Icon) return null;
+  const c = SECTION_COLOR[section] ?? SECTION_COLOR.settings;
+  const box = size === "lg" ? "h-12 w-12 rounded-2xl" : size === "sm" ? "h-8 w-8 rounded-lg" : "h-10 w-10 rounded-xl";
+  const ico = size === "lg" ? "h-6 w-6" : size === "sm" ? "h-4 w-4" : "h-5 w-5";
+  return (
+    <span aria-hidden className={cn("flex shrink-0 items-center justify-center", box, c.soft, c.text, className)}>
+      <Icon className={ico} strokeWidth={2.1} />
+    </span>
+  );
+}
+
+/** Header every kitchen page shares: back button, icon, eyebrow, title (two languages), actions. */
 export function KitchenHeader({
   back,
   eyebrow,
   title,
   sub,
   actions,
+  icon,
 }: {
   back?: { href?: string; label: string };
   eyebrow?: string;
   title: Partial<LText>;
   sub?: Partial<LText>;
   actions?: ReactNode;
+  /** Section key (see SECTION_ICONS): shows that section's icon beside the title. */
+  icon?: string;
 }) {
   return (
     <div className="flex flex-col gap-3">
       {back && <div><BackButton {...back} /></div>}
       <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="flex min-w-0 items-start gap-3">
+        {icon && <SectionIcon section={icon} size="lg" className="mt-0.5" />}
         <div className="min-w-0">
           {eyebrow && <p className="mb-1 font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground">{eyebrow}</p>}
           <h1 className="text-2xl font-extrabold tracking-tight text-foreground sm:text-[26px]">
@@ -84,7 +104,8 @@ export function KitchenHeader({
           </h1>
           {sub && <p className="mt-1 text-sm text-muted-foreground"><Bi t={sub} /></p>}
         </div>
-        {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+        </div>
+        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>
     </div>
   );
@@ -100,6 +121,7 @@ export function QuickTab({
   featured,
   badge,
   code,
+  icon,
 }: {
   href?: string;
   onClick?: () => void;
@@ -109,10 +131,18 @@ export function QuickTab({
   featured?: boolean;
   badge?: ReactNode;
   code?: string | null;
+  /** Section key: shows that section's icon on the tile. */
+  icon?: string;
 }) {
   const c = tone(toneKey);
+  const Icon = icon ? SECTION_ICONS[icon] : null;
   const body = (
     <>
+      {Icon && (
+        <span className={cn("mb-2.5 flex items-center justify-center rounded-xl bg-white/70 dark:bg-black/20", featured ? "h-11 w-11" : "h-9 w-9", toneKey === "deepgold" ? "text-[#3A1F05]" : c.text)}>
+          <Icon className={featured ? "h-6 w-6" : "h-5 w-5"} strokeWidth={2.1} aria-hidden />
+        </span>
+      )}
       {code && <span className={cn("mb-2 block font-mono text-[11px] font-bold tracking-wider", c.text)}>{code}</span>}
       <Bi t={title} className={cn("block font-bold leading-snug text-foreground", featured ? "text-base" : "text-[13.5px]", toneKey === "deepgold" && "!text-[#3A1F05]")} subClassName={toneKey === "deepgold" ? "!text-[#3A1F05]/80" : undefined} />
       {meta && <span className={cn("mt-1.5 block text-[11px] font-semibold text-muted-foreground", toneKey === "deepgold" && "!text-[#3A1F05]/80")}>{meta}</span>}
@@ -245,10 +275,10 @@ export function VegMark({ className }: { className?: string }) {
   );
 }
 
-export function EmptyState({ title, sub, children }: { title: string; sub?: string; children?: ReactNode }) {
+export function EmptyState({ title, sub, children, icon }: { title: string; sub?: string; children?: ReactNode; icon?: string }) {
   return (
     <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border bg-secondary/30 px-5 py-9 text-center">
-      <VegMark className="text-2xl" />
+      {icon ? <SectionIcon section={icon} size="lg" /> : <VegMark className="text-2xl" />}
       <p className="text-sm font-semibold text-foreground">{title}</p>
       {sub && <p className="max-w-md text-sm text-muted-foreground">{sub}</p>}
       {children && <div className="mt-2 flex flex-wrap justify-center gap-2">{children}</div>}

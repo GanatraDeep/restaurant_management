@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, Check, ClipboardCheck, History, Pencil, Plus, Thermometer, Trash2 } from "lucide-react";
+import { AlertTriangle, Check, ClipboardCheck, History, Pencil, Plus, Save, Thermometer, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import type { ChecklistItem, LText, SopLang } from "@nodedr-restaurant/types";
@@ -236,7 +236,7 @@ function TemplateEditor({ template, onClose }: { template?: ChecklistTemplateRow
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>{t("common.cancel")}</Button>
-          <Button onClick={save} disabled={saveTemplate.isPending}>{t("common.save")}</Button>
+          <Button className="gap-1.5" onClick={save} disabled={saveTemplate.isPending}><Save className="h-4 w-4" /> {t("common.save")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

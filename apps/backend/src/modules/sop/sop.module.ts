@@ -6,6 +6,7 @@ import { PublicSopController, SopController } from './sop.controller';
 import { SopService } from './sop.service';
 import { KitchenController } from './kitchen.controller';
 import { KitchenService } from './kitchen.service';
+import { KitchenSheetsService } from './kitchen-sheets.service';
 
 @Module({
   imports: [NotificationsModule],
@@ -13,6 +14,7 @@ import { KitchenService } from './kitchen.service';
   providers: [
     SopService,
     KitchenService,
+    KitchenSheetsService,
     BranchAccessService,
     BranchTimeService,
   ],

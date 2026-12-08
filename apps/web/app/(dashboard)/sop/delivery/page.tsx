@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { toast } from "sonner";
 import { Bi, EmptyState, KitchenHeader, QuickGrid, QuickTab, ScrollAids, Thumbs, useBi } from "@/components/kitchen/kit";
+import { ExcelButton } from "@/components/kitchen/excel-dialog";
 import { PlaybookEditor } from "@/components/sop/playbooks-tab";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -62,7 +63,7 @@ function Delivery() {
   if (section && current) {
     return (
       <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 pb-10">
-        <KitchenHeader back={{ href: `/sop/delivery?p=${current.id}`, label: `Back to ${CHANNEL_META[current.channel]?.label ?? "Delivery"}` }} eyebrow={main(current.title)} title={section.heading} />
+        <KitchenHeader back={{ href: `/sop/delivery?p=${current.id}`, label: `Back to ${CHANNEL_META[current.channel]?.label ?? "Delivery"}` }} eyebrow={main(current.title)} title={section.heading} icon="delivery" />
         <ol className="rounded-xl border border-border bg-card px-3.5">
           {section.items.map((it, i) => (
             <li key={i} className="flex gap-3 border-b border-border py-2.5 last:border-0">
@@ -84,7 +85,8 @@ function Delivery() {
         eyebrow="Kitchen"
         title={{ en: "Delivery & Online", hi: "डिलीवरी और ऑनलाइन" }}
         sub={{ en: "Pick a channel, then a topic", hi: "चैनल चुनें, फिर टॉपिक" }}
-        actions={manager ? <Button size="sm" className={cn("gap-1.5", BRAND)} onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> New playbook</Button> : undefined}
+        icon="delivery"
+        actions={manager ? <><Button size="sm" className={cn("gap-1.5", BRAND)} onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> New playbook</Button><ExcelButton scope="delivery" /></> : undefined}
       />
       {isLoading ? (
         <Skeleton className="h-48 rounded-xl" />

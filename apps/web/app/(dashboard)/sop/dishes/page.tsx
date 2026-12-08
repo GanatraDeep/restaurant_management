@@ -1,12 +1,13 @@
 "use client";
 
-import { ChevronRight, FileUp, Layers, Library, Plus, Search } from "lucide-react";
+import { ChevronRight, Layers, Library, Plus, Search, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useMemo, useState } from "react";
 import { Bi, EmptyState, KitchenHeader, QuickGrid, QuickTab, ScrollAids, useBi, VegMark } from "@/components/kitchen/kit";
+import { ExcelButton } from "@/components/kitchen/excel-dialog";
 import { SectionsDialog } from "@/components/kitchen/sections-dialog";
-import { ImportDialog, useStarterSetup } from "@/components/kitchen/setup";
+import { useStarterSetup } from "@/components/kitchen/setup";
 import { LibraryDialog } from "@/components/sop/sops-tab";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -62,7 +63,6 @@ function DishLibrary() {
   const [q, setQ] = useState("");
   const [sectionsOpen, setSectionsOpen] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
-  const [importOpen, setImportOpen] = useState(false);
   const starter = useStarterSetup();
 
   const cat = cats?.find((c) => c.id === catId);
@@ -83,7 +83,7 @@ function DishLibrary() {
       </Link>
       <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setSectionsOpen(true)}><Layers className="h-4 w-4" /> Sections</Button>
       <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setLibraryOpen(true)}><Library className="h-4 w-4" /> Starter dishes</Button>
-      <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setImportOpen(true)}><FileUp className="h-4 w-4" /> Import</Button>
+      <ExcelButton scope="dishes" />
     </>
   ) : undefined;
 
@@ -96,6 +96,7 @@ function DishLibrary() {
         title={cat ? cat.name : catId === "other" ? { en: "Other dishes", hi: "अन्य डिश" } : { en: "Dish Library", hi: "डिश लाइब्रेरी" }}
         sub={inCategory ? undefined : { en: "Pick a section, then a dish", hi: "सेक्शन चुनें, फिर डिश" }}
         actions={actions}
+        icon="dishes"
       />
 
       <div className="relative">
@@ -107,11 +108,11 @@ function DishLibrary() {
         <Skeleton className="h-60 rounded-xl" />
       ) : !inCategory && !q ? (
         sops?.length === 0 && !cats?.length ? (
-          <EmptyState title="No dishes yet" sub={manager ? "Add the starter library, import your kitchen file, or write your first dish." : "Your manager hasn't added any dishes yet."}>
+          <EmptyState icon="dishes" title="No dishes yet" sub={manager ? "Add the starter library, fill the Excel template with your dishes, or write your first dish." : "Your manager hasn't added any dishes yet."}>
             {manager && (
               <>
-                <Button className={BRAND} disabled={starter.busy} onClick={() => void starter.run()}>Add the starter library</Button>
-                <Button variant="outline" onClick={() => setImportOpen(true)}>Import a file</Button>
+                <Button className={cn("gap-1.5", BRAND)} disabled={starter.busy} onClick={() => void starter.run()}><Sparkles className="h-4 w-4" /> Add the starter library</Button>
+                <ExcelButton scope="dishes" label="Import from Excel" />
               </>
             )}
           </EmptyState>
@@ -143,7 +144,6 @@ function DishLibrary() {
       <ScrollAids backHref={inCategory ? "/sop/dishes" : "/sop"} backLabel="Back" />
       {manager && <SectionsDialog open={sectionsOpen} onClose={() => setSectionsOpen(false)} />}
       {manager && libraryOpen && <LibraryDialog onClose={() => setLibraryOpen(false)} />}
-      {manager && <ImportDialog open={importOpen} onClose={() => setImportOpen(false)} />}
     </div>
   );
 }

@@ -1,12 +1,13 @@
 "use client";
 
-import { MessageCircle, Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
+import { MessageCircle, Pencil, Plus, RotateCcw, Sparkles, Trash2 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { Suspense, use, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import type { KitchenGuideDto, LText } from "@nodedr-restaurant/types";
 import { GuideEditor } from "@/components/kitchen/guide-editor";
 import { Bi, EmptyState, KitchenHeader, QuickGrid, QuickTab, ScrollAids, Thumbs, useBi } from "@/components/kitchen/kit";
+import { ExcelButton, type ExcelScope } from "@/components/kitchen/excel-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -115,7 +116,7 @@ function PartyList({ g }: { g: GuideRow }) {
       <div className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3 sm:flex-row sm:items-center">
         <Input placeholder="Event / client name and date" aria-label="Event" value={event} onChange={(e) => setEvent(e.target.value)} />
         <button type="button" className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#25D366] px-4 text-sm font-semibold text-white hover:bg-[#1ebe5a]" onClick={send}><MessageCircle className="h-4 w-4" /> Send on WhatsApp ({total - off})</button>
-        <Button variant="ghost" className="shrink-0" onClick={() => confirm("Start a fresh list?") && setState({})}>Reset</Button>
+        <Button variant="ghost" className="shrink-0 gap-1.5" onClick={() => confirm("Start a fresh list?") && setState({})}><RotateCcw className="h-4 w-4" /> Reset</Button>
       </div>
       {g.groups.map((grp, gi) => (
         <section key={gi} className="rounded-xl border border-border bg-card px-3.5 py-2">
@@ -228,9 +229,11 @@ function GuidesSection({ section }: { section: string }) {
           back={S === "PARTY" && list.length === 1 ? { href: "/sop", label: "Back to Kitchen" } : { href: `/sop/guides/${section}`, label: `Back to ${sectionTitle}` }}
           eyebrow={sectionTitle}
           title={g.title}
+          icon={section}
           actions={manager ? (
             <>
               <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setEditing(g)}><Pencil className="h-4 w-4" /> Edit</Button>
+              <ExcelButton scope={section as ExcelScope} />
               <Button size="sm" variant="outline" className="gap-1.5 border-[#C9524F] text-[#C9524F]" onClick={() => confirm(`Delete "${main(g.title)}"?`) && deleteGuide.mutate(g.id, { onError: (e) => toast.error(errMsg(e)) })}><Trash2 className="h-4 w-4" /></Button>
             </>
           ) : undefined}
@@ -251,7 +254,8 @@ function GuidesSection({ section }: { section: string }) {
         eyebrow="Kitchen"
         title={meta.title}
         sub={meta.sub}
-        actions={manager ? <Button size="sm" className={cn("gap-1.5", BRAND)} onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> New page</Button> : undefined}
+        icon={section}
+        actions={manager ? <><Button size="sm" className={cn("gap-1.5", BRAND)} onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> New page</Button><ExcelButton scope={section as ExcelScope} /></> : undefined}
       />
       {isLoading ? (
         <Skeleton className="h-48 rounded-xl" />

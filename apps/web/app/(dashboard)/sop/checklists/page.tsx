@@ -1,10 +1,11 @@
 "use client";
 
-import { ArrowDownToLine, ArrowUpFromLine, Trash2 } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, Save, Trash2 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { KitchenHeader } from "@/components/kitchen/kit";
+import { ExcelButton } from "@/components/kitchen/excel-dialog";
 import { ChecklistsTab } from "@/components/sop/checklists-tab";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -66,7 +67,7 @@ function DailyLog() {
         </div>
         <div className="flex gap-2">
           <Input placeholder="Note (vendor, bill no., reason…)" aria-label="Note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} />
-          <Button type="submit" className={cn("shrink-0", BRAND)} disabled={addLog.isPending}>Save</Button>
+          <Button type="submit" className={cn("shrink-0 gap-1.5", BRAND)} disabled={addLog.isPending}><Save className="h-4 w-4" /> Save</Button>
         </div>
       </form>
       <div className="flex gap-1.5">
@@ -109,7 +110,8 @@ function ChecklistsPageInner() {
   return (
     <div className="flex flex-col gap-5">
       <KitchenHeader back={{ href: "/sop", label: "Back to Kitchen" }} eyebrow="Kitchen" title={{ en: "Checklists & Logs", hi: "चेकलिस्ट और लॉग" }}
-        sub={{ en: "Each tick is saved with who and when. Staff can't untick — they add a note.", hi: "हर टिक नाम और समय के साथ सेव होता है।" }} />
+        sub={{ en: "Each tick is saved with who and when. Staff can't untick — they add a note.", hi: "हर टिक नाम और समय के साथ सेव होता है।" }}
+        icon="checklists" actions={manager ? <ExcelButton scope="checklists" /> : undefined} />
       <div className="inline-flex w-fit rounded-lg bg-secondary p-1" role="tablist">
         {([["today", "Today's checklists"], ["log", "Daily in / out log"]] as const).map(([k, l]) => (
           <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => router.replace(`/sop/checklists${k === "log" ? "?tab=log" : ""}`, { scroll: false })}

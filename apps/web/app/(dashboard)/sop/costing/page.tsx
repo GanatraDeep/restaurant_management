@@ -1,11 +1,12 @@
 "use client";
 
-import { Plus, Settings2, X } from "lucide-react";
+import { Plus, Save, Settings2, X } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import type { SopCostSettingsDto } from "@nodedr-restaurant/types";
 import { EmptyState, KitchenHeader, useBi } from "@/components/kitchen/kit";
+import { ExcelButton } from "@/components/kitchen/excel-dialog";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -49,6 +50,7 @@ function SettingsDialog({ initial, onClose }: { initial: SopCostSettingsDto; onC
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={onClose}>Cancel</Button>
             <Button
+              className="gap-1.5"
               disabled={saveCostSettings.isPending}
               onClick={() =>
                 saveCostSettings.mutate(
@@ -57,7 +59,7 @@ function SettingsDialog({ initial, onClose }: { initial: SopCostSettingsDto; onC
                 )
               }
             >
-              Save
+              <Save className="h-4 w-4" /> Save
             </Button>
           </div>
         </div>
@@ -100,8 +102,9 @@ export default function CostingPage() {
   return (
     <div className="flex flex-col gap-5">
       <KitchenHeader back={{ href: "/sop", label: "Back to Kitchen" }} eyebrow="Kitchen · managers" title={{ en: "Food Costing", hi: "फूड कॉस्टिंग" }}
-        sub={{ en: "Cost to make vs menu price. Enter rates on each dish page (₹ per kg / litre / piece).", hi: "बनाने की लागत बनाम मेन्यू कीमत" }}
-        actions={<Button size="sm" variant="outline" className="gap-1.5" onClick={() => setSettingsOpen(true)}><Settings2 className="h-4 w-4" /> Target & channels</Button>} />
+        sub={{ en: "Cost to make vs menu price. Enter rates on each dish page, or for the whole menu at once in Excel (₹ per kg / litre / piece).", hi: "बनाने की लागत बनाम मेन्यू कीमत" }}
+        icon="costing"
+        actions={<><ExcelButton scope="costing" label="Rates in Excel" /><Button size="sm" variant="outline" className="gap-1.5" onClick={() => setSettingsOpen(true)}><Settings2 className="h-4 w-4" /> Target & channels</Button></>} />
 
       <div className="grid grid-cols-3 gap-2">
         {[

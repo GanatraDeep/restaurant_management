@@ -39,7 +39,33 @@ floating Back / Top on long pages).
 | AMC & Licences | Groups (equipment, safety, pest control, licences, insurance) and service cycles — the next due date is worked out on "Mark serviced" |
 | Directory | Vendors by category — tap to call, save to contacts |
 | Photo log | Plated photos chefs send; managers are notified |
+| Excel | Every screen (managers) has an **Excel** button: blank template with example rows, "Download my data", and upload with a preview of what is added / updated before saving. See below |
 | Import | A RasoiOS bundle (.json: sections, dishes with photos, guides, playbooks, checklists, AMC, vendors) or a Kitchen SOP HTML file (its dishes and sections — data is read, never run). Safe to run twice |
+| Icons | Each section has its own icon and colour: side rail, phone bottom bar, Kitchen tiles and page headers |
+
+## Excel templates
+
+One workbook layout, one sheet per kind of content: **Sections, Dishes, Ingredients, Steps,
+Do & Don't, Sides & Packing, Ingredient Rates, Kitchen Pages** (cleaning / storage / hygiene /
+party, one row per line), **Delivery, Delivery Vehicles, Checklists, AMC & Licences, Vendors**.
+A screen's Excel button only carries its own sheets (e.g. Storage → Kitchen Pages filtered to
+Storage); the Kitchen page has the whole kitchen. Required headings are maroon; every heading
+has a note saying what to enter; fixed choices are drop-downs.
+
+- Matched by English name: existing things are updated, new ones added, nothing is deleted.
+- Dishes / AMC / Vendors: an empty cell keeps the current value. List sheets (Ingredients,
+  Steps, Kitchen Pages, Delivery, Checklists…) replace that dish's / page's / checklist's lines
+  with exactly the rows given, keeping photos, other languages and checklist tick history.
+- Jain: the **For** column (All / Regular only / Jain only) and **Jain quantity** map to the
+  variant engine. Ingredient Rates apply one rate to that ingredient in every dish.
+- A dish whose recipe changed gets a new version (staff re-read it); only rates / prices
+  changing does not. Uploading a file runs as a preview first (`apply=true` saves).
+- Grey example rows left exactly as in the template are skipped.
+
+API: `GET /sop/sheets/template|export?scope=…&branchId=…`, `POST /sop/sheets/import?scope=…&branchId=…[&apply=true]`
+(scopes: all, dishes, costing, cleaning, storage, hygiene, party, delivery, checklists, amc,
+directory). Code: `apps/backend/src/modules/sop/kitchen-sheets.ts` (sheets, read/write, row
+checks) and `kitchen-sheets.service.ts` (compare with the database and save).
 
 Not built from the draft: the Community "black book".
 

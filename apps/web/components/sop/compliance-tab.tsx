@@ -1,6 +1,6 @@
 "use client";
 
-import { FileBadge, Pencil, Phone, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { FileBadge, Pencil, Phone, Plus, RefreshCw, Save, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { COMPLIANCE_KINDS, type ComplianceDto } from "@nodedr-restaurant/types";
@@ -103,7 +103,7 @@ function ComplianceDialog({ item, onClose }: { item?: ComplianceRow; onClose: ()
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>{t("common.cancel")}</Button>
-          <Button onClick={save} disabled={saveCompliance.isPending}>{t("common.save")}</Button>
+          <Button className="gap-1.5" onClick={save} disabled={saveCompliance.isPending}><Save className="h-4 w-4" /> {t("common.save")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

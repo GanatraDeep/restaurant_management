@@ -4,6 +4,7 @@ import { AlertTriangle, FileUp, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState } from "react";
+import { ExcelButton } from "@/components/kitchen/excel-dialog";
 import { Bi, KitchenHeader, QuickGrid, QuickTab, useBi, VegMark } from "@/components/kitchen/kit";
 import { ImportDialog, SetupCard } from "@/components/kitchen/setup";
 import { Button } from "@/components/ui/button";
@@ -90,7 +91,13 @@ function KitchenHome() {
         eyebrow="Rasoi OS · Kitchen SOPs"
         title={{ en: "Kitchen", hi: "किचन" }}
         sub={{ en: "Recipes, hygiene, checklists and delivery — in your language", hi: "रेसिपी, हाइजीन, चेकलिस्ट और डिलीवरी — आपकी भाषा में" }}
-        actions={manager ? <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setImportOpen(true)}><FileUp className="h-4 w-4" /> Import</Button> : undefined}
+        icon="home"
+        actions={manager ? (
+          <>
+            <ExcelButton scope="all" label="Excel — whole kitchen" />
+            <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setImportOpen(true)}><FileUp className="h-4 w-4" /> Import</Button>
+          </>
+        ) : undefined}
       />
 
       <div className="relative">
@@ -139,6 +146,7 @@ function KitchenHome() {
                 title={s.title}
                 meta={meta[s.key] ?? main(s.sub)}
                 toneKey={s.tone}
+                icon={s.key}
                 featured={i === 0}
                 badge={badge(s.key)}
               />

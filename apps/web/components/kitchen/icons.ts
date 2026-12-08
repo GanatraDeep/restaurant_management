@@ -1,0 +1,56 @@
+import {
+  BookOpen,
+  Calculator,
+  Camera,
+  ChefHat,
+  ClipboardCheck,
+  Contact,
+  Droplets,
+  GraduationCap,
+  PartyPopper,
+  Refrigerator,
+  Settings,
+  Shield,
+  ShieldCheck,
+  Truck,
+  Wrench,
+  type LucideIcon,
+} from "lucide-react";
+
+/** One icon per Rasoi OS section: side rail, phone bottom bar, Kitchen tiles and page headers. */
+export const SECTION_ICONS: Record<string, LucideIcon> = {
+  home: ChefHat,
+  dishes: BookOpen,
+  cleaning: Droplets,
+  storage: Refrigerator,
+  hygiene: ShieldCheck,
+  delivery: Truck,
+  checklists: ClipboardCheck,
+  party: PartyPopper,
+  directory: Contact,
+  amc: Wrench,
+  costing: Calculator,
+  photos: Camera,
+  training: GraduationCap,
+  settings: Settings,
+  admin: Shield,
+};
+
+/** Each section's colour (the draft's pastel families), as text and soft-background classes. */
+export const SECTION_COLOR: Record<string, { text: string; soft: string }> = {
+  home: { text: "text-[#AD4670] dark:text-[#f0a3c2]", soft: "bg-[#F7E8EE] dark:bg-[#3b1f2b]" },
+  dishes: { text: "text-[#AD4670] dark:text-[#f0a3c2]", soft: "bg-[#F7E8EE] dark:bg-[#3b1f2b]" },
+  cleaning: { text: "text-[#3b7f55] dark:text-[#93dbad]", soft: "bg-[#E3F3E8] dark:bg-[#15301f]" },
+  storage: { text: "text-[#3a6c8a] dark:text-[#9fcbe6]", soft: "bg-[#E1EFF5] dark:bg-[#142a35]" },
+  hygiene: { text: "text-[#9a6f14] dark:text-[#f2cd7a]", soft: "bg-[#FBF0DC] dark:bg-[#3a2e14]" },
+  delivery: { text: "text-[#b9643f] dark:text-[#f5b89c]", soft: "bg-[#FBEBE3] dark:bg-[#3a2419]" },
+  checklists: { text: "text-[#2f7139] dark:text-[#8fd49a]", soft: "bg-[#E7F3E8] dark:bg-[#17301b]" },
+  party: { text: "text-[#73518a] dark:text-[#d2b3e0]", soft: "bg-[#EFE4F2] dark:bg-[#2f2134]" },
+  directory: { text: "text-[#3b6a8f] dark:text-[#a5c8e6]", soft: "bg-[#E8F0F6] dark:bg-[#17283a]" },
+  amc: { text: "text-[#655a9c] dark:text-[#bdb3ee]", soft: "bg-[#EEECF8] dark:bg-[#26233d]" },
+  costing: { text: "text-[#8B6508] dark:text-[#f2cd7a]", soft: "bg-[#FBF0DC] dark:bg-[#3a2e14]" },
+  photos: { text: "text-[#a9534b] dark:text-[#f0aaa3]", soft: "bg-[#F8E3E0] dark:bg-[#3a1f1c]" },
+  training: { text: "text-[#2f7169] dark:text-[#8fd6cd]", soft: "bg-[#E4F2F0] dark:bg-[#132e2b]" },
+  settings: { text: "text-muted-foreground", soft: "bg-secondary" },
+  admin: { text: "text-muted-foreground", soft: "bg-secondary" },
+};

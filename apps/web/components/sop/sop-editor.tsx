@@ -1,18 +1,6 @@
 "use client";
 
-import {
-  AlertTriangle,
-  ArrowDown,
-  ArrowUp,
-  ClipboardPaste,
-  ImagePlus,
-  Mic,
-  Plus,
-  Square,
-  Trash2,
-  Upload,
-  X,
-} from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUp, ClipboardPaste, ImagePlus, Mic, Plus, Save, Square, Trash2, Upload, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -798,7 +786,7 @@ export function SopEditor({ sop, initialCategoryId }: { sop?: SopFull; initialCa
           )}
           <div className="ml-auto flex gap-2">
             <Button type="button" variant="outline" onClick={() => router.back()}>{t("common.cancel")}</Button>
-            <Button type="button" onClick={save} disabled={busy}>{busy ? t("common.loading") : sop ? t("sop.ed.saveNewVersion") : t("common.save")}</Button>
+            <Button type="button" className="gap-1.5" onClick={save} disabled={busy}><Save className="h-4 w-4" /> {busy ? t("common.loading") : sop ? t("sop.ed.saveNewVersion") : t("common.save")}</Button>
           </div>
         </div>
       </div>

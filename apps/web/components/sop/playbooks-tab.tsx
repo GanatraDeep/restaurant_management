@@ -1,6 +1,6 @@
 "use client";
 
-import { Bike, Pencil, Plus, Share2, ShoppingBag, Trash2, Truck, Utensils } from "lucide-react";
+import { Bike, Pencil, Plus, Save, Share2, ShoppingBag, Trash2, Truck, Utensils } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { PLAYBOOK_CHANNELS, type SopLang } from "@nodedr-restaurant/types";
@@ -82,7 +82,7 @@ export function PlaybookEditor({ playbook, onClose }: { playbook?: PlaybookRow; 
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>{t("common.cancel")}</Button>
-          <Button onClick={save} disabled={savePlaybook.isPending}>{t("common.save")}</Button>
+          <Button className="gap-1.5" onClick={save} disabled={savePlaybook.isPending}><Save className="h-4 w-4" /> {t("common.save")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -11,6 +11,7 @@ import { BranchSwitcher } from "@/components/layout/branch-switcher";
 import { LanguageSwitcher } from "@/components/layout/language-switcher";
 import { Logo } from "@/components/layout/logo";
 import { UserMenu } from "@/components/layout/user-menu";
+import { SECTION_COLOR, SECTION_ICONS } from "@/components/kitchen/icons";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { hasPermission } from "@/hooks/use-auth";
 import { useBranch } from "@/hooks/use-branch";
@@ -58,6 +59,19 @@ export const SHELL_ROUTES = SHELL_NAV.filter((n) => !n.superAdmin).map((n) => ({
 function isActive(item: ShellNavItem, path: string) {
   if (item.href === "/sop") return path === "/sop" || (/^\/sop\/[^/]+(\/edit)?$/.test(path) && !SHELL_NAV.some((n) => n.href !== "/sop" && path.startsWith(n.href)));
   return path === item.href || path.startsWith(`${item.href}/`) || path.startsWith(`${item.href}?`) || !!item.match?.some((m) => path.startsWith(m));
+}
+
+/** A section's icon: its own colour when open, faint otherwise. */
+function NavIcon({ k, active, phone }: { k: string; active: boolean; phone?: boolean }) {
+  const Icon = SECTION_ICONS[k];
+  if (!Icon) return null;
+  return (
+    <Icon
+      aria-hidden
+      className={cn("shrink-0", phone ? "h-5 w-5" : "h-[17px] w-[17px]", active ? (SECTION_COLOR[k]?.text ?? "text-primary") : "text-muted-foreground/70")}
+      strokeWidth={active ? 2.3 : 1.9}
+    />
+  );
 }
 
 function useBadges(user?: SessionUser) {
@@ -153,10 +167,10 @@ export function KitchenShell({ user, children }: { user: SessionUser; children: 
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   "flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-[13.5px] font-semibold transition-colors",
-                  active ? "bg-secondary text-foreground" : "text-muted-foreground hover:bg-secondary/60",
+                  active ? cn(SECTION_COLOR[n.key]?.soft ?? "bg-secondary", "text-foreground") : "text-muted-foreground hover:bg-secondary/60",
                 )}
               >
-                <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", active ? "bg-primary" : "bg-border")} />
+                <NavIcon k={n.key} active={active} />
                 <span className="min-w-0 flex-1 truncate">{ltext(n.label, locale)}</span>
                 {badge ? <span className="rounded-full bg-[#C9524F] px-1.5 font-mono text-[10px] font-bold text-white">{badge}</span> : null}
               </Link>
@@ -176,10 +190,8 @@ export function KitchenShell({ user, children }: { user: SessionUser; children: 
           const badge = badges[n.key];
           return (
             <Link key={n.key} href={n.href} aria-current={active ? "page" : undefined}
-              className={cn("relative flex min-w-[64px] shrink-0 flex-col items-center gap-1 px-1.5 py-1 font-mono text-[9.5px] tracking-wide", active ? "text-primary" : "text-muted-foreground")}>
-              <span className={cn("flex h-4 w-4 items-center justify-center rounded-[3px] border-2", active ? "border-primary" : "border-muted-foreground/60")}>
-                <span className={cn("h-1.5 w-1.5 rounded-full", active ? "bg-primary" : "bg-muted-foreground/60")} />
-              </span>
+              className={cn("relative flex min-w-[64px] shrink-0 flex-col items-center gap-1 px-1.5 py-1 font-mono text-[9.5px] tracking-wide", active ? cn("font-bold", SECTION_COLOR[n.key]?.text ?? "text-primary") : "text-muted-foreground")}>
+              <NavIcon k={n.key} active={active} phone />
               {n.short}
               {badge ? <span className="absolute right-1 top-0 rounded-full bg-[#C9524F] px-1 text-[9px] font-bold text-white">{badge}</span> : null}
             </Link>

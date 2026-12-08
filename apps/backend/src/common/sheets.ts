@@ -40,15 +40,15 @@ export function parseNumber(s: string): number | null {
   return Number.isFinite(n) ? n : NaN;
 }
 
-/** Opens an uploaded .xlsx (preferring the named sheet) or .csv. */
-export async function loadSheet(
+/** Opens an uploaded .xlsx (all its sheets) or .csv (one sheet). */
+export async function loadWorkbook(
   buf: Buffer,
   fileName: string,
-  preferredSheet: string,
-): Promise<ExcelJS.Worksheet> {
+): Promise<ExcelJS.Workbook> {
   const wb = new ExcelJS.Workbook();
   if (/\.csv$/i.test(fileName)) {
-    return wb.csv.read(Readable.from(buf));
+    await wb.csv.read(Readable.from(buf));
+    return wb;
   }
   try {
     await wb.xlsx.load(buf as unknown as ArrayBuffer);
@@ -65,6 +65,16 @@ export async function loadSheet(
       );
     }
   }
+  return wb;
+}
+
+/** Opens an uploaded .xlsx (preferring the named sheet) or .csv. */
+export async function loadSheet(
+  buf: Buffer,
+  fileName: string,
+  preferredSheet: string,
+): Promise<ExcelJS.Worksheet> {
+  const wb = await loadWorkbook(buf, fileName);
   const ws =
     wb.getWorksheet(preferredSheet) ??
     wb.worksheets.find((w) => w.rowCount > 0);

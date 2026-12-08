@@ -1,10 +1,11 @@
 "use client";
 
-import { ExternalLink, Pencil, Phone, Plus, Trash2, UserPlus } from "lucide-react";
+import { ExternalLink, Pencil, Phone, Plus, Save, Trash2, UserPlus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { VENDOR_CATEGORIES, type VendorDto } from "@nodedr-restaurant/types";
 import { Bi, EmptyState, KitchenHeader, useBi } from "@/components/kitchen/kit";
+import { ExcelButton } from "@/components/kitchen/excel-dialog";
 import { NATIVE_SELECT } from "@/components/sop/ltext-field";
 import { PhotoList } from "@/components/sop/sop-editor";
 import { Button } from "@/components/ui/button";
@@ -75,7 +76,7 @@ function VendorDialog({ vendor, onClose }: { vendor?: VendorRow; onClose: () => 
           <PhotoList label="Photo (card, shop)" photos={f.photoUrl ? [f.photoUrl] : []} onChange={(p) => setF({ ...f, photoUrl: p[p.length - 1] ?? null })} max={1} />
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={onClose}>Cancel</Button>
-            <Button disabled={saveVendor.isPending || !f.name.trim()} onClick={() => saveVendor.mutate({ id: vendor?.id, dto: f }, { onSuccess: () => { toast.success("Saved"); onClose(); }, onError: (e) => toast.error(errMsg(e)) })}>Save</Button>
+            <Button className="gap-1.5" disabled={saveVendor.isPending || !f.name.trim()} onClick={() => saveVendor.mutate({ id: vendor?.id, dto: f }, { onSuccess: () => { toast.success("Saved"); onClose(); }, onError: (e) => toast.error(errMsg(e)) })}><Save className="h-4 w-4" /> Save</Button>
           </div>
         </div>
       </DialogContent>
@@ -103,7 +104,8 @@ export default function DirectoryPage() {
     <div className="flex flex-col gap-5">
       <KitchenHeader back={{ href: "/sop", label: "Back to Kitchen" }} eyebrow="Kitchen" title={{ en: "Directory", hi: "डायरेक्टरी" }}
         sub={{ en: "Vendors and service people — tap to call", hi: "वेंडर — टैप करके कॉल करें" }}
-        actions={manager ? <Button size="sm" className={cn("gap-1.5", BRAND)} onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> New vendor</Button> : undefined} />
+        icon="directory"
+        actions={manager ? <><Button size="sm" className={cn("gap-1.5", BRAND)} onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> New vendor</Button><ExcelButton scope="directory" /></> : undefined} />
       {used.size > 1 && (
         <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
           <button type="button" onClick={() => setCat("")} className={cn("shrink-0 rounded-full border px-3 py-1 text-xs font-semibold", !cat ? "border-[#AD4670] bg-[#AD4670] text-white" : "border-border bg-secondary text-muted-foreground")}>All</button>

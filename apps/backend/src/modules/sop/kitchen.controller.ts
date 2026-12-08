@@ -9,11 +9,13 @@ import {
   Post,
   Put,
   Query,
+  Res,
   UploadedFile,
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiTags } from '@nestjs/swagger';
+import type { Response } from 'express';
 import { memoryStorage } from 'multer';
 import {
   kitchenGuideSchema,
@@ -32,6 +34,19 @@ import { Auth } from '../../common/decorators/auth.decorator';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { BranchAccessService } from '../../common/services/branch-access.service';
 import { KitchenService } from './kitchen.service';
+import { KitchenSheetsService } from './kitchen-sheets.service';
+
+const XLSX_MIME =
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+function sendXlsx(res: Response, body: Buffer, name: string) {
+  res.setHeader('Content-Type', XLSX_MIME);
+  res.setHeader(
+    'Content-Disposition',
+    `attachment; filename="${name}"; filename*=UTF-8''${encodeURIComponent(name)}`,
+  );
+  res.send(body);
+}
 
 function parse<T>(schema: ZodType<T>, body: unknown): T {
   const r = schema.safeParse(body);
@@ -50,6 +65,7 @@ function parse<T>(schema: ZodType<T>, body: unknown): T {
 export class KitchenController {
   constructor(
     private readonly kitchen: KitchenService,
+    private readonly sheets: KitchenSheetsService,
     private readonly branchAccess: BranchAccessService,
   ) {}
 
@@ -334,6 +350,77 @@ export class KitchenController {
       u,
       file.originalname,
       file.buffer,
+    );
+  }
+
+  // ----------------------------------------------------------- Excel sheets
+
+  // scope = all | dishes | costing | cleaning | storage | hygiene | party |
+  // delivery | checklists | amc | directory (which sheets the file has).
+  @Auth('sop.manage')
+  @Get('sheets/template')
+  async sheetTemplate(
+    @CurrentUser() u: SessionUser,
+    @Query('scope') scope = 'all',
+    @Query('branchId') branchId: string | undefined,
+    @Res() res: Response,
+  ) {
+    const branch = branchId ? await this.branch(u, branchId) : null;
+    const body = await this.sheets.template(u.restaurantId, branch, scope);
+    sendXlsx(
+      res,
+      body,
+      `rasoi-os-${scope === 'all' ? 'kitchen' : scope}-template.xlsx`,
+    );
+  }
+
+  @Auth('sop.manage')
+  @Get('sheets/export')
+  async sheetExport(
+    @CurrentUser() u: SessionUser,
+    @Query('scope') scope = 'all',
+    @Query('branchId') branchId: string | undefined,
+    @Res() res: Response,
+  ) {
+    const branch = branchId ? await this.branch(u, branchId) : null;
+    const body = await this.sheets.export(u.restaurantId, branch, scope);
+    sendXlsx(
+      res,
+      body,
+      `rasoi-os-${scope === 'all' ? 'kitchen' : scope}-${new Date().toISOString().slice(0, 10)}.xlsx`,
+    );
+  }
+
+  // Without apply=true nothing is saved: the answer says what would change.
+  @Auth('sop.manage')
+  @Post('sheets/import')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: memoryStorage(),
+      limits: { fileSize: 10 * 1024 * 1024 },
+    }),
+  )
+  async sheetImport(
+    @CurrentUser() u: SessionUser,
+    @Query('scope') scope = 'all',
+    @Query('branchId') branchId: string | undefined,
+    @Query('apply') apply: string | undefined,
+    @UploadedFile() file?: Express.Multer.File,
+  ) {
+    if (!file)
+      throw new BadRequestException('Choose an Excel file (.xlsx, max 10 MB)');
+    if (!/\.(xlsx|csv)$/i.test(file.originalname))
+      throw new BadRequestException(
+        'Upload an .xlsx file (or .csv) — older .xls files need to be saved as .xlsx first',
+      );
+    const branch = branchId ? await this.branch(u, branchId) : null;
+    return this.sheets.import(
+      u.restaurantId,
+      branch,
+      u,
+      file,
+      scope,
+      apply === 'true',
     );
   }
 }

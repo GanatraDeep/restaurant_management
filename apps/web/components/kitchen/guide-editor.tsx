@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Plus, Save, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { GUIDE_KINDS, type KitchenGuideDto, type LText } from "@nodedr-restaurant/types";
@@ -188,7 +188,7 @@ export function GuideEditor({ section, guide, onClose }: { section: KitchenGuide
           <PhotoList label="Photos" photos={photos} onChange={setPhotos} />
           <div className="flex justify-end gap-2">
             <Button variant="outline" onClick={onClose}>Cancel</Button>
-            <Button onClick={save} disabled={saveGuide.isPending}>{saveGuide.isPending ? "Saving…" : "Save"}</Button>
+            <Button className="gap-1.5" onClick={save} disabled={saveGuide.isPending}><Save className="h-4 w-4" /> {saveGuide.isPending ? "Saving…" : "Save"}</Button>
           </div>
         </div>
       </DialogContent>
