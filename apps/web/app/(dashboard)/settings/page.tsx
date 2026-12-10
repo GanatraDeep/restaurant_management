@@ -33,6 +33,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { useBranch } from "@/hooks/use-branch";
 import { useNotificationMute } from "@/hooks/use-notification-mute";
+import { usePaymentSound } from "@/hooks/use-payment-sound";
 import {
   useSettings,
   useUpdateBranchSettings,
@@ -241,6 +242,7 @@ function TokenCard({ branchId, enabled }: { branchId: string | null; enabled: bo
 
 function NotificationSettingsCard() {
   const [muted, toggleMuted] = useNotificationMute();
+  const [paySound, setPaySound] = usePaymentSound();
 
   return (
     <Card className="flex flex-col gap-4 p-6">
@@ -264,6 +266,16 @@ function NotificationSettingsCard() {
           checked={!muted}
           onCheckedChange={() => toggleMuted()}
         />
+      </div>
+      <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-4">
+        <div className="flex flex-col gap-0.5">
+          <Label htmlFor="payment-sound">Payment received sound</Label>
+          <p className="text-xs text-muted-foreground">
+            Chime and voice (&ldquo;Payment received, ₹150&rdquo;) at checkout and on the
+            customer display. Off by default; only affects this device/browser.
+          </p>
+        </div>
+        <Switch id="payment-sound" checked={paySound} onCheckedChange={setPaySound} />
       </div>
     </Card>
   );

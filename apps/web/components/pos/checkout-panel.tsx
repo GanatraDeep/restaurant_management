@@ -1,7 +1,7 @@
 "use client";
 
 import { kitchenProgress, type PaymentMethodDto } from "@nodedr-restaurant/types";
-import { ArrowLeft, CheckCircle2, ChefHat, Pencil, Printer } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ChefHat, Pencil, Plus, Printer, Volume2, VolumeX, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { StatusNote, useNoteToast } from "@/components/ui/status-note";
@@ -27,7 +27,8 @@ import {
 } from "@/hooks/use-orders";
 import { useSettings } from "@/hooks/use-settings";
 import { api, ApiError } from "@/lib/api";
-import { discountSummary, parseMoney, planPayment } from "@/lib/bill";
+import { discountSummary, parseMoney, planPayment, planSplit } from "@/lib/bill";
+import { usePaymentSound } from "@/hooks/use-payment-sound";
 import { formatCurrency } from "@/lib/format";
 import { publishDisplay } from "@/lib/customer-display";
 import { playPaymentReceived } from "@/lib/celebrate";
@@ -97,6 +98,13 @@ export function CheckoutPanel({
   const [giftCardBalance, setGiftCardBalance] = useState<number | null>(null);
   const [checkingGiftCard, setCheckingGiftCard] = useState(false);
   const [splitCount, setSplitCount] = useState("1");
+  // Several methods on one bill (e.g. ₹100 UPI + ₹50 cash), recorded together.
+  const [multiPay, setMultiPay] = useState(false);
+  const [payLines, setPayLines] = useState<{ method: PaymentMethodDto; text: string }[]>([
+    { method: "UPI", text: "" },
+    { method: "CASH", text: "" },
+  ]);
+  const [soundOn, setSoundOn] = usePaymentSound();
   const [customer, setCustomer] = useState<Customer | null>(initialCustomer);
   const [couponInput, setCouponInput] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState("");
@@ -159,7 +167,21 @@ export function CheckoutPanel({
   const fullAmount = remainingDue > 0 ? String(Number.isInteger(remainingDue) ? remainingDue : remainingDue.toFixed(2)) : "";
   const shownAmount = amountEdited ? amountText : fullAmount;
   const entered = parseMoney(shownAmount);
-  const plan = planPayment({ remaining: remainingDue, entered, method });
+  const single = planPayment({ remaining: remainingDue, entered, method });
+  const multi = planSplit({
+    remaining: remainingDue,
+    lines: payLines.map((l) => ({ method: l.method, entered: parseMoney(l.text) })),
+  });
+  // One shape for the button and checkout, whichever way the bill is paid.
+  const plan = multiPay
+    ? { valid: multi.valid, applied: multi.applied, change: multi.change, partial: multi.partial, balanceAfter: multi.balanceAfter }
+    : single;
+  const payments: { method: PaymentMethodDto; amount: number; tendered?: number }[] = multiPay
+    ? multi.payments.map((p) => ({ ...p, method: p.method as PaymentMethodDto }))
+    : single.applied > 0
+      ? [{ method, amount: single.applied, ...(single.tendered ? { tendered: single.tendered } : {}) }]
+      : [];
+  const qrMethod = multiPay ? payLines.some((l) => l.method === "UPI") : method === "UPI";
   const split = Math.max(1, Math.floor(Number(splitCount) || 1));
 
   const checkGiftCard = async () => {
@@ -179,11 +201,15 @@ export function CheckoutPanel({
   };
 
   // What the QR asks the guest to pay: the amount being recorded now.
-  const upiAmount = plan.valid ? plan.applied : remainingDue;
+  const upiAmount = multiPay
+    ? round2(multi.payments.filter((p) => p.method === "UPI").reduce((n, p) => n + p.amount, 0))
+    : single.valid
+      ? single.applied
+      : remainingDue;
   const upiVpa = settings?.restaurant.upiVpa;
   const upiName = settings?.restaurant.upiPayeeName || settings?.restaurant.name;
   const upiUri =
-    method !== "UPI" || !upiVpa || !(upiAmount > 0)
+    !qrMethod || !upiVpa || !(upiAmount > 0)
       ? null
       : buildUpiUri({
           vpa: upiVpa,
@@ -215,16 +241,6 @@ export function CheckoutPanel({
 
   const handleCheckout = () => {
     if (!bill || repricing) return;
-    const payments =
-      plan.applied > 0
-        ? [
-            {
-              method,
-              amount: plan.applied,
-              ...(plan.tendered ? { tendered: plan.tendered } : {}),
-            },
-          ]
-        : [];
     const dto = {
       customerId: customer?.id,
       ...(locked ? {} : settled),
@@ -239,10 +255,11 @@ export function CheckoutPanel({
           attempt.current = null;
           setAmountText("");
           setAmountEdited(false);
+          setPayLines((ls) => ls.map((l) => ({ ...l, text: "" })));
           if (result.settlement.fullyPaid) {
             setCompleted(result);
-            publishDisplay({ kind: "paid", total: Number(result.totalAmount), method });
-            playPaymentReceived(formatCurrency(result.totalAmount));
+            publishDisplay({ kind: "paid", total: Number(result.totalAmount), method: multiPay ? "SPLIT" : method });
+            if (soundOn) playPaymentReceived(formatCurrency(result.totalAmount));
             toast.success("Payment recorded");
           } else {
             toast.success(
@@ -558,13 +575,110 @@ export function CheckoutPanel({
       ) : (
         <>
           {remainingDue > 0 && (
-            <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
               <Label>Payment method</Label>
-              <PaymentMethodButtons methods={METHODS} value={method} onChange={setMethod} />
+              <div className="flex items-center gap-1">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 gap-1.5 text-xs"
+                  onClick={() => setMultiPay((v) => !v)}
+                  aria-pressed={multiPay}
+                >
+                  {multiPay ? "One method" : "Split methods (UPI + cash…)"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8"
+                  onClick={() => setSoundOn(!soundOn)}
+                  aria-pressed={soundOn}
+                  aria-label={soundOn ? "Turn off payment received sound" : "Turn on payment received sound"}
+                  title={soundOn ? "Payment received sound is on" : "Payment received sound is off"}
+                >
+                  {soundOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4 text-muted-foreground" />}
+                </Button>
+              </div>
             </div>
           )}
 
-          {remainingDue > 0 && (
+          {remainingDue > 0 && multiPay && (
+            <div className="flex flex-col gap-3 rounded-xl border border-border p-3">
+              {payLines.map((line, i) => {
+                const isLast = i === payLines.length - 1;
+                return (
+                  <div key={i} className="flex flex-col gap-2">
+                    <div className="flex items-start gap-2">
+                      <div className="min-w-0 flex-1">
+                        <PaymentMethodButtons
+                          methods={METHODS}
+                          value={line.method}
+                          label={`Payment ${i + 1} method`}
+                          onChange={(m) => setPayLines((ls) => ls.map((l, k) => (k === i ? { ...l, method: m } : l)))}
+                        />
+                      </div>
+                      {payLines.length > 2 && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-9 w-9 shrink-0"
+                          aria-label={`Remove payment ${i + 1}`}
+                          onClick={() => setPayLines((ls) => ls.filter((_, k) => k !== i))}
+                        >
+                          <X className="h-4 w-4" />
+                        </Button>
+                      )}
+                    </div>
+                    <Input
+                      type="number"
+                      inputMode="decimal"
+                      min="0"
+                      step="0.01"
+                      aria-label={`Payment ${i + 1} amount`}
+                      className="h-11 text-base tabular-nums"
+                      value={line.text}
+                      placeholder={isLast ? `${multi.rest} (the rest)` : "Amount"}
+                      onFocus={(e) => e.target.select()}
+                      onChange={(e) => setPayLines((ls) => ls.map((l, k) => (k === i ? { ...l, text: e.target.value } : l)))}
+                    />
+                  </div>
+                );
+              })}
+              {payLines.length < 4 && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="gap-1.5 self-start"
+                  onClick={() => setPayLines((ls) => [...ls, { method: "CARD", text: "" }])}
+                >
+                  <Plus className="h-4 w-4" /> Add another method
+                </Button>
+              )}
+              {!multi.valid && multi.error && (
+                <p className="text-xs text-destructive" role="alert">{multi.error}</p>
+              )}
+              {multi.valid && multi.change > 0 && (
+                <p className="rounded-lg bg-success/10 px-3 py-2 text-base font-semibold tabular-nums text-success" role="status">
+                  Change due {formatCurrency(multi.change)}
+                </p>
+              )}
+              {multi.valid && multi.partial && (
+                <p className="rounded-lg bg-warning/10 px-3 py-2 text-sm text-warning" role="status">
+                  Part payment — {formatCurrency(multi.balanceAfter)} will stay due and the table stays open.
+                </p>
+              )}
+            </div>
+          )}
+
+          {remainingDue > 0 && !multiPay && (
+            <PaymentMethodButtons methods={METHODS} value={method} onChange={setMethod} />
+          )}
+
+          {remainingDue > 0 && !multiPay && (
             <div className="flex flex-col gap-2">
               <Label htmlFor="amount">{method === "CASH" ? "Cash received" : "Amount to pay now"}</Label>
               <Input
@@ -582,17 +696,17 @@ export function CheckoutPanel({
                   setAmountText(e.target.value);
                 }}
               />
-              {plan.valid && plan.change > 0 && (
+              {single.valid && single.change > 0 && (
                 <p className="rounded-lg bg-success/10 px-3 py-2 text-base font-semibold tabular-nums text-success" role="status">
-                  Change due {formatCurrency(plan.change)}
+                  Change due {formatCurrency(single.change)}
                 </p>
               )}
-              {plan.valid && plan.partial && (
+              {single.valid && single.partial && (
                 <p className="rounded-lg bg-warning/10 px-3 py-2 text-sm text-warning" role="status">
-                  Part payment — {formatCurrency(plan.balanceAfter)} will stay due and the table stays open.
+                  Part payment — {formatCurrency(single.balanceAfter)} will stay due and the table stays open.
                 </p>
               )}
-              {plan.clamped && (
+              {single.clamped && (
                 <p className="text-xs text-muted-foreground" role="status">
                   {method} can only pay the balance ({formatCurrency(remainingDue)}); only that will be charged.
                 </p>
@@ -600,7 +714,7 @@ export function CheckoutPanel({
             </div>
           )}
 
-          {method === "UPI" && remainingDue > 0 && (
+          {qrMethod && remainingDue > 0 && (
             <div className="flex flex-col items-center gap-2 rounded-xl border border-border bg-white p-4">
               {upiUri ? (
                 <>
