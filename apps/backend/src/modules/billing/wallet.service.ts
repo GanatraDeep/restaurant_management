@@ -211,6 +211,51 @@ export class WalletService {
   }
 
   /**
+   * Sends a short message to a customer (loyalty updates, storefront order
+   * news) from the platform's number, paid from the restaurant's WhatsApp
+   * wallet. Returns false (and charges nothing) when it can't be sent.
+   */
+  async sendCustomerText(
+    restaurantId: string,
+    rawPhone: string,
+    message: string,
+    note: string,
+  ): Promise<boolean> {
+    if (!this.whatsapp.settings()) return false;
+    const phone = normaliseMobile(rawPhone);
+    if (phone.length < 10) return false;
+    const { messagePriceMinor: price } = await this.prices();
+    const { count } = await this.prisma.restaurant.updateMany({
+      where: { id: restaurantId, waWalletMinor: { gte: price } },
+      data: { waWalletMinor: { decrement: price } },
+    });
+    if (!count) return false;
+    const result = await this.whatsapp.sendText(phone, message);
+    if (!result.ok) {
+      await this.prisma.restaurant.update({
+        where: { id: restaurantId },
+        data: { waWalletMinor: { increment: price } },
+      });
+      return false;
+    }
+    const { waWalletMinor } = await this.prisma.restaurant.findUniqueOrThrow({
+      where: { id: restaurantId },
+      select: { waWalletMinor: true },
+    });
+    await this.prisma.walletTransaction.create({
+      data: {
+        restaurantId,
+        kind: 'MESSAGE',
+        amountMinor: -price,
+        balanceAfter: waWalletMinor,
+        note,
+        sentTo: maskPhone(phone),
+      },
+    });
+    return true;
+  }
+
+  /**
    * Sends an order's bill to the customer on WhatsApp from the platform's
    * number, with the restaurant's name and a link to the invoice, and
    * charges one message from the wallet. The charge is taken first (so two

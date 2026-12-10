@@ -364,6 +364,187 @@ export class BillingService {
     };
   }
 
+  // ─── Storefront website ──────────────────────────────────────────────────
+
+  /**
+   * Whether this restaurant may publish its storefront website, and if not,
+   * what it takes. Order of precedence: blocked by an admin (never) →
+   * granted by an admin, or a plan whose features include "storefront"
+   * (always) → the platform rule: FREE, ONE_TIME (paid once), MONTHLY (paid
+   * up to a date), ADMIN_ONLY (waits for an admin).
+   */
+  async storefrontAccess(restaurantId: string) {
+    const [s, r, sub] = await Promise.all([
+      this.prisma.platformSettings.findUnique({ where: { id: 'default' } }),
+      this.prisma.restaurant.findUniqueOrThrow({
+        where: { id: restaurantId },
+        select: {
+          storefrontGranted: true,
+          storefrontBlocked: true,
+          storefrontPaidAt: true,
+          storefrontPaidUntil: true,
+        },
+      }),
+      this.prisma.restaurantSubscription.findUnique({
+        where: { restaurantId },
+        include: { plan: { select: { name: true, features: true } } },
+      }),
+    ]);
+    const mode = (s?.storefrontMode ?? 'FREE') as
+      'FREE' | 'ADMIN_ONLY' | 'ONE_TIME' | 'MONTHLY';
+    const priceMinor = s?.storefrontPriceMinor ?? 0;
+    const now = new Date();
+    const planActive =
+      !!sub &&
+      ['ACTIVE', 'TRIALING'].includes(sub.status) &&
+      (!sub.currentPeriodEnd || sub.currentPeriodEnd > now || sub.status === 'TRIALING');
+    const inPlan =
+      planActive &&
+      (sub!.plan?.features ?? []).some((f) => f.toLowerCase().includes('storefront'));
+    let allowed: boolean;
+    let reason: string;
+    if (r.storefrontBlocked) {
+      allowed = false;
+      reason = 'Turned off by F Cartel — contact support';
+    } else if (r.storefrontGranted) {
+      allowed = true;
+      reason = 'Enabled by F Cartel';
+    } else if (inPlan) {
+      allowed = true;
+      reason = `Included in your ${sub!.plan!.name} plan`;
+    } else if (mode === 'FREE') {
+      allowed = true;
+      reason = 'Free';
+    } else if (mode === 'ONE_TIME') {
+      allowed = !!r.storefrontPaidAt;
+      reason = allowed ? 'Paid (lifetime)' : 'One-time payment needed';
+    } else if (mode === 'MONTHLY') {
+      allowed = !!r.storefrontPaidUntil && r.storefrontPaidUntil > now;
+      reason = allowed
+        ? `Paid until ${r.storefrontPaidUntil!.toISOString().slice(0, 10)}`
+        : r.storefrontPaidUntil
+          ? 'Subscription expired — renew to keep the site live'
+          : 'Monthly subscription needed';
+    } else {
+      allowed = false;
+      reason = 'Ask F Cartel to turn on your storefront';
+    }
+    return {
+      allowed,
+      reason,
+      mode,
+      priceMinor,
+      currency: 'INR',
+      inPlan,
+      granted: r.storefrontGranted,
+      blocked: r.storefrontBlocked,
+      paidAt: r.storefrontPaidAt,
+      paidUntil: r.storefrontPaidUntil,
+      onlinePayments: !!razorpayConfig(),
+      canBuy:
+        !r.storefrontBlocked &&
+        (mode === 'ONE_TIME' || mode === 'MONTHLY') &&
+        priceMinor > 0 &&
+        // Monthly can be renewed early; one-time is bought once.
+        (mode === 'MONTHLY' || !allowed),
+    };
+  }
+
+  /** Razorpay order for the storefront (ONE_TIME, or one month of MONTHLY). */
+  async buyStorefront(
+    restaurantId: string,
+    prefill: { name: string; email: string | null },
+  ) {
+    const access = await this.storefrontAccess(restaurantId);
+    if (!access.canBuy)
+      throw new BadRequestException(
+        access.allowed
+          ? 'Your storefront is already active'
+          : 'The storefront is not sold online — ask F Cartel to turn it on',
+      );
+    const config = razorpayConfig();
+    if (!config) {
+      throw new ServiceUnavailableException(
+        "Online payments aren't set up yet — ask F Cartel to turn on your storefront.",
+      );
+    }
+    const restaurant = await this.prisma.restaurant.findUniqueOrThrow({
+      where: { id: restaurantId },
+      select: { name: true },
+    });
+    let order: RazorpayOrder;
+    try {
+      order = await createRazorpayOrder(config, {
+        amount: access.priceMinor,
+        currency: 'INR',
+        receipt: `sf_${restaurantId.slice(-10)}_${Date.now()}`,
+        notes: { restaurantId, purpose: 'STOREFRONT' },
+      });
+    } catch (err) {
+      this.logger.error(`Razorpay order failed: ${String(err)}`);
+      throw new ServiceUnavailableException(
+        'Could not start the payment. Please try again in a minute.',
+      );
+    }
+    await this.prisma.subscriptionPayment.create({
+      data: {
+        restaurantId,
+        purpose: 'STOREFRONT',
+        razorpayOrderId: order.id,
+        amountMinor: order.amount,
+        currency: order.currency,
+      },
+    });
+    return {
+      kind: 'payment' as const,
+      keyId: config.keyId,
+      orderId: order.id,
+      amount: order.amount,
+      currency: order.currency,
+      planName:
+        access.mode === 'MONTHLY' ? 'Online storefront — 1 month' : 'Online storefront',
+      restaurantName: restaurant.name,
+      prefill,
+    };
+  }
+
+  /** Ask the platform team to turn on the storefront (ADMIN_ONLY / no online payments). */
+  async requestStorefront(restaurantId: string, userId: string, note?: string) {
+    const [restaurant, user] = await Promise.all([
+      this.prisma.restaurant.findUniqueOrThrow({
+        where: { id: restaurantId },
+        select: { name: true },
+      }),
+      this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { name: true, email: true, phone: true },
+      }),
+    ]);
+    const who = [user?.name, user?.email, user?.phone].filter(Boolean).join(' · ');
+    await notifySuperAdmins(this.prisma, this.notifications, {
+      type: 'billing.plan_requested',
+      title: `${restaurant.name} wants the online storefront`,
+      body: `${who ? `${who}` : 'Owner request'}${note ? ` — “${note}”` : ''}. Turn it on in Admin → Restaurants.`,
+    });
+    return { ok: true };
+  }
+
+  /** Super admin: grant / block / set paid-until by hand. */
+  async adminStorefront(
+    restaurantId: string,
+    dto: { granted?: boolean; blocked?: boolean; paidUntil?: Date | null },
+  ) {
+    await this.prisma.restaurant.update({
+      where: { id: restaurantId },
+      data: {
+        ...(dto.granted !== undefined ? { storefrontGranted: dto.granted } : {}),
+        ...(dto.blocked !== undefined ? { storefrontBlocked: dto.blocked } : {}),
+        ...(dto.paidUntil !== undefined ? { storefrontPaidUntil: dto.paidUntil } : {}),
+      },
+    });
+    return this.storefrontAccess(restaurantId);
+  }
+
   /** Ask the platform team to allow another branch (ADMIN_ONLY, or no online payments). */
   async requestBranch(restaurantId: string, userId: string, note?: string) {
     const [restaurant, user, policy] = await Promise.all([
@@ -523,6 +704,35 @@ export class BillingService {
         });
         return payment.restaurantId;
       }
+      if (payment.purpose === 'STOREFRONT') {
+        const settings = await tx.platformSettings.findUnique({
+          where: { id: 'default' },
+        });
+        const r = await tx.restaurant.findUniqueOrThrow({
+          where: { id: payment.restaurantId },
+          select: { storefrontPaidUntil: true },
+        });
+        const now = new Date();
+        if (settings?.storefrontMode === 'MONTHLY') {
+          // A month from today, or from the current end if renewed early.
+          const from =
+            r.storefrontPaidUntil && r.storefrontPaidUntil > now
+              ? r.storefrontPaidUntil
+              : now;
+          const until = new Date(from);
+          until.setMonth(until.getMonth() + 1);
+          await tx.restaurant.update({
+            where: { id: payment.restaurantId },
+            data: { storefrontPaidAt: now, storefrontPaidUntil: until },
+          });
+        } else {
+          await tx.restaurant.update({
+            where: { id: payment.restaurantId },
+            data: { storefrontPaidAt: now },
+          });
+        }
+        return payment.restaurantId;
+      }
       if (payment.purpose === 'BRANCH') {
         // One more branch, for good.
         await tx.restaurant.update({
@@ -608,6 +818,8 @@ export class BillingService {
       waMessagePriceMinor: s?.waMessagePriceMinor ?? 15,
       waMinTopUpMinor: s?.waMinTopUpMinor ?? 10000,
       waTrialCreditMinor: s?.waTrialCreditMinor ?? 0,
+      storefrontMode: s?.storefrontMode ?? 'FREE',
+      storefrontPriceMinor: s?.storefrontPriceMinor ?? 0,
       razorpayConfigured: !!config,
       razorpayKeyId: config?.keyId ?? null,
       razorpayWebhookConfigured: !!config?.webhookSecret,
@@ -721,6 +933,11 @@ export class BillingService {
         logoUrl: true,
         createdAt: true,
         extraBranches: true,
+        storefrontSlug: true,
+        storefrontGranted: true,
+        storefrontBlocked: true,
+        storefrontPaidAt: true,
+        storefrontPaidUntil: true,
         _count: { select: { branches: true } },
         users: {
           where: { role: { name: 'OWNER' } },
@@ -751,6 +968,13 @@ export class BillingService {
       createdAt: r.createdAt,
       branches: r._count.branches,
       extraBranches: r.extraBranches,
+      storefront: {
+        slug: r.storefrontSlug,
+        granted: r.storefrontGranted,
+        blocked: r.storefrontBlocked,
+        paidAt: r.storefrontPaidAt,
+        paidUntil: r.storefrontPaidUntil,
+      },
       owner: r.users[0] ?? null,
       planRequest: r.planRequests[0]
         ? {

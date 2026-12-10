@@ -52,6 +52,8 @@ import {
 } from './takeaway-charge';
 import type { TaxMode } from '@nodedr-restaurant/types';
 import { VerifactuService } from '../verifactu/verifactu.service';
+import { LoyaltyService } from '../loyalty/loyalty.service';
+import { earnKind } from '../loyalty/loyalty-rules';
 import { itemVariants } from '../menu/menu-variants';
 import { finishKitchenTickets } from '../kds/finish-kitchen';
 import {
@@ -83,7 +85,12 @@ export class OrdersService {
     private readonly aggregatorStatus: AggregatorStatusService,
     // Optional: absent in unit tests that build the service by hand.
     @Optional() private readonly wallet?: WalletService,
-  ) {}
+    @Optional() loyaltyService?: LoyaltyService,
+  ) {
+    this.loyalty = loyaltyService ?? new LoyaltyService(prisma);
+  }
+
+  private readonly loyalty: LoyaltyService;
 
   async listOpen(branchId: string, tableId?: string) {
     return this.prisma.order.findMany({
@@ -226,9 +233,11 @@ export class OrdersService {
       orderBy: { createdAt: 'asc' },
     });
     if (!existing) {
-      return this.prisma.customer.create({
+      const created = await this.prisma.customer.create({
         data: { branchId, phone, name, address },
       });
+      await this.loyalty.onJoined(created.id);
+      return created;
     }
     // Fill in what the record is missing; never overwrite what's on file.
     const fill = {
@@ -254,6 +263,13 @@ export class OrdersService {
       // Zomato / Swiggy order (see modules/aggregators). The marketplace
       // lists its own menu, so the website-visibility check is skipped.
       aggregator?: AggregatorProvider;
+      // Placed on the storefront website, with the points / reward / coupon
+      // the customer chose (checkout starts from them).
+      storefront?: {
+        loyaltyPointsRequested?: number;
+        loyaltyRewardId?: string | null;
+        couponCode?: string | null;
+      };
     } = {},
   ) {
     const channel = options.channel ?? 'STAFF';
@@ -433,6 +449,15 @@ export class OrdersService {
           clientRequestId: options.clientRequestId,
           aggregator: options.aggregator,
           payFirst: options.payFirst ?? false,
+          ...(options.storefront
+            ? {
+                fromStorefront: true,
+                loyaltyPointsRequested:
+                  options.storefront.loyaltyPointsRequested ?? 0,
+                loyaltyRewardId: options.storefront.loyaltyRewardId ?? null,
+                couponCode: options.storefront.couponCode ?? null,
+              }
+            : {}),
           createdById: userId,
           subtotal: totals.subtotal,
           taxAmount: totals.taxAmount,
@@ -1457,6 +1482,7 @@ export class OrdersService {
       (adj.discountFlat ?? 0) > 0 ||
       (adj.tipAmount ?? 0) > 0 ||
       (adj.loyaltyPointsToRedeem ?? 0) > 0 ||
+      !!adj.loyaltyRewardId ||
       !!adj.couponCode;
 
     if (locked) {
@@ -1490,6 +1516,7 @@ export class OrdersService {
           promotionName?: string | null;
         },
         pointsToRedeem: order.loyaltyPointsRedeemed,
+        rewardId: order.loyaltyRewardId,
       };
     }
 
@@ -1512,27 +1539,39 @@ export class OrdersService {
       round2(lines.reduce((sum, l) => sum + l.lineTotal, 0)),
       adj.couponCode,
     );
-    const pointsToRedeem = adj.loyaltyPointsToRedeem ?? 0;
-    if (pointsToRedeem > 0 && !customerId) {
-      throw new BadRequestException(
-        'Cannot redeem loyalty points without a customer on the order',
-      );
-    }
-    const bill = computeBill({
+    const billInput = {
       lines,
       discountPercent: adj.discountPercent,
       discountFlat: adj.discountFlat,
       autoDiscount: auto.amount,
-      loyaltyDiscountRequested:
-        pointsToRedeem * Number(branch.restaurant.loyaltyPointValue),
       tip: adj.tipAmount,
       deliveryFee: Number(order.deliveryFee),
       // Zomato / Swiggy orders are priced and paid on the aggregator's side.
       takeawayCharge: order.aggregator
         ? 0
         : await this.takeawayChargeFor(order.id, order.type, branch),
+    };
+    // Points / a reward are checked against the program's rules (minimum,
+    // balance, most of the bill they may pay for) on the discounted bill.
+    const base = computeBill({ ...billInput, loyaltyDiscountRequested: 0 });
+    const redeem = await this.loyalty.quoteRedeem(branchId, {
+      customerId,
+      points: adj.loyaltyPointsToRedeem ?? 0,
+      rewardId: adj.loyaltyRewardId,
+      billAmount: round2(base.subtotal - base.discountAmount),
     });
-    return { bill, locked, paid, auto, pointsToRedeem };
+    const bill = redeem.amount
+      ? computeBill({ ...billInput, loyaltyDiscountRequested: redeem.amount })
+      : base;
+    return {
+      bill,
+      locked,
+      paid,
+      auto,
+      pointsToRedeem: redeem.points,
+      rewardId: redeem.rewardId,
+      rewardName: redeem.rewardName,
+    };
   }
 
   /** Takeaway charge for an open bill, from the current item/category/branch settings. */
@@ -1615,12 +1654,8 @@ export class OrdersService {
       };
     }
     const customerId = order.customerId;
-    const { bill, locked, paid, auto, pointsToRedeem } = await this.resolveBill(
-      branchId,
-      order,
-      adj,
-      customerId,
-    );
+    const resolved = await this.resolveBill(branchId, order, adj, customerId);
+    const { bill, locked, paid, auto, pointsToRedeem } = resolved;
     const entry = locked
       ? order.discountType
         ? {
@@ -1641,6 +1676,12 @@ export class OrdersService {
         : (auto.promotionName ?? null),
       loyaltyPointsRedeemed:
         bill.loyaltyDiscountAmount > 0 ? pointsToRedeem : 0,
+      loyaltyRewardId:
+        bill.loyaltyDiscountAmount > 0 ? (resolved.rewardId ?? null) : null,
+      loyaltyRewardName:
+        bill.loyaltyDiscountAmount > 0 && 'rewardName' in resolved
+          ? (resolved.rewardName ?? null)
+          : null,
       amountPaid: paid,
       balanceDue: Math.max(round2(bill.totalDue - paid), 0),
     };
@@ -1739,7 +1780,6 @@ export class OrdersService {
       where: { id: branchId },
       include: { restaurant: true },
     });
-    const loyaltyEarnPerCurrency = branch.restaurant.loyaltyEarnPerCurrency;
 
     // A customer can be attached at billing time instead of when the order
     // was opened — walk-ins don't need a name up front, staff can add one
@@ -1754,12 +1794,8 @@ export class OrdersService {
       effectiveCustomerId = customer.id;
     }
 
-    const { bill, locked, paid, auto, pointsToRedeem } = await this.resolveBill(
-      branchId,
-      order,
-      dto,
-      effectiveCustomerId,
-    );
+    const { bill, locked, paid, auto, pointsToRedeem, rewardId, rewardName } =
+      await this.resolveBill(branchId, order, dto, effectiveCustomerId);
     const balance = round2(bill.totalDue - paid);
     const entry = manualDiscountEntry(
       dto.discountPercent ?? 0,
@@ -1770,6 +1806,8 @@ export class OrdersService {
     let stockSkipped: { menuItemId: string; name: string; reason: string }[] =
       [];
     let settlement!: ReturnType<typeof settlePayments>;
+    let loyaltyNote: { points: number; cashback: number; bonus: number } | null =
+      null;
     try {
       await this.prisma.$transaction(async (tx) => {
         let actualPointsRedeemed = order.loyaltyPointsRedeemed;
@@ -1781,35 +1819,44 @@ export class OrdersService {
           if (auto.couponId) {
             await this.marketing.redeemCoupon(tx, auto.couponId);
           }
-          if (pointsToRedeem > 0 && effectiveCustomerId) {
-            const customer = await tx.customer.findUniqueOrThrow({
-              where: { id: effectiveCustomerId },
-            });
-            if (customer.loyaltyPoints < pointsToRedeem) {
-              throw new BadRequestException(
-                `Customer only has ${customer.loyaltyPoints} loyalty points available`,
-              );
-            }
+          if (
+            pointsToRedeem > 0 &&
+            effectiveCustomerId &&
+            bill.loyaltyDiscountAmount > 0
+          ) {
             actualPointsRedeemed = pointsToRedeem;
             loyaltyDiscountAmount = bill.loyaltyDiscountAmount;
-            // Guarded atomic decrement, not a read-then-write `set`: two
-            // concurrent checkouts redeeming points for the same customer
-            // could otherwise both read the same stale balance and one
-            // redemption would be silently lost. The `loyaltyPoints: { gte }`
-            // guard only lets the update through if the balance is still
-            // sufficient at update time.
-            const redeemResult = await tx.customer.updateMany({
-              where: {
-                id: effectiveCustomerId,
-                loyaltyPoints: { gte: pointsToRedeem },
-              },
-              data: { loyaltyPoints: { decrement: pointsToRedeem } },
+            // Guarded atomic decrement + ledger row (see LoyaltyService).
+            await this.loyalty.redeem(tx, {
+              branchId,
+              customerId: effectiveCustomerId,
+              orderId,
+              points: pointsToRedeem,
+              note: rewardName ? `Reward: ${rewardName}` : undefined,
+              userId,
             });
-            if (redeemResult.count === 0) {
-              throw new BadRequestException(
-                'Customer loyalty balance changed — please retry checkout',
-              );
-            }
+          }
+        }
+
+        // Paying from the customer's wallet (store credit / cashback) spends
+        // it — guarded so the wallet can never go below zero.
+        const walletPaid = round2(
+          dto.payments
+            .filter((p) => p.method === 'STORE_CREDIT')
+            .reduce((sum, p) => sum + p.amount, 0),
+        );
+        if (walletPaid > 0 && effectiveCustomerId) {
+          const { count } = await tx.customer.updateMany({
+            where: {
+              id: effectiveCustomerId,
+              walletBalance: { gte: walletPaid },
+            },
+            data: { walletBalance: { decrement: walletPaid } },
+          });
+          if (!count) {
+            throw new BadRequestException(
+              "Not enough balance in the customer's wallet",
+            );
           }
         }
 
@@ -1882,6 +1929,7 @@ export class OrdersService {
               promotionName: auto.promotionName ?? null,
               loyaltyPointsRedeemed: actualPointsRedeemed,
               loyaltyDiscountAmount,
+              loyaltyRewardId: actualPointsRedeemed ? (rewardId ?? null) : null,
               tipAmount: bill.tipAmount,
               takeawayCharge: bill.takeawayCharge,
               totalAmount: bill.totalDue,
@@ -1919,20 +1967,24 @@ export class OrdersService {
             kitchenFinished = await finishKitchenTickets(tx, [orderId]);
         }
 
-        // Loyalty earn on net spend (excluding tip), only once the sale is
-        // actually paid — an atomic increment (race-free by construction, no
-        // read-then-write window) rather than a computed `set`.
+        // Loyalty on net spend (excluding tip), only once the sale is
+        // actually paid: points or cashback, tier multiplier, visit / spend
+        // stats and first-order / referral bonuses (see LoyaltyService).
+        let loyaltyPointsEarned = 0;
         if (effectiveCustomerId) {
           const netSpend = round2(
             bill.subtotal - bill.discountAmount - loyaltyDiscountAmount,
           );
-          const pointsEarned = Math.floor(netSpend / loyaltyEarnPerCurrency);
-          if (pointsEarned > 0) {
-            await tx.customer.update({
-              where: { id: effectiveCustomerId },
-              data: { loyaltyPoints: { increment: pointsEarned } },
-            });
-          }
+          const earned = await this.loyalty.onPaid(tx, {
+            branchId,
+            customerId: effectiveCustomerId,
+            orderId,
+            kind: earnKind(order),
+            netSpend,
+            userId,
+          });
+          loyaltyPointsEarned = earned.points;
+          loyaltyNote = earned;
         }
 
         // `status: 'OPEN'` in the where clause is the actual concurrency
@@ -1950,6 +2002,7 @@ export class OrdersService {
             ...lockedFigures,
             status: 'PAID',
             billedAt: new Date(),
+            loyaltyPointsEarned,
             payments: { create: paymentRows },
           },
         });
@@ -1976,6 +2029,27 @@ export class OrdersService {
       where: { id: orderId },
       include: { payments: true, table: true },
     });
+
+    const earnedNow = loyaltyNote as {
+      points: number;
+      cashback: number;
+      bonus: number;
+    } | null;
+    if (
+      effectiveCustomerId &&
+      earnedNow &&
+      (earnedNow.points || earnedNow.cashback || pointsToRedeem)
+    ) {
+      void this.loyalty.notify(branchId, effectiveCustomerId, (name, balance, programName) =>
+        [
+          `Hi${name ? ` ${name}` : ''} 👋`,
+          earnedNow.cashback
+            ? `₹${earnedNow.cashback.toFixed(2)} cashback added to your ${programName} wallet for bill #${updated.orderNumber}.`
+            : `You earned ${earnedNow.points + earnedNow.bonus} points on bill #${updated.orderNumber}.`,
+          `${programName} balance: ${balance} points.`,
+        ].join('\n'),
+      );
+    }
 
     if (stockSkipped.length > 0) {
       this.logger.warn(
@@ -2179,6 +2253,16 @@ export class OrdersService {
           orderId,
           lines,
         );
+      }
+
+      // The refunded share of the bill no longer earns points / cashback.
+      if (order.customerId && Number(order.totalAmount) > 0) {
+        await this.loyalty.onRefund(tx, {
+          branchId,
+          orderId,
+          customerId: order.customerId,
+          fraction: dto.amount / Number(order.totalAmount),
+        });
       }
 
       if (dto.method === 'STORE_CREDIT' && order.customerId) {

@@ -1,5 +1,6 @@
 "use client";
 
+import { RestaurantStorefrontSection } from "@/components/admin/restaurant-storefront-section";
 import { RestaurantWalletSection } from "@/components/admin/restaurant-wallet-section";
 import type { AdminUpdateSubscriptionDto } from "@nodedr-restaurant/types";
 import { Search } from "lucide-react";
@@ -102,6 +103,8 @@ function ManageDialog({ restaurant, onClose }: { restaurant: AdminRestaurant; on
           </section>
 
           <RestaurantWalletSection restaurantId={restaurant.id} />
+
+          <RestaurantStorefrontSection restaurantId={restaurant.id} slug={restaurant.storefront?.slug ?? null} />
 
           <section className="flex flex-col gap-2">
             <Label htmlFor="grant-trial">Give a free trial</Label>

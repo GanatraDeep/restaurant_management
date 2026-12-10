@@ -64,16 +64,25 @@ model Restaurant {
   // OrdersService, now per-restaurant and settings-editable. Point value
   // is the currency amount 1 redeemed point is worth; earn rate is how
   // many currency units of net spend earn 1 point (floor division).
-  loyaltyPointValue      Decimal @default(1) @db.Decimal(6, 2)
-  loyaltyEarnPerCurrency Int     @default(100)
+  loyaltyPointValue      Decimal     @default(1) @db.Decimal(6, 2)
+  loyaltyEarnPerCurrency Int         @default(100)
   /// Branches allowed beyond the platform's included count — bought (one-time)
   /// or granted by a super admin.
-  extraBranches          Int     @default(0)
+  extraBranches          Int         @default(0)
   /// WhatsApp message wallet (paise): bills sent from F Cartel's own WhatsApp
   /// number are charged per message from this balance.
-  waWalletMinor          Int     @default(0)
+  waWalletMinor          Int         @default(0)
+  /// Online storefront (delivery / takeaway website): its public link is
+  /// /s/<storefrontSlug>. Access: granted by a super admin, bought (one-time
+  /// or monthly) or included in the plan — see StorefrontAccess in billing.
+  storefrontSlug         String?     @unique
+  storefrontGranted      Boolean     @default(false)
+  storefrontBlocked      Boolean     @default(false)
+  storefrontPaidAt       DateTime?
+  storefrontPaidUntil    DateTime?
+  storefront             Storefront?
   /// Send the bill on WhatsApp automatically when an order is paid.
-  waBillAuto             Boolean @default(false)
+  waBillAuto             Boolean     @default(false)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -188,6 +197,16 @@ model Branch {
   kioskDineInEnabled   Boolean @default(true)
   kioskTakeawayEnabled Boolean @default(true)
 
+  // Storefront (website) ordering at this branch.
+  storefrontListed   Boolean @default(true)
+  storefrontDelivery Boolean @default(true)
+  storefrontTakeaway Boolean @default(true)
+  /// PAY_FIRST (UPI QR before the kitchen starts), COD (cash / UPI on
+  /// delivery or at pickup) or BOTH (the customer chooses).
+  storefrontPayMode  String  @default("BOTH")
+  /// Owner's "pause online orders" switch (busy, closed early…).
+  storefrontPaused   Boolean @default(false)
+
   // Direct ESC/POS thermal printing. Columns null = derived from paper width
   // (58 mm -> 32, 80 mm -> 48); set it for printers with a narrower head.
   printerPaperWidthMm Int     @default(80)
@@ -227,6 +246,9 @@ model Branch {
   supplierInvoices   SupplierInvoice[]
   supplierPayments   SupplierPayment[]
   notifications      Notification[]
+  loyaltyProgram     LoyaltyProgram?
+  loyaltyTiers       LoyaltyTier[]
+  loyaltyRewards     LoyaltyReward[]
   integrationApiKeys IntegrationApiKey[]
 
   @@index([restaurantId])
@@ -1250,10 +1272,23 @@ model Customer {
   marketingOptOut Boolean   @default(false)
   walletBalance   Decimal   @default(0) @db.Decimal(12, 2) // store credit
 
+  // Loyalty (per branch, like the customer record itself).
+  lifetimeSpend Decimal              @default(0) @db.Decimal(12, 2)
+  visitCount    Int                  @default(0)
+  lastVisitAt   DateTime?
+  referralCode  String?
+  referredById  String?
+  referredBy    Customer?            @relation("CustomerReferrals", fields: [referredById], references: [id], onDelete: SetNull)
+  referrals     Customer[]           @relation("CustomerReferrals")
+  /// Saved delivery addresses from the storefront: [{label, address, pincode}].
+  addresses     Json                 @default("[]")
+  loyaltyLedger LoyaltyTransaction[]
+
   createdAt DateTime   @default(now())
   orders    Order[]
   giftCards GiftCard[]
 
+  @@unique([branchId, referralCode])
   @@index([branchId, phone])
   @@map("customers")
 }
@@ -1456,6 +1491,15 @@ model Order {
   // Swiggy); channel stays ONLINE. See AggregatorOrder for their order id.
   aggregator      AggregatorProvider?
   aggregatorOrder AggregatorOrder?
+
+  // Placed on the restaurant's storefront website.
+  fromStorefront         Boolean @default(false)
+  /// Points / reward the customer chose to use on the storefront; the
+  /// cashier's checkout starts with them (they are only spent when paid).
+  loyaltyPointsRequested Int     @default(0)
+  loyaltyRewardId        String?
+  /// Points this order earned (for the receipt and reversals).
+  loyaltyPointsEarned    Int     @default(0)
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -2504,27 +2548,33 @@ model SubscriptionPayment {
 
 // Singleton (id = "default") platform-wide switches a super admin controls.
 model PlatformSettings {
-  id                  String  @id @default("default")
+  id                   String  @id @default("default")
   // Off by default so existing self-hosted installs keep working unchanged;
   // when on, a restaurant needs an active trial or paid period to use the app.
-  requireSubscription Boolean @default(false)
+  requireSubscription  Boolean @default(false)
   // Downloads restaurant owners get under Settings -> Apps (Drive links etc.).
-  androidApkUrl       String?
-  desktopAppUrl       String?
-  desktopAppVersion   String?
+  androidApkUrl        String?
+  desktopAppUrl        String?
+  desktopAppVersion    String?
   /// Extra branches: ADMIN_ONLY (a super admin allows each), FREE (unlimited),
   /// ONE_TIME (pay branchPriceMinor once per extra branch) or MONTHLY
   /// (branchPriceMinor per extra branch per month, added to each renewal).
-  branchMode          String  @default("ADMIN_ONLY")
+  branchMode           String  @default("ADMIN_ONLY")
   /// Branches every restaurant gets with its plan (usually 1).
-  includedBranches    Int     @default(1)
-  branchPriceMinor    Int     @default(0)
+  includedBranches     Int     @default(1)
+  branchPriceMinor     Int     @default(0)
   /// WhatsApp bill messages sent from the platform's number: price per
   /// message (paise) and the smallest wallet top-up.
-  waMessagePriceMinor Int     @default(15)
-  waMinTopUpMinor     Int     @default(10000)
+  waMessagePriceMinor  Int     @default(15)
+  waMinTopUpMinor      Int     @default(10000)
   /// Credit a new restaurant gets to try bill messages (paise).
-  waTrialCreditMinor  Int     @default(0)
+  waTrialCreditMinor   Int     @default(0)
+  /// Storefront website: FREE (every restaurant), ADMIN_ONLY (a super admin
+  /// turns it on), ONE_TIME (pay storefrontPriceMinor once), MONTHLY (pay
+  /// storefrontPriceMinor per month). A plan whose features include
+  /// "storefront" always includes it.
+  storefrontMode       String  @default("FREE")
+  storefrontPriceMinor Int     @default(0)
 
   updatedAt DateTime @updatedAt
 
@@ -2748,4 +2798,155 @@ model AdminTodo {
 
   @@index([list, sortOrder])
   @@map("admin_todos")
+}
+
+// ---------------------------------------------------------------------------
+// Loyalty program (per branch): points or cashback, tiers, bonuses,
+// referrals, a rewards catalogue and a full ledger.
+// ---------------------------------------------------------------------------
+
+model LoyaltyProgram {
+  id       String @id @default(cuid())
+  branchId String @unique
+  branch   Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  enabled           Boolean  @default(true)
+  name              String   @default("Rewards")
+  /// POINTS (earn points, redeem as ₹ off or for rewards) or CASHBACK
+  /// (a % of the bill goes to the customer's wallet / store credit).
+  mode              String   @default("POINTS")
+  /// ₹ of net spend for 1 point (floor).
+  earnPerCurrency   Int      @default(100)
+  /// ₹ value of 1 point when redeemed.
+  pointValue        Decimal  @default(1) @db.Decimal(8, 2)
+  cashbackPercent   Decimal  @default(5) @db.Decimal(5, 2)
+  /// No points / cashback below this bill.
+  minBillToEarn     Decimal  @default(0) @db.Decimal(12, 2)
+  /// Order types that earn: DINE_IN, TAKEAWAY, DELIVERY, QR_ORDER, KIOSK, PHONE, STOREFRONT.
+  earnOn            String[] @default(["DINE_IN", "TAKEAWAY", "DELIVERY", "QR_ORDER", "KIOSK", "PHONE", "STOREFRONT"])
+  minPointsToRedeem Int      @default(0)
+  /// Most of a bill points may pay for (%).
+  maxRedeemPercent  Int      @default(100)
+  /// Points lapse this many days after they were earned (null = never).
+  expiryDays        Int?
+
+  signupBonus      Int @default(0)
+  birthdayBonus    Int @default(0)
+  anniversaryBonus Int @default(0)
+  firstOnlineBonus Int @default(0)
+  referrerBonus    Int @default(0)
+  refereeBonus     Int @default(0)
+
+  /// WhatsApp the customer when they earn or redeem.
+  notifyWhatsApp Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("loyalty_programs")
+}
+
+model LoyaltyTier {
+  id       String @id @default(cuid())
+  branchId String
+  branch   Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  name           String
+  /// Reached at this lifetime spend OR this many visits (whichever first).
+  minSpend       Decimal @default(0) @db.Decimal(12, 2)
+  minVisits      Int     @default(0)
+  /// Points / cashback multiplier, e.g. 1.5 = 50% more.
+  earnMultiplier Decimal @default(1) @db.Decimal(4, 2)
+  color          String  @default("silver")
+  perks          String?
+  sortOrder      Int     @default(0)
+
+  @@index([branchId])
+  @@map("loyalty_tiers")
+}
+
+model LoyaltyReward {
+  id       String @id @default(cuid())
+  branchId String
+  branch   Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  name        String
+  description String?
+  pointsCost  Int
+  /// ₹ off the bill this reward gives (for a free item: its price).
+  value       Decimal @db.Decimal(12, 2)
+  imageUrl    String?
+  isActive    Boolean @default(true)
+  sortOrder   Int     @default(0)
+
+  createdAt DateTime @default(now())
+
+  @@index([branchId, isActive])
+  @@map("loyalty_rewards")
+}
+
+model LoyaltyTransaction {
+  id         String   @id @default(cuid())
+  branchId   String
+  customerId String
+  customer   Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  /// EARN, REDEEM, BONUS, REFERRAL, EXPIRE, ADJUST, REVERSAL, CASHBACK
+  type        String
+  /// Signed points (+ earned, − spent / expired).
+  points      Int       @default(0)
+  /// Cashback / wallet amount in ₹ (CASHBACK mode).
+  amount      Decimal   @default(0) @db.Decimal(12, 2)
+  /// For earned points: how many are still unspent (oldest are spent first).
+  remaining   Int       @default(0)
+  expiresAt   DateTime?
+  orderId     String?
+  /// e.g. "birthday:2026", so a yearly bonus is given once.
+  key         String?
+  note        String?
+  createdById String?
+  createdAt   DateTime  @default(now())
+
+  @@unique([customerId, key])
+  @@index([branchId, createdAt])
+  @@index([customerId, createdAt])
+  @@map("loyalty_transactions")
+}
+
+// ---------------------------------------------------------------------------
+// Storefront: the restaurant's own delivery / takeaway website.
+// ---------------------------------------------------------------------------
+
+model Storefront {
+  id           String     @id @default(cuid())
+  restaurantId String     @unique
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  /// Published by the owner (the link works for the public).
+  published       Boolean  @default(false)
+  /// Template id from apps/web/lib/storefront/templates.ts.
+  template        String   @default("cafe")
+  /// Overrides on top of the template: {primary, accent, background, font, radius}.
+  theme           Json     @default("{}")
+  tagline         String?
+  about           String?
+  bannerUrl       String?
+  bannerTitle     String?
+  bannerSubtitle  String?
+  announcement    String?
+  /// Section order and visibility: [{id, visible}].
+  sections        Json     @default("[]")
+  featuredItemIds String[] @default([])
+  instagram       String?
+  facebook        String?
+  whatsapp        String?
+  contactPhone    String?
+  contactEmail    String?
+  seoTitle        String?
+  seoDescription  String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("storefronts")
 }
