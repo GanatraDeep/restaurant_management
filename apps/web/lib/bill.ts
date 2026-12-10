@@ -71,3 +71,73 @@ export function parseMoney(value: string): number | null {
   const n = Number(t);
   return Number.isFinite(n) ? round2(n) : Number.NaN;
 }
+
+export interface SplitLine {
+  method: PayMethod;
+  /** What the cashier typed; null = left blank. */
+  entered: number | null;
+}
+
+export interface SplitPlan {
+  valid: boolean;
+  /** Why it can't be recorded, for the screen. */
+  error?: string;
+  /** What to send: one payment per line that pays something. */
+  payments: { method: PayMethod; amount: number; tendered?: number }[];
+  /** Applied to the bill across all lines. */
+  applied: number;
+  change: number;
+  balanceAfter: number;
+  partial: boolean;
+  /** What the blank last line will pay (shown as its placeholder). */
+  rest: number;
+}
+
+/**
+ * Several methods for one bill, e.g. ₹100 UPI + ₹50 cash. A blank last line
+ * takes whatever is left; other blank lines pay nothing. Card / UPI / other
+ * lines together can't exceed the balance (they can't be over-tendered);
+ * cash may, and the excess is change - it comes off the cash lines only.
+ */
+export function planSplit(input: { remaining: number; lines: SplitLine[] }): SplitPlan {
+  const remaining = round2(Math.max(input.remaining, 0));
+  const fail = (error: string, rest = 0): SplitPlan => ({
+    valid: false, error, payments: [], applied: 0, change: 0, balanceAfter: remaining, partial: false, rest,
+  });
+  const last = input.lines.length - 1;
+  const typed = input.lines.map((l) => l.entered);
+  if (typed.some((n) => n !== null && (!Number.isFinite(n) || n < 0))) return fail("Enter a valid amount on each line");
+  const typedSum = round2(typed.reduce<number>((s, n) => s + (n ?? 0), 0));
+  const rest = round2(Math.max(remaining - typedSum, 0));
+  const amounts = typed.map((n, i) => (n !== null ? round2(n) : i === last ? rest : 0));
+
+  const nonCash = round2(amounts.reduce((s, a, i) => s + (input.lines[i].method === "CASH" ? 0 : a), 0));
+  if (nonCash > remaining) {
+    return fail(`Card / UPI / other add up to more than the ${remaining} due`, rest);
+  }
+  // Cash covers what non-cash leaves; anything above that is change.
+  let cashRoom = round2(remaining - nonCash);
+  let change = 0;
+  const payments: SplitPlan["payments"] = [];
+  amounts.forEach((a, i) => {
+    if (!(a > 0)) return;
+    const method = input.lines[i].method;
+    if (method !== "CASH") {
+      payments.push({ method, amount: a });
+      return;
+    }
+    const applied = round2(Math.min(a, cashRoom));
+    cashRoom = round2(cashRoom - applied);
+    const over = round2(a - applied);
+    change = round2(change + over);
+    if (applied > 0) payments.push({ method, amount: applied, ...(over > 0 ? { tendered: a } : {}) });
+  });
+  if (change > 0 && !payments.some((p) => p.method === "CASH")) {
+    // All the cash was surplus: nothing to apply it to.
+    return fail(`Card / UPI / other already cover the bill`, rest);
+  }
+  const applied = round2(payments.reduce((s, p) => s + p.amount, 0));
+  if (!(applied > 0) && remaining > 0) return fail("Enter an amount", rest);
+  const balanceAfter = round2(remaining - applied);
+  return { valid: true, payments, applied, change, balanceAfter, partial: balanceAfter > 0, rest };
+}
