@@ -1453,11 +1453,39 @@ export class OrdersService {
       branchId,
       subtotal,
       couponCode,
+      new Date(),
+      this.discountContext(order, order.customerId),
     );
     return {
       amount: d.amount,
       couponCode: d.couponCode ?? null,
       promotionName: d.promotionName ?? null,
+      breakdown: d.breakdown ?? [],
+    };
+  }
+
+  /** What the discount engine needs from an order: items, type, customer. */
+  private discountContext(
+    order: {
+      type: string;
+      fromStorefront: boolean;
+      items: {
+        menuItemId: string;
+        quantity: number;
+        lineTotal: Prisma.Decimal | number;
+      }[];
+    },
+    customerId: string | null,
+  ) {
+    return {
+      lines: order.items.map((i) => ({
+        menuItemId: i.menuItemId,
+        quantity: i.quantity,
+        lineTotal: Number(i.lineTotal),
+      })),
+      orderType: order.type,
+      fromStorefront: order.fromStorefront,
+      customerId,
     };
   }
 
@@ -1514,6 +1542,8 @@ export class OrdersService {
           couponId?: string;
           couponCode?: string | null;
           promotionName?: string | null;
+          ruleIds?: string[];
+          breakdown?: { label: string; amount: number }[];
         },
         pointsToRedeem: order.loyaltyPointsRedeemed,
         rewardId: order.loyaltyRewardId,
@@ -1538,6 +1568,8 @@ export class OrdersService {
       branchId,
       round2(lines.reduce((sum, l) => sum + l.lineTotal, 0)),
       adj.couponCode,
+      new Date(),
+      this.discountContext(order, customerId),
     );
     const billInput = {
       lines,
@@ -1674,6 +1706,7 @@ export class OrdersService {
       promotionName: locked
         ? order.promotionName
         : (auto.promotionName ?? null),
+      discountBreakdown: locked ? [] : (auto.breakdown ?? []),
       loyaltyPointsRedeemed:
         bill.loyaltyDiscountAmount > 0 ? pointsToRedeem : 0,
       loyaltyRewardId:
@@ -1806,8 +1839,11 @@ export class OrdersService {
     let stockSkipped: { menuItemId: string; name: string; reason: string }[] =
       [];
     let settlement!: ReturnType<typeof settlePayments>;
-    let loyaltyNote: { points: number; cashback: number; bonus: number } | null =
-      null;
+    let loyaltyNote: {
+      points: number;
+      cashback: number;
+      bonus: number;
+    } | null = null;
     try {
       await this.prisma.$transaction(async (tx) => {
         let actualPointsRedeemed = order.loyaltyPointsRedeemed;
@@ -1818,6 +1854,9 @@ export class OrdersService {
           actualPointsRedeemed = 0;
           if (auto.couponId) {
             await this.marketing.redeemCoupon(tx, auto.couponId);
+          }
+          if (auto.ruleIds?.length) {
+            await this.marketing.redeemRules(tx, auto.ruleIds);
           }
           if (
             pointsToRedeem > 0 &&
@@ -1927,6 +1966,7 @@ export class OrdersService {
               taxAmount: bill.taxAmount,
               couponCode: auto.couponCode ?? null,
               promotionName: auto.promotionName ?? null,
+              discountRuleIds: auto.ruleIds ?? [],
               loyaltyPointsRedeemed: actualPointsRedeemed,
               loyaltyDiscountAmount,
               loyaltyRewardId: actualPointsRedeemed ? (rewardId ?? null) : null,
@@ -2040,14 +2080,17 @@ export class OrdersService {
       earnedNow &&
       (earnedNow.points || earnedNow.cashback || pointsToRedeem)
     ) {
-      void this.loyalty.notify(branchId, effectiveCustomerId, (name, balance, programName) =>
-        [
-          `Hi${name ? ` ${name}` : ''} 👋`,
-          earnedNow.cashback
-            ? `₹${earnedNow.cashback.toFixed(2)} cashback added to your ${programName} wallet for bill #${updated.orderNumber}.`
-            : `You earned ${earnedNow.points + earnedNow.bonus} points on bill #${updated.orderNumber}.`,
-          `${programName} balance: ${balance} points.`,
-        ].join('\n'),
+      void this.loyalty.notify(
+        branchId,
+        effectiveCustomerId,
+        (name, balance, programName) =>
+          [
+            `Hi${name ? ` ${name}` : ''} 👋`,
+            earnedNow.cashback
+              ? `₹${earnedNow.cashback.toFixed(2)} cashback added to your ${programName} wallet for bill #${updated.orderNumber}.`
+              : `You earned ${earnedNow.points + earnedNow.bonus} points on bill #${updated.orderNumber}.`,
+            `${programName} balance: ${balance} points.`,
+          ].join('\n'),
       );
     }
 

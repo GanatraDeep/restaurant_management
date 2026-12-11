@@ -64,6 +64,8 @@ export interface BillPreview {
   discountValue: number | null;
   couponCode: string | null;
   promotionName: string | null;
+  /** Each automatic offer / code on the bill and what it took off. */
+  discountBreakdown?: { label: string; amount: number }[];
   taxAmount: number;
   loyaltyPointsRedeemed: number;
   loyaltyDiscountAmount: number;

@@ -361,16 +361,23 @@ function Offers({ info, branchId }: { info: StoreInfo; branchId?: string }) {
   return (
     <section className="mx-auto max-w-6xl px-4 pt-10">
       <div className="flex gap-3 overflow-x-auto pb-2">
-        {offers.map((o) => (
+        {offers.map((o, i) => (
           <div
-            key={o.code}
+            key={`${o.code}-${i}`}
             className="flex min-w-[240px] items-center gap-3 rounded-[var(--sf-radius)] border-2 border-dashed border-[var(--sf-accent)] bg-[color-mix(in_srgb,var(--sf-accent)_12%,var(--sf-surface))] px-4 py-3"
           >
             <Tag className="h-6 w-6 shrink-0 text-[var(--sf-primary)]" />
             <div>
               <div className="text-sm font-bold">{offerText(o)}</div>
               <div className="text-xs text-[var(--sf-muted)]">
-                Use code <span className="font-mono font-bold text-[var(--sf-text)]">{o.code}</span>
+                {o.code ? (
+                  <>
+                    Use code <span className="font-mono font-bold text-[var(--sf-text)]">{o.code}</span>
+                  </>
+                ) : (
+                  "Applied automatically at checkout"
+                )}
+                {o.note && <span className="block">{o.note}</span>}
               </div>
             </div>
           </div>

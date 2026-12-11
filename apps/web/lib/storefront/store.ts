@@ -54,7 +54,7 @@ export interface StoreInfo {
     published?: boolean;
   };
   featured: { id: string; name: string; imageUrl: string | null; price: number; branchId: string; isVeg: boolean; description: string | null }[];
-  offers: { code: string; kind?: string; value?: number; minOrderAmount?: number; maxDiscount?: number | null; text?: string; branchId?: string }[];
+  offers: { code: string; kind?: string; value?: number; minOrderAmount?: number; maxDiscount?: number | null; text?: string; note?: string | null; branchId?: string }[];
   otpEnabled: boolean;
   branches: StoreBranch[];
 }

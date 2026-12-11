@@ -22,6 +22,7 @@ import { OrdersService } from '../orders/orders.service';
 import { tokenOf } from '../orders/token';
 import { GuestVerificationService } from '../public/guest-verification.service';
 import { PublicMenuService } from '../public/public-menu.service';
+import { MarketingService } from '../marketing/marketing.service';
 import { openState, paymentOptions } from './storefront-rules';
 
 /** A storefront customer's sign-in, good for every branch of the restaurant. */
@@ -54,6 +55,7 @@ export class StorefrontPublicService {
     private readonly billing: BillingService,
     private readonly realtime: RealtimeGateway,
     private readonly notifications: NotificationsService,
+    private readonly marketing: MarketingService,
   ) {}
 
   // -------------------------------------------------------------------------
@@ -73,7 +75,8 @@ export class StorefrontPublicService {
         storefront: true,
       },
     });
-    if (!r || !r.storefront) throw new NotFoundException('This store does not exist');
+    if (!r || !r.storefront)
+      throw new NotFoundException('This store does not exist');
     if (!opts.preview) {
       const access = await this.billing.storefrontAccess(r.id);
       if (!r.storefront.published || !access.allowed) {
@@ -85,9 +88,15 @@ export class StorefrontPublicService {
 
   private async branchOf(restaurantId: string, branchId: string) {
     const b = await this.prisma.branch.findFirst({
-      where: { id: branchId, restaurantId, isActive: true, storefrontListed: true },
+      where: {
+        id: branchId,
+        restaurantId,
+        isActive: true,
+        storefrontListed: true,
+      },
     });
-    if (!b) throw new NotFoundException('This outlet is not taking online orders');
+    if (!b)
+      throw new NotFoundException('This outlet is not taking online orders');
     return b;
   }
 
@@ -100,7 +109,12 @@ export class StorefrontPublicService {
       include: {
         deliveryZones: {
           where: { isActive: true },
-          select: { name: true, fee: true, minOrderAmount: true, etaMinutes: true },
+          select: {
+            name: true,
+            fee: true,
+            minOrderAmount: true,
+            etaMinutes: true,
+          },
         },
         loyaltyProgram: true,
       },
@@ -110,7 +124,15 @@ export class StorefrontPublicService {
     const featured = featuredIds.length
       ? await this.prisma.menuItem.findMany({
           where: { id: { in: featuredIds }, isActive: true },
-          select: { id: true, name: true, imageUrl: true, price: true, branchId: true, isVeg: true, description: true },
+          select: {
+            id: true,
+            name: true,
+            imageUrl: true,
+            price: true,
+            branchId: true,
+            isVeg: true,
+            description: true,
+          },
         })
       : [];
     const now = new Date();
@@ -126,6 +148,10 @@ export class StorefrontPublicService {
       take: 6,
       orderBy: { createdAt: 'desc' },
     });
+    const ruleOffers = await this.marketing.storeOffers(
+      branches.map((b) => b.id),
+      now,
+    );
     return {
       restaurant: { id: r.id, name: r.name, logoUrl: r.logoUrl },
       storefront: {
@@ -151,19 +177,25 @@ export class StorefrontPublicService {
         .map((id) => featured.find((f) => f.id === id))
         .filter(Boolean)
         .map((f) => ({ ...f!, price: Number(f!.price) })),
-      offers: offers
-        .filter((o) => o.usageLimit == null || o.usedCount < o.usageLimit)
-        .map((o) => ({
-          code: o.code,
-          kind: o.kind,
-          value: Number(o.value),
-          minOrderAmount: Number(o.minOrderAmount),
-          maxDiscount: o.maxDiscount != null ? Number(o.maxDiscount) : null,
-          branchId: o.branchId,
-        })),
+      offers: [
+        ...offers
+          .filter((o) => o.usageLimit == null || o.usedCount < o.usageLimit)
+          .map((o) => ({
+            code: o.code,
+            kind: o.kind,
+            value: Number(o.value),
+            minOrderAmount: Number(o.minOrderAmount),
+            maxDiscount: o.maxDiscount != null ? Number(o.maxDiscount) : null,
+            branchId: o.branchId,
+          })),
+        ...ruleOffers,
+      ],
       otpEnabled: this.guests.canSendCodes(),
       branches: branches.map((b) => {
-        const state = openState(rulesFromBranch(b), r.timezone || 'Asia/Kolkata');
+        const state = openState(
+          rulesFromBranch(b),
+          r.timezone || 'Asia/Kolkata',
+        );
         const pay = paymentOptions(b.storefrontPayMode, !!r.upiVpa);
         const lp = b.loyaltyProgram;
         return {
@@ -215,13 +247,25 @@ export class StorefrontPublicService {
   async deliveryCheck(slug: string, branchId: string, pincode: string) {
     const r = await this.store(slug);
     const b = await this.branchOf(r.id, branchId);
-    if (!b.storefrontDelivery) return { delivers: false, reason: 'This outlet only does takeaway' };
+    if (!b.storefrontDelivery)
+      return { delivers: false, reason: 'This outlet only does takeaway' };
     const zones = await this.prisma.deliveryZone.findMany({
       where: { branchId, isActive: true },
     });
-    if (!zones.length) return { delivers: true, fee: 0, minOrderAmount: 0, etaMinutes: null, zone: null };
+    if (!zones.length)
+      return {
+        delivers: true,
+        fee: 0,
+        minOrderAmount: 0,
+        etaMinutes: null,
+        zone: null,
+      };
     const zone = zones.find((z) => z.pincodes.includes(pincode));
-    if (!zone) return { delivers: false, reason: 'Sorry, we don’t deliver to this pincode yet' };
+    if (!zone)
+      return {
+        delivers: false,
+        reason: 'Sorry, we don’t deliver to this pincode yet',
+      };
     return {
       delivers: true,
       zone: zone.name,
@@ -251,10 +295,18 @@ export class StorefrontPublicService {
     if (!this.guests.canSendCodes()) {
       // No WhatsApp on this server: signed in without a code, but such a
       // session can't spend points or see saved addresses.
-      return { verified: true as const, token: await this.sign(r.id, name, phone, false) };
+      return {
+        verified: true as const,
+        token: await this.sign(r.id, name, phone, false),
+      };
     }
     const branchId = await this.otpBranch(r.id);
-    const sent = await this.guests.sendCode(branchId, phone, name, `To sign in to ${r.name}`);
+    const sent = await this.guests.sendCode(
+      branchId,
+      phone,
+      name,
+      `To sign in to ${r.name}`,
+    );
     return { verified: false as const, ...sent };
   }
 
@@ -270,14 +322,26 @@ export class StorefrontPublicService {
     return { token: await this.sign(r.id, name, phone, true) };
   }
 
-  private sign(restaurantId: string, name: string, phone: string, verified: boolean) {
-    const claims: ShopperClaims = { typ: 'shopper', restaurantId, phone, name, verified };
+  private sign(
+    restaurantId: string,
+    name: string,
+    phone: string,
+    verified: boolean,
+  ) {
+    const claims: ShopperClaims = {
+      typ: 'shopper',
+      restaurantId,
+      phone,
+      name,
+      verified,
+    };
     return this.jwt.signAsync(claims, { expiresIn: SHOPPER_TTL });
   }
 
   private async shopper(slug: string, token: string | undefined) {
     const r = await this.store(slug);
-    if (!token) throw new UnauthorizedException('Please sign in with your mobile number');
+    if (!token)
+      throw new UnauthorizedException('Please sign in with your mobile number');
     let claims: ShopperClaims;
     try {
       claims = await this.jwt.verifyAsync<ShopperClaims>(token);
@@ -291,11 +355,20 @@ export class StorefrontPublicService {
   }
 
   /** The shopper's customer record at a branch (made on first use). */
-  private customerAt(branchId: string, claims: ShopperClaims, referralCode?: string) {
-    return this.guests.findOrCreateCustomer(branchId, claims.name, claims.phone, {
-      verified: claims.verified,
-      referralCode,
-    });
+  private customerAt(
+    branchId: string,
+    claims: ShopperClaims,
+    referralCode?: string,
+  ) {
+    return this.guests.findOrCreateCustomer(
+      branchId,
+      claims.name,
+      claims.phone,
+      {
+        verified: claims.verified,
+        referralCode,
+      },
+    );
   }
 
   /** Profile, saved addresses and loyalty at the chosen branch. */
@@ -310,7 +383,9 @@ export class StorefrontPublicService {
     let loyalty: Awaited<ReturnType<LoyaltyService['member']>> | null = null;
     if (branchId) {
       await this.branchOf(r.id, branchId);
-      const c = records.find((x) => x.branchId === branchId) ?? (await this.customerAt(branchId, claims));
+      const c =
+        records.find((x) => x.branchId === branchId) ??
+        (await this.customerAt(branchId, claims));
       loyalty = await this.loyalty.member(branchId, c.id);
     }
     return {
@@ -330,14 +405,23 @@ export class StorefrontPublicService {
     for (const list of lists) {
       if (!Array.isArray(list)) continue;
       for (const a of list as Address[]) {
-        if (!a?.address || out.some((x) => x.address === a.address && x.pincode === a.pincode)) continue;
+        if (
+          !a?.address ||
+          out.some((x) => x.address === a.address && x.pincode === a.pincode)
+        )
+          continue;
         out.push({ label: a.label, address: a.address, pincode: a.pincode });
       }
     }
     return out.slice(0, 10);
   }
 
-  async updateProfile(slug: string, token: string | undefined, branchId: string, dto: StorefrontProfileDto) {
+  async updateProfile(
+    slug: string,
+    token: string | undefined,
+    branchId: string,
+    dto: StorefrontProfileDto,
+  ) {
     const { r, claims } = await this.shopper(slug, token);
     await this.branchOf(r.id, branchId);
     const c = await this.customerAt(branchId, claims, dto.referralCode);
@@ -374,10 +458,15 @@ export class StorefrontPublicService {
     const gone = all[index];
     if (!gone) return this.me(slug, token);
     for (const c of records) {
-      const list = (Array.isArray(c.addresses) ? (c.addresses as Address[]) : []).filter(
+      const list = (
+        Array.isArray(c.addresses) ? (c.addresses as Address[]) : []
+      ).filter(
         (a) => !(a.address === gone.address && a.pincode === gone.pincode),
       );
-      await this.prisma.customer.update({ where: { id: c.id }, data: { addresses: list } });
+      await this.prisma.customer.update({
+        where: { id: c.id },
+        data: { addresses: list },
+      });
     }
     return this.me(slug, token);
   }
@@ -386,14 +475,22 @@ export class StorefrontPublicService {
   // Orders
   // -------------------------------------------------------------------------
 
-  async placeOrder(slug: string, token: string | undefined, dto: StorefrontOrderDto) {
+  async placeOrder(
+    slug: string,
+    token: string | undefined,
+    dto: StorefrontOrderDto,
+  ) {
     const { r, claims } = await this.shopper(slug, token);
     const branch = await this.branchOf(r.id, dto.branchId);
     if (branch.storefrontPaused) {
-      throw new BadRequestException('This outlet has paused online orders for now — please try again later');
+      throw new BadRequestException(
+        'This outlet has paused online orders for now — please try again later',
+      );
     }
     if (dto.type === 'DELIVERY' && !branch.storefrontDelivery) {
-      throw new BadRequestException('This outlet does not deliver — choose takeaway');
+      throw new BadRequestException(
+        'This outlet does not deliver — choose takeaway',
+      );
     }
     if (dto.type === 'TAKEAWAY' && !branch.storefrontTakeaway) {
       throw new BadRequestException('This outlet only delivers');
@@ -401,16 +498,25 @@ export class StorefrontPublicService {
     if (dto.type === 'DELIVERY' && !dto.delivery) {
       throw new BadRequestException('Add your delivery address');
     }
-    const state = openState(rulesFromBranch(branch), r.timezone || 'Asia/Kolkata');
+    const state = openState(
+      rulesFromBranch(branch),
+      r.timezone || 'Asia/Kolkata',
+    );
     if (!state.open && !dto.scheduledFor) {
-      throw new BadRequestException('We are closed right now — schedule your order for later');
+      throw new BadRequestException(
+        'We are closed right now — schedule your order for later',
+      );
     }
     const pay = paymentOptions(branch.storefrontPayMode, !!r.upiVpa);
     if (dto.payment === 'PAY_NOW' && !pay.payNow) {
-      throw new BadRequestException('Online payment is not available — choose cash on delivery / pickup');
+      throw new BadRequestException(
+        'Online payment is not available — choose cash on delivery / pickup',
+      );
     }
     if (dto.payment === 'COD' && !pay.cod) {
-      throw new BadRequestException('This outlet takes payment up front — choose Pay now');
+      throw new BadRequestException(
+        'This outlet takes payment up front — choose Pay now',
+      );
     }
     if ((dto.loyaltyPoints || dto.loyaltyRewardId) && !claims.verified) {
       throw new ForbiddenException('Verify your number to use your points');
@@ -431,15 +537,29 @@ export class StorefrontPublicService {
           type: dto.type,
           customerId: customer.id,
           guestName: customer.name ?? claims.name,
-          notes: [dto.payment === 'COD' ? (dto.type === 'DELIVERY' ? 'Cash on delivery' : 'Pay at pickup') : 'Paid online (UPI)', dto.notes]
+          notes: [
+            dto.payment === 'COD'
+              ? dto.type === 'DELIVERY'
+                ? 'Cash on delivery'
+                : 'Pay at pickup'
+              : 'Paid online (UPI)',
+            dto.notes,
+          ]
             .filter(Boolean)
             .join(' · '),
           scheduledFor: dto.scheduledFor,
           delivery:
             dto.type === 'DELIVERY' && dto.delivery
-              ? { address: dto.delivery.address, pincode: dto.delivery.pincode, phone: claims.phone }
+              ? {
+                  address: dto.delivery.address,
+                  pincode: dto.delivery.pincode,
+                  phone: claims.phone,
+                }
               : undefined,
-          items: dto.items.map((i) => ({ ...i, modifierIds: i.modifierIds ?? [] })),
+          items: dto.items.map((i) => ({
+            ...i,
+            modifierIds: i.modifierIds ?? [],
+          })),
         } as never,
         {
           channel: 'ONLINE',
@@ -447,7 +567,9 @@ export class StorefrontPublicService {
           payFirst,
           clientRequestId: dto.clientRequestId,
           storefront: {
-            loyaltyPointsRequested: dto.loyaltyRewardId ? 0 : (dto.loyaltyPoints ?? 0),
+            loyaltyPointsRequested: dto.loyaltyRewardId
+              ? 0
+              : (dto.loyaltyPoints ?? 0),
             loyaltyRewardId: dto.loyaltyRewardId ?? null,
             couponCode: dto.couponCode ?? null,
           },
@@ -455,7 +577,11 @@ export class StorefrontPublicService {
       );
     } catch (e) {
       // Same basket sent twice (dropped connection): return the first order.
-      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002' && dto.clientRequestId) {
+      if (
+        e instanceof Prisma.PrismaClientKnownRequestError &&
+        e.code === 'P2002' &&
+        dto.clientRequestId
+      ) {
         const existing = await this.prisma.order.findFirst({
           where: { branchId: branch.id, clientRequestId: dto.clientRequestId },
           select: { id: true },
@@ -468,27 +594,53 @@ export class StorefrontPublicService {
     // Check the points / coupon now, so a bad choice is reported while the
     // customer is still on the page (and dropped from the order).
     try {
-      await this.orders.previewBill(branch.id, order.id, this.adjOf({
-        loyaltyPointsRequested: dto.loyaltyRewardId ? 0 : (dto.loyaltyPoints ?? 0),
-        loyaltyRewardId: dto.loyaltyRewardId ?? null,
-        couponCode: dto.couponCode ?? null,
-      }));
+      await this.orders.previewBill(
+        branch.id,
+        order.id,
+        this.adjOf({
+          loyaltyPointsRequested: dto.loyaltyRewardId
+            ? 0
+            : (dto.loyaltyPoints ?? 0),
+          loyaltyRewardId: dto.loyaltyRewardId ?? null,
+          couponCode: dto.couponCode ?? null,
+        }),
+      );
     } catch (e) {
       await this.prisma.order.update({
         where: { id: order.id },
-        data: { loyaltyPointsRequested: 0, loyaltyRewardId: null, couponCode: null },
+        data: {
+          loyaltyPointsRequested: 0,
+          loyaltyRewardId: null,
+          couponCode: null,
+        },
       });
       void e;
     }
 
-    if (dto.type === 'DELIVERY' && dto.delivery?.save !== false && dto.delivery) {
-      const list = Array.isArray(customer.addresses) ? (customer.addresses as Address[]) : [];
-      if (!list.some((a) => a.address === dto.delivery!.address && a.pincode === dto.delivery!.pincode)) {
+    if (
+      dto.type === 'DELIVERY' &&
+      dto.delivery?.save !== false &&
+      dto.delivery
+    ) {
+      const list = Array.isArray(customer.addresses)
+        ? (customer.addresses as Address[])
+        : [];
+      if (
+        !list.some(
+          (a) =>
+            a.address === dto.delivery!.address &&
+            a.pincode === dto.delivery!.pincode,
+        )
+      ) {
         await this.prisma.customer.update({
           where: { id: customer.id },
           data: {
             addresses: [
-              { label: dto.delivery.label || 'Home', address: dto.delivery.address, pincode: dto.delivery.pincode },
+              {
+                label: dto.delivery.label || 'Home',
+                address: dto.delivery.address,
+                pincode: dto.delivery.pincode,
+              },
               ...list,
             ].slice(0, 10),
             ...(customer.address ? {} : { address: dto.delivery.address }),
@@ -499,7 +651,11 @@ export class StorefrontPublicService {
     return this.orderStatus(slug, token, order.id);
   }
 
-  private adjOf(o: { loyaltyPointsRequested: number; loyaltyRewardId: string | null; couponCode: string | null }) {
+  private adjOf(o: {
+    loyaltyPointsRequested: number;
+    loyaltyRewardId: string | null;
+    couponCode: string | null;
+  }) {
     return {
       ...(o.loyaltyRewardId
         ? { loyaltyRewardId: o.loyaltyRewardId }
@@ -519,8 +675,18 @@ export class StorefrontPublicService {
         customer: { phone },
       },
       include: {
-        items: { select: { id: true, nameSnapshot: true, quantity: true, lineTotal: true, status: true } },
-        branch: { select: { id: true, name: true, phone: true, tokenEnabled: true } },
+        items: {
+          select: {
+            id: true,
+            nameSnapshot: true,
+            quantity: true,
+            lineTotal: true,
+            status: true,
+          },
+        },
+        branch: {
+          select: { id: true, name: true, phone: true, tokenEnabled: true },
+        },
       },
     });
     if (!order) throw new NotFoundException('Order not found');
@@ -544,7 +710,9 @@ export class StorefrontPublicService {
           : {},
       );
     } catch {
-      bill = await this.orders.previewBill(order.branchId, order.id, {}).catch(() => null);
+      bill = await this.orders
+        .previewBill(order.branchId, order.id, {})
+        .catch(() => null);
     }
     const payNow = order.payFirst && order.status === 'OPEN';
     return {
@@ -561,7 +729,11 @@ export class StorefrontPublicService {
       createdAt: order.createdAt,
       payFirst: order.payFirst,
       guestPaidAt: order.guestPaidAt,
-      branch: { id: order.branch.id, name: order.branch.name, phone: order.branch.phone },
+      branch: {
+        id: order.branch.id,
+        name: order.branch.name,
+        phone: order.branch.phone,
+      },
       items: order.items.map((i) => ({ ...i, lineTotal: Number(i.lineTotal) })),
       bill: bill
         ? {
@@ -589,7 +761,11 @@ export class StorefrontPublicService {
   async myOrders(slug: string, token: string | undefined) {
     const { r, claims } = await this.shopper(slug, token);
     const rows = await this.prisma.order.findMany({
-      where: { fromStorefront: true, branch: { restaurantId: r.id }, customer: { phone: claims.phone } },
+      where: {
+        fromStorefront: true,
+        branch: { restaurantId: r.id },
+        customer: { phone: claims.phone },
+      },
       orderBy: { createdAt: 'desc' },
       take: 20,
       select: {
@@ -601,32 +777,49 @@ export class StorefrontPublicService {
         totalAmount: true,
         createdAt: true,
         branch: { select: { name: true } },
-        items: { select: { nameSnapshot: true, quantity: true, menuItemId: true } },
+        items: {
+          select: { nameSnapshot: true, quantity: true, menuItemId: true },
+        },
       },
     });
     return rows.map((o) => ({ ...o, totalAmount: Number(o.totalAmount) }));
   }
 
   /** Pay-now: the customer says they've paid by UPI (staff check before accepting). */
-  async markPaid(slug: string, token: string | undefined, orderId: string, reference?: string) {
+  async markPaid(
+    slug: string,
+    token: string | undefined,
+    orderId: string,
+    reference?: string,
+  ) {
     const { r, claims } = await this.shopper(slug, token);
     const order = await this.ownOrder(r.id, claims.phone, orderId);
-    if (!order.payFirst || order.status !== 'OPEN' || order.acceptance !== 'PENDING') {
+    if (
+      !order.payFirst ||
+      order.status !== 'OPEN' ||
+      order.acceptance !== 'PENDING'
+    ) {
       throw new BadRequestException('This order is not waiting for payment');
     }
     await this.prisma.order.update({
       where: { id: order.id },
       data: { guestPaidAt: new Date(), guestPayRef: reference || null },
     });
-    this.realtime.emitToBranch(order.branchId, 'order.updated', { id: order.id });
+    this.realtime.emitToBranch(order.branchId, 'order.updated', {
+      id: order.id,
+    });
     try {
-      await this.notifications.notifyByPermission(order.branchId, 'orders.accept', {
-        type: 'order.pending',
-        title: `Online order ${order.orderNumber}: ${claims.name} says they've paid`,
-        body: `₹${Number(order.totalAmount)}${reference ? ` · UPI ref ${reference}` : ''} — check your UPI app, then accept`,
-        entity: 'Order',
-        entityId: order.id,
-      });
+      await this.notifications.notifyByPermission(
+        order.branchId,
+        'orders.accept',
+        {
+          type: 'order.pending',
+          title: `Online order ${order.orderNumber}: ${claims.name} says they've paid`,
+          body: `₹${Number(order.totalAmount)}${reference ? ` · UPI ref ${reference}` : ''} — check your UPI app, then accept`,
+          entity: 'Order',
+          entityId: order.id,
+        },
+      );
     } catch {
       // Best-effort.
     }
@@ -634,7 +827,12 @@ export class StorefrontPublicService {
   }
 
   /** Most points usable on a basket (for the checkout slider). */
-  async redeemQuote(slug: string, token: string | undefined, branchId: string, amount: number) {
+  async redeemQuote(
+    slug: string,
+    token: string | undefined,
+    branchId: string,
+    amount: number,
+  ) {
     const { r, claims } = await this.shopper(slug, token);
     await this.branchOf(r.id, branchId);
     if (!claims.verified) return { maxPoints: 0, pointValue: 0, balance: 0 };
@@ -643,7 +841,10 @@ export class StorefrontPublicService {
     return {
       balance: c.loyaltyPoints,
       pointValue: program.pointValue,
-      maxPoints: maxRedeemable(program, { balance: c.loyaltyPoints, billAmount: amount }),
+      maxPoints: maxRedeemable(program, {
+        balance: c.loyaltyPoints,
+        billAmount: amount,
+      }),
     };
   }
 }

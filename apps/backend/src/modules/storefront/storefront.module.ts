@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { NotificationsModule } from '../../notifications/notifications.module';
+import { MarketingModule } from '../marketing/marketing.module';
 import { OrdersModule } from '../orders/orders.module';
 import { PublicModule } from '../public/public.module';
 import { StorefrontPublicController } from './storefront-public.controller';
@@ -12,6 +13,7 @@ import { StorefrontService } from './storefront.service';
 @Module({
   imports: [
     OrdersModule,
+    MarketingModule,
     PublicModule,
     NotificationsModule,
     // Shopper tokens, signed with the app secret.

@@ -883,6 +883,11 @@ function BillSummary({
             accent
           />
         )}
+        {bill.discountAmount > 0 &&
+          (bill.discountBreakdown?.length ?? 0) > 1 &&
+          bill.discountBreakdown!.map((d) => (
+            <Row key={d.label} label={`· ${d.label}`} value={`− ${formatCurrency(d.amount)}`} muted />
+          ))}
         <Row label="Tax (included)" value={formatCurrency(bill.taxAmount)} muted />
         {bill.loyaltyDiscountAmount > 0 && (
           <Row

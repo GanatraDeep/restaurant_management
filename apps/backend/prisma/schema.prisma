@@ -116,6 +116,7 @@ model Branch {
   cashClosings          CashClosing[]
   coupons               Coupon[]
   promotions            Promotion[]
+  discountRules         DiscountRule[]
   campaigns             Campaign[]
   equipment             Equipment[]
   documents             Document[]
@@ -1484,8 +1485,10 @@ model Order {
   scheduledFor    DateTime?
 
   // Marketing (Phase 7): what discount source was applied at checkout.
-  couponCode    String?
-  promotionName String?
+  couponCode      String?
+  promotionName   String?
+  /// Discount-engine rules applied to this bill (for usage limits / reports).
+  discountRuleIds String[]
 
   // Set on orders that came in from a food-delivery marketplace (Zomato /
   // Swiggy); channel stays ONLINE. See AggregatorOrder for their order id.
@@ -2060,6 +2063,93 @@ model Promotion {
 
   @@index([branchId, isActive])
   @@map("promotions")
+}
+
+// Discount engine: a rule says what is discounted (whole bill, some
+// categories or items, buy-X-get-Y), for whom (everyone, new / returning
+// customers, loyalty tiers, chosen customers), on which orders (types,
+// storefront), when (dates, days, hours) and how often. AUTOMATIC rules apply
+// on their own at checkout; CODE rules need the code typed in.
+enum DiscountRuleKind {
+  PERCENT
+  FLAT
+  BUY_X_GET_Y
+}
+
+enum DiscountRuleTrigger {
+  AUTOMATIC
+  CODE
+}
+
+enum DiscountRuleScope {
+  BILL
+  CATEGORIES
+  ITEMS
+}
+
+enum DiscountRuleAudience {
+  ALL
+  NEW_CUSTOMERS
+  RETURNING
+  MEMBERS
+  TIERS
+  CUSTOMERS
+}
+
+model DiscountRule {
+  id       String @id @default(cuid())
+  branchId String
+  branch   Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  name        String
+  description String?
+  isActive    Boolean             @default(true)
+  trigger     DiscountRuleTrigger @default(AUTOMATIC)
+  /// Upper-case; only for CODE rules.
+  code        String?
+
+  kind        DiscountRuleKind
+  /// PERCENT: % off; FLAT: amount off; BUY_X_GET_Y: % off the free units (100 = free).
+  value       Decimal          @db.Decimal(12, 2)
+  maxDiscount Decimal?         @db.Decimal(12, 2)
+  buyQty      Int?
+  getQty      Int?
+
+  scope              DiscountRuleScope @default(BILL)
+  categoryIds        String[]
+  menuItemIds        String[]
+  excludeMenuItemIds String[]
+
+  audience    DiscountRuleAudience @default(ALL)
+  tierIds     String[]
+  customerIds String[]
+
+  /// OrderType values and/or "STOREFRONT"; empty = every order.
+  orderSources String[]
+
+  validFrom   DateTime?
+  validUntil  DateTime?
+  /// 0 = Sunday; empty = every day.
+  daysOfWeek  Int[]
+  /// Minutes since local midnight; both null = all day.
+  startMinute Int?
+  endMinute   Int?
+
+  minOrderAmount   Decimal @default(0) @db.Decimal(12, 2)
+  usageLimit       Int?
+  usedCount        Int     @default(0)
+  perCustomerLimit Int?
+
+  /// Adds on top of the best other discount instead of competing with it.
+  stackable   Boolean @default(false)
+  /// Shown in the storefront's offers band.
+  showOnStore Boolean @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([branchId, isActive])
+  @@map("discount_rules")
 }
 
 enum CampaignChannel {
