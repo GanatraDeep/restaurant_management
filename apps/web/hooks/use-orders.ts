@@ -64,9 +64,13 @@ export interface BillPreview {
   discountValue: number | null;
   couponCode: string | null;
   promotionName: string | null;
+  /** Each automatic offer / code on the bill and what it took off. */
+  discountBreakdown?: { label: string; amount: number }[];
   taxAmount: number;
   loyaltyPointsRedeemed: number;
   loyaltyDiscountAmount: number;
+  loyaltyRewardId?: string | null;
+  loyaltyRewardName?: string | null;
   tipAmount: number;
   deliveryFee: number;
   /** Takeaway (packing) charge — item/category per unit plus the per-bill amount. */
@@ -78,7 +82,7 @@ export interface BillPreview {
 
 export type BillAdjustments = Pick<
   CheckoutDto,
-  "discountPercent" | "tipAmount" | "loyaltyPointsToRedeem" | "couponCode" | "customerId"
+  "discountPercent" | "tipAmount" | "loyaltyPointsToRedeem" | "loyaltyRewardId" | "couponCode" | "customerId"
 >;
 
 export function useBillPreview(branchId: string | null, orderId: string, adj: BillAdjustments, enabled = true) {
@@ -187,6 +191,11 @@ export interface OrderDetail {
   loyaltyPointsRedeemed: number;
   loyaltyDiscountAmount: string;
   deliveryFee?: string;
+  /** Online-store orders: what the guest chose at checkout, applied at billing. */
+  fromStorefront?: boolean;
+  loyaltyPointsRequested?: number;
+  loyaltyRewardId?: string | null;
+  couponCode?: string | null;
   payments: {
     id: string;
     method: string;

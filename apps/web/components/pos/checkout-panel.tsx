@@ -1,7 +1,7 @@
 "use client";
 
 import { kitchenProgress, type PaymentMethodDto } from "@nodedr-restaurant/types";
-import { ArrowLeft, CheckCircle2, ChefHat, Pencil, Plus, Printer, Volume2, VolumeX, X } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ChefHat, Gift, Pencil, Plus, Printer, Volume2, VolumeX, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { StatusNote, useNoteToast } from "@/components/ui/status-note";
@@ -36,6 +36,7 @@ import { buildUpiUri } from "@/lib/upi";
 import { QRCodeSVG } from "qrcode.react";
 import { openOrderTicketsPrint, openReceiptPrint } from "@/lib/print";
 import { round2 } from "@/lib/pricing-preview";
+import { useLoyaltyMember } from "@/hooks/use-loyalty";
 import { useI18n } from "@/lib/i18n/context";
 
 const METHODS: PaymentMethodDto[] = ["CASH", "CARD", "UPI", "OTHER"];
@@ -94,6 +95,8 @@ export function CheckoutPanel({
   const [discountPercent, setDiscountPercent] = useState("0");
   const [tipAmount, setTipAmount] = useState("0");
   const [pointsToRedeem, setPointsToRedeem] = useState("0");
+  // A reward from the loyalty catalogue (e.g. "Free coffee") instead of plain points.
+  const [rewardId, setRewardId] = useState<string | null>(null);
   const [giftCardCode, setGiftCardCode] = useState("");
   const [giftCardBalance, setGiftCardBalance] = useState<number | null>(null);
   const [checkingGiftCard, setCheckingGiftCard] = useState(false);
@@ -118,6 +121,26 @@ export function CheckoutPanel({
   const [editOpen, setEditOpen] = useState(false);
   const [completed, setCompleted] = useState<CheckoutResult | null>(null);
   const { data: settings } = useSettings(branchId);
+  const { data: member } = useLoyaltyMember(branchId, customer?.id ?? null);
+
+  // An online-store order carries what the guest picked at checkout (points,
+  // a reward, a coupon) and its customer: apply them once, the cashier can
+  // still change them.
+  const prefilled = useRef(false);
+  useEffect(() => {
+    if (prefilled.current || !live) return;
+    prefilled.current = true;
+    if (!live.fromStorefront || live.payments.length > 0) return;
+    /* eslint-disable react-hooks/set-state-in-effect -- one-time prefill from the loaded order */
+    if (!customer && live.customer) setCustomer(live.customer);
+    if (live.loyaltyRewardId) setRewardId(live.loyaltyRewardId);
+    else if ((live.loyaltyPointsRequested ?? 0) > 0) setPointsToRedeem(String(live.loyaltyPointsRequested));
+    if (live.couponCode) {
+      setCouponInput(live.couponCode);
+      setAppliedCoupon(live.couponCode);
+    }
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [live, customer]);
 
   // What the guest has typed in, as numbers. Once a payment has been taken the
   // server locks the figures, so these stop mattering (and are not sent).
@@ -125,10 +148,11 @@ export function CheckoutPanel({
     () => ({
       discountPercent: Number(discountPercent) || 0,
       tipAmount: Number(tipAmount) || 0,
-      loyaltyPointsToRedeem: Math.max(0, Math.floor(Number(pointsToRedeem) || 0)),
+      loyaltyPointsToRedeem: rewardId ? 0 : Math.max(0, Math.floor(Number(pointsToRedeem) || 0)),
+      loyaltyRewardId: rewardId || undefined,
       couponCode: appliedCoupon || undefined,
     }),
-    [discountPercent, tipAmount, pointsToRedeem, appliedCoupon],
+    [discountPercent, tipAmount, pointsToRedeem, rewardId, appliedCoupon],
   );
   const settled = useDebounced(adjustments);
   // Once any payment is on the bill the server fixes its figures and refuses
@@ -483,7 +507,43 @@ export function CheckoutPanel({
         </div>
       </div>
 
-      {customer && customer.loyaltyPoints > 0 && !locked && (
+      {customer && member && !locked && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg bg-muted/60 px-3 py-2 text-sm">
+          {member.tier && (
+            <span className="rounded-full border border-border bg-background px-2 py-0.5 text-xs font-medium">
+              {member.tier.name}
+            </span>
+          )}
+          <span className="text-muted-foreground">
+            {member.program.mode === "CASHBACK"
+              ? `Wallet ${formatCurrency(member.customer.wallet)}`
+              : `${member.customer.points} pts (${formatCurrency(member.pointsWorth)})`}
+            {" · "}
+            {member.customer.visitCount} {member.customer.visitCount === 1 ? "visit" : "visits"}
+          </span>
+          {member.rewards.some((r) => r.affordable) && (
+            <div className="flex w-full flex-wrap gap-1.5 pt-1">
+              {member.rewards
+                .filter((r) => r.affordable)
+                .map((r) => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => setRewardId(rewardId === r.id ? null : r.id)}
+                    className={`rounded-full border px-2.5 py-1 text-xs ${
+                      rewardId === r.id ? "border-primary bg-primary/10 font-medium text-foreground" : "border-border bg-background text-muted-foreground"
+                    }`}
+                  >
+                    <Gift className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />
+                    {r.name} · {r.pointsCost} pts
+                  </button>
+                ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {customer && customer.loyaltyPoints > 0 && !locked && !rewardId && (
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between">
             <Label htmlFor="points">Redeem loyalty points</Label>
@@ -823,10 +883,15 @@ function BillSummary({
             accent
           />
         )}
+        {bill.discountAmount > 0 &&
+          (bill.discountBreakdown?.length ?? 0) > 1 &&
+          bill.discountBreakdown!.map((d) => (
+            <Row key={d.label} label={`· ${d.label}`} value={`− ${formatCurrency(d.amount)}`} muted />
+          ))}
         <Row label="Tax (included)" value={formatCurrency(bill.taxAmount)} muted />
         {bill.loyaltyDiscountAmount > 0 && (
           <Row
-            label={`Loyalty (${bill.loyaltyPointsRedeemed} pts)`}
+            label={bill.loyaltyRewardName ? `Reward: ${bill.loyaltyRewardName}` : `Loyalty (${bill.loyaltyPointsRedeemed} pts)`}
             value={`− ${formatCurrency(bill.loyaltyDiscountAmount)}`}
             accent
           />

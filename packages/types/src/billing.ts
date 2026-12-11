@@ -71,6 +71,9 @@ export const platformSettingsSchema = z.object({
   waMessagePriceMinor: z.number().int().min(0).max(10_000).optional(),
   waMinTopUpMinor: z.number().int().min(100).max(100_000_000).optional(),
   waTrialCreditMinor: z.number().int().min(0).max(10_000_000).optional(),
+  // Online storefront website (see STOREFRONT_PRICING).
+  storefrontMode: z.enum(["FREE", "ADMIN_ONLY", "ONE_TIME", "MONTHLY"]).optional(),
+  storefrontPriceMinor: z.number().int().min(0).max(100_000_000).optional(),
 });
 export type PlatformSettingsDto = z.infer<typeof platformSettingsSchema>;
 
@@ -136,3 +139,19 @@ export const sendBillSchema = z.object({
 export const walletSettingsSchema = z.object({
   waBillAuto: z.boolean(),
 });
+
+/** How restaurants get the online storefront website. */
+export const STOREFRONT_PRICING = {
+  FREE: "Free for every restaurant",
+  ADMIN_ONLY: "A super admin turns it on per restaurant",
+  ONE_TIME: "One-time payment",
+  MONTHLY: "Monthly subscription",
+} as const;
+
+/** Super admin: give / take away one restaurant's storefront by hand. */
+export const adminStorefrontAccessSchema = z.object({
+  granted: z.boolean().optional(),
+  blocked: z.boolean().optional(),
+  paidUntil: z.coerce.date().nullable().optional(),
+});
+export type AdminStorefrontAccessDto = z.infer<typeof adminStorefrontAccessSchema>;

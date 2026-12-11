@@ -455,7 +455,7 @@ export class PublicMenuService {
    * waiter), falling back to any staff member linked to the branch (every
    * branch has at least its owner).
    */
-  private async receivingStaff(
+  async receivingStaff(
     branchId: string,
     waiterId: string | null,
   ): Promise<string> {

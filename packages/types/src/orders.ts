@@ -191,6 +191,8 @@ const billAdjustmentFields = {
   discountFlat: z.coerce.number().min(0).optional(),
   tipAmount: z.coerce.number().min(0).optional(),
   loyaltyPointsToRedeem: z.coerce.number().int().min(0).optional(),
+  // A catalogue reward to redeem instead of a number of points.
+  loyaltyRewardId: z.string().optional().nullable(),
   couponCode: z.string().trim().min(3).max(24).optional(),
 };
 

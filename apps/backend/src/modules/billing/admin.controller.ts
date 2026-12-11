@@ -12,6 +12,8 @@ import {
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import {
+  adminStorefrontAccessSchema,
+  type AdminStorefrontAccessDto,
   adminUpdateSubscriptionSchema,
   platformSettingsSchema,
   subscriptionPlanSchema,
@@ -161,6 +163,21 @@ export class AdminController {
     body: AdminUpdateSubscriptionDto,
   ) {
     return this.billing.adminUpdateSubscription(id, body);
+  }
+
+  @Get('restaurants/:id/storefront')
+  storefrontAccess(@Param('id') id: string) {
+    return this.billing.storefrontAccess(id);
+  }
+
+  // Give a restaurant its storefront for free, block it, or extend it.
+  @Patch('restaurants/:id/storefront')
+  updateStorefrontAccess(
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(adminStorefrontAccessSchema))
+    body: AdminStorefrontAccessDto,
+  ) {
+    return this.billing.adminStorefront(id, body);
   }
 
   @Get('payments')

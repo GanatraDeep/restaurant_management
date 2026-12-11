@@ -1,4 +1,5 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { LoyaltyService } from '../loyalty/loyalty.service';
 import ExcelJS from 'exceljs';
 import { safeCell } from '../../common/sheets';
 import type { CustomerDto } from '@nodedr-restaurant/types';
@@ -6,7 +7,10 @@ import { PrismaService } from '../../prisma/prisma.service';
 
 @Injectable()
 export class CustomersService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly loyalty?: LoyaltyService,
+  ) {}
 
   list(branchId: string, search?: string) {
     return this.prisma.customer.findMany({
@@ -126,8 +130,12 @@ export class CustomersService {
     return customer;
   }
 
-  create(branchId: string, dto: CustomerDto) {
-    return this.prisma.customer.create({ data: { ...dto, branchId } });
+  async create(branchId: string, dto: CustomerDto) {
+    const customer = await this.prisma.customer.create({
+      data: { ...dto, branchId },
+    });
+    await this.loyalty?.onJoined(customer.id);
+    return customer;
   }
 
   async update(branchId: string, id: string, dto: Partial<CustomerDto>) {

@@ -25,3 +25,5 @@ export * from "./billing";
 export * from "./aggregators";
 export * from "./releases";
 export * from "./webhooks";
+export * from "./loyalty";
+export * from "./storefront";
