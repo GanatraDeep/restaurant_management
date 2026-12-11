@@ -1,5 +1,7 @@
 "use client";
 
+import { FoodIcon } from "./food-icon";
+import { iconForName, type FoodIconKey } from "@/lib/storefront/food-icons";
 import { X } from "lucide-react";
 import { useEffect, type CSSProperties, type ReactNode } from "react";
 import { FONT_STACKS, onColor, type ThemeTokens } from "@/lib/storefront/templates";
@@ -136,15 +138,15 @@ export function VegMark({ veg }: { veg: boolean }) {
   );
 }
 
-/** Dish photo, or a soft tile with the dish's emoji / first letter. */
+/** Dish photo, or a soft tile with a line icon for the dish. */
 export function DishImage({
   src,
-  emoji,
+  icon,
   name,
   className,
 }: {
   src?: string | null;
-  emoji?: string;
+  icon?: FoodIconKey;
   name: string;
   className?: string;
 }) {
@@ -156,11 +158,11 @@ export function DishImage({
     <div
       aria-hidden
       className={cn(
-        "flex items-center justify-center bg-[radial-gradient(circle_at_30%_25%,color-mix(in_srgb,var(--sf-accent)_35%,transparent),color-mix(in_srgb,var(--sf-primary)_14%,var(--sf-surface)))]",
+        "flex items-center justify-center bg-[linear-gradient(135deg,color-mix(in_srgb,var(--sf-primary)_9%,var(--sf-surface)),color-mix(in_srgb,var(--sf-accent)_16%,var(--sf-surface)))]",
         className,
       )}
     >
-      <span className="select-none text-[2.4em] leading-none drop-shadow-sm">{emoji || name.trim().charAt(0).toUpperCase()}</span>
+      <FoodIcon name={icon ?? iconForName(name)} strokeWidth={1.25} className="h-[2.2em] w-[2.2em] text-[color-mix(in_srgb,var(--sf-primary)_70%,var(--sf-text))] opacity-80" />
     </div>
   );
 }

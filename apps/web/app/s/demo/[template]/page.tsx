@@ -25,7 +25,7 @@ export default function TemplateDemoPage({ params }: { params: Promise<{ templat
       slug={`demo-${template.id}`}
       branchId="demo-branch"
       onBranchChange={() => undefined}
-      emojis={demo.emojis}
+      icons={demo.icons}
       onOpenAccount={() => setAccount(true)}
       topBar={
         <div className="flex flex-wrap items-center justify-between gap-2 bg-neutral-900 px-4 py-2 text-xs text-white">

@@ -1,5 +1,6 @@
 // Shapes of the public storefront API (apps/backend/src/modules/storefront)
 // plus pure helpers for the cart and the sign-in kept on the phone.
+import type { FoodIconKey } from "./food-icons";
 import type { PublicMenuCategory, PublicMenuItem } from "@/components/order/guest-types";
 import { getTemplate, type StoreTemplate } from "./templates.ts";
 
@@ -71,7 +72,7 @@ export interface StoreCartLine {
   portion?: "HALF" | "FULL";
   variant?: string;
   note?: string;
-  emoji?: string;
+  icon?: FoodIconKey;
 }
 
 export function lineKey(l: Pick<StoreCartLine, "menuItemId" | "modifierIds" | "portion" | "variant">) {
@@ -144,14 +145,14 @@ export function writeJson(key: string, value: unknown) {
 // --- Demo data (template previews) -----------------------------------------
 
 /** Turns a template's demo content into the same shapes the live API returns. */
-export function demoStore(template: StoreTemplate): { info: StoreInfo; menu: StoreMenu; emojis: Record<string, string> } {
-  const emojis: Record<string, string> = {};
+export function demoStore(template: StoreTemplate): { info: StoreInfo; menu: StoreMenu; icons: Record<string, FoodIconKey> } {
+  const icons: Record<string, FoodIconKey> = {};
   const categories: PublicMenuCategory[] = template.demo.categories.map((c, ci) => ({
     id: `demo-c${ci}`,
     name: c.name,
     items: c.items.map((it, ii) => {
       const id = `demo-${template.id}-${ci}-${ii}`;
-      emojis[id] = it.emoji;
+      icons[id] = it.icon;
       return {
         id,
         name: it.name,
@@ -196,7 +197,7 @@ export function demoStore(template: StoreTemplate): { info: StoreInfo; menu: Sto
     },
   };
   return {
-    emojis,
+    icons,
     menu: { categories },
     info: {
       restaurant: { id: "demo", name: template.demo.name, logoUrl: null },

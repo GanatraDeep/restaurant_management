@@ -1,7 +1,7 @@
 "use client";
 
 import { kitchenProgress, type PaymentMethodDto } from "@nodedr-restaurant/types";
-import { ArrowLeft, CheckCircle2, ChefHat, Pencil, Plus, Printer, Volume2, VolumeX, X } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ChefHat, Gift, Pencil, Plus, Printer, Volume2, VolumeX, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { StatusNote, useNoteToast } from "@/components/ui/status-note";
@@ -534,7 +534,8 @@ export function CheckoutPanel({
                       rewardId === r.id ? "border-primary bg-primary/10 font-medium text-foreground" : "border-border bg-background text-muted-foreground"
                     }`}
                   >
-                    🎁 {r.name} · {r.pointsCost} pts
+                    <Gift className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />
+                    {r.name} · {r.pointsCost} pts
                   </button>
                 ))}
             </div>

@@ -3,6 +3,7 @@
 import { use, useCallback, useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { Store } from "lucide-react";
 import { StoreAccount, StoreLogin } from "@/components/storefront/store-account";
 import { StoreApp } from "@/components/storefront/store-app";
 import { StoreCheckout } from "@/components/storefront/store-checkout";
@@ -81,7 +82,7 @@ export default function StorefrontPage({ params }: { params: Promise<{ slug: str
   if (info.error || !info.data) {
     return (
       <div className="flex min-h-dvh flex-col items-center justify-center gap-2 p-6 text-center">
-        <div className="text-5xl">🍽️</div>
+        <Store className="h-12 w-12 text-muted-foreground" strokeWidth={1.25} />
         <h1 className="text-xl font-semibold">{info.error instanceof ApiError ? info.error.message : "Store not found"}</h1>
         <p className="text-sm text-muted-foreground">Check the link, or contact the restaurant.</p>
       </div>

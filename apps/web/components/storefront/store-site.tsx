@@ -1,7 +1,11 @@
 "use client";
 
+import { FoodIcon } from "./food-icon";
+import type { FoodIconKey } from "@/lib/storefront/food-icons";
 import {
+  Banknote,
   Bike,
+  Check,
   Clock,
   Crown,
   Facebook,
@@ -9,11 +13,13 @@ import {
   Instagram,
   Mail,
   MapPin,
+  MessageCircle,
   Minus,
   Phone,
   Plus,
   Search,
   ShoppingBag,
+  Smartphone,
   Sparkles,
   Store,
   Tag,
@@ -55,7 +61,7 @@ export interface StoreSiteProps {
   onOpenCart: () => void;
   onOpenAccount: () => void;
   signedInName?: string | null;
-  emojis?: Record<string, string>;
+  icons?: Record<string, FoodIconKey>;
   /** A banner shown above the header (e.g. "Demo template"). */
   topBar?: React.ReactNode;
 }
@@ -246,8 +252,9 @@ function Hero({
   const art = (
     <div className="relative mx-auto flex aspect-square w-48 items-center justify-center sm:w-72">
       <div className="absolute inset-0 rounded-full bg-[var(--sf-accent)] opacity-25 blur-2xl" />
-      <div className="relative flex h-full w-full items-center justify-center rounded-full bg-[var(--sf-surface)] text-[6rem] shadow-xl ring-8 ring-[color-mix(in_srgb,var(--sf-accent)_40%,transparent)] sm:text-[9rem]">
-        {template.heroEmoji}
+      <div className="absolute inset-0 rounded-full border border-dashed border-[color-mix(in_srgb,var(--sf-accent)_70%,transparent)]" />
+      <div className="relative flex h-[84%] w-[84%] items-center justify-center rounded-full bg-[var(--sf-surface)] shadow-xl">
+        <FoodIcon name={template.heroIcon} strokeWidth={1} className="h-1/2 w-1/2 text-[var(--sf-primary)]" />
       </div>
     </div>
   );
@@ -272,8 +279,8 @@ function Hero({
     return (
       <section style={bg} className={cn("relative overflow-hidden", light && "text-white")}>
         {!onPhoto && (
-          <div aria-hidden className="pointer-events-none absolute -right-10 top-1/2 -translate-y-1/2 select-none text-[14rem] opacity-20 sm:right-10 sm:opacity-90 sm:text-[22rem]">
-            {template.heroEmoji}
+          <div aria-hidden className="pointer-events-none absolute -right-16 top-1/2 -translate-y-1/2 select-none opacity-[.12] sm:right-6 sm:opacity-[.18]">
+            <FoodIcon name={template.heroIcon} strokeWidth={0.75} className="h-[18rem] w-[18rem] sm:h-[26rem] sm:w-[26rem]" />
           </div>
         )}
         <div className="relative mx-auto flex min-h-[420px] max-w-6xl flex-col justify-end gap-5 px-4 py-14 sm:min-h-[520px]">
@@ -309,7 +316,11 @@ function Hero({
     return (
       <section style={bg} className={cn(light && "text-white")}>
         <div className="mx-auto flex max-w-3xl flex-col items-center gap-5 px-4 py-12 text-center sm:py-16">
-          {!onPhoto && <div className="text-7xl sm:text-8xl">{template.heroEmoji}</div>}
+          {!onPhoto && (
+            <div className="flex h-20 w-20 items-center justify-center rounded-full border border-[color-mix(in_srgb,currentColor_25%,transparent)] sm:h-24 sm:w-24">
+              <FoodIcon name={template.heroIcon} strokeWidth={1.25} className="h-10 w-10 text-[var(--sf-accent)] sm:h-12 sm:w-12" />
+            </div>
+          )}
           <h1 className="text-4xl font-extrabold leading-tight sm:text-6xl">{title}</h1>
           {subtitle && <p className={cn("max-w-xl text-base sm:text-lg", mutedCls)}>{subtitle}</p>}
           <div className="flex justify-center">
@@ -418,7 +429,7 @@ function ItemCard({
   layout: MenuLayout;
   cardStyle: CardStyle;
 }) {
-  const emoji = props.emojis?.[item.id];
+  const icon = props.icons?.[item.id];
   if (layout === "compact") {
     return (
       <div className="flex items-center gap-3 border-b border-[var(--sf-border)] py-3">
@@ -444,7 +455,7 @@ function ItemCard({
           {item.description && <p className="line-clamp-2 text-sm text-[var(--sf-muted)]">{item.description}</p>}
         </div>
         <div className="flex shrink-0 flex-col items-center gap-2">
-          <DishImage src={item.imageUrl} emoji={emoji} name={item.name} className="h-24 w-24 rounded-[calc(var(--sf-radius)*.8)] text-[1.2rem]" />
+          <DishImage src={item.imageUrl} icon={icon} name={item.name} className="h-24 w-24 rounded-[calc(var(--sf-radius)*.8)] text-[1.2rem]" />
           <div className="-mt-6">
             <AddControl item={item} props={props} compact />
           </div>
@@ -455,7 +466,7 @@ function ItemCard({
   if (layout === "magazine") {
     return (
       <div className={cn(cardClass(cardStyle), "grid grid-cols-[110px_1fr] sm:grid-cols-[150px_1fr]")}>
-        <DishImage src={item.imageUrl} emoji={emoji} name={item.name} className="h-full min-h-[120px] w-full text-[1.3rem]" />
+        <DishImage src={item.imageUrl} icon={icon} name={item.name} className="h-full min-h-[120px] w-full text-[1.3rem]" />
         <div className="flex flex-col gap-1.5 p-4">
           <div className="flex items-start justify-between gap-2">
             <span className="text-lg font-semibold leading-tight">{item.name}</span>
@@ -473,7 +484,7 @@ function ItemCard({
   // grid
   return (
     <div className={cn(cardClass(cardStyle), "flex flex-col")}>
-      <DishImage src={item.imageUrl} emoji={emoji} name={item.name} className="aspect-[4/3] w-full text-[1.6rem]" />
+      <DishImage src={item.imageUrl} icon={icon} name={item.name} className="aspect-[4/3] w-full text-[1.6rem]" />
       <div className="flex flex-1 flex-col gap-1.5 p-3.5">
         <div className="flex items-start gap-2">
           <VegMark veg={item.isVeg} />
@@ -585,7 +596,7 @@ function Featured(props: StoreSiteProps & { cardStyle: CardStyle }) {
       <div className="flex snap-x gap-4 overflow-x-auto pb-3">
         {shown.map((item) => (
           <div key={item.id} className={cn(cardClass(props.cardStyle), "w-56 shrink-0 snap-start")}>
-            <DishImage src={item.imageUrl} emoji={props.emojis?.[item.id]} name={item.name} className="aspect-square w-full text-[2rem]" />
+            <DishImage src={item.imageUrl} icon={props.icons?.[item.id]} name={item.name} className="aspect-square w-full text-[2rem]" />
             <div className="flex flex-col gap-2 p-3">
               <div className="flex items-start gap-2">
                 <VegMark veg={item.isVeg} />
@@ -627,7 +638,10 @@ function LoyaltyBand({ branch, onJoin }: { branch: StoreBranch; onJoin: () => vo
             {perks.length > 0 && (
               <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm opacity-90">
                 {perks.map((p) => (
-                  <li key={p}>✓ {p}</li>
+                  <li key={p} className="inline-flex items-center gap-1.5">
+                    <Check className="h-3.5 w-3.5" />
+                    {p}
+                  </li>
                 ))}
               </ul>
             )}
@@ -662,7 +676,7 @@ function Gallery(props: StoreSiteProps) {
     <section className="pt-14">
       <div className="flex gap-2 overflow-hidden">
         {items.map((i) => (
-          <DishImage key={i.id} src={i.imageUrl} emoji={props.emojis?.[i.id]} name={i.name} className="aspect-square w-40 shrink-0 text-[2.2rem] sm:w-56" />
+          <DishImage key={i.id} src={i.imageUrl} icon={props.icons?.[i.id]} name={i.name} className="aspect-square w-40 shrink-0 text-[2.2rem] sm:w-56" />
         ))}
       </div>
     </section>
@@ -682,10 +696,26 @@ function Branches({ info }: { info: StoreInfo }) {
             {b.address && <div className="text-sm text-[var(--sf-muted)]">{b.address}</div>}
             <div className={cn("text-sm font-medium", b.open && !b.paused ? "text-green-600" : "text-red-600")}>{hoursText(b)}</div>
             <div className="flex flex-wrap gap-2 text-xs text-[var(--sf-muted)]">
-              {b.delivery && <span>🛵 Delivery</span>}
-              {b.takeaway && <span>🛍️ Takeaway</span>}
-              {b.cod && <span>💵 Cash on delivery</span>}
-              {b.payNow && <span>📱 UPI</span>}
+              {b.delivery && (
+                <span className="inline-flex items-center gap-1">
+                  <Bike className="h-3.5 w-3.5" /> Delivery
+                </span>
+              )}
+              {b.takeaway && (
+                <span className="inline-flex items-center gap-1">
+                  <ShoppingBag className="h-3.5 w-3.5" /> Takeaway
+                </span>
+              )}
+              {b.cod && (
+                <span className="inline-flex items-center gap-1">
+                  <Banknote className="h-3.5 w-3.5" /> Cash on delivery
+                </span>
+              )}
+              {b.payNow && (
+                <span className="inline-flex items-center gap-1">
+                  <Smartphone className="h-3.5 w-3.5" /> UPI
+                </span>
+              )}
             </div>
             {b.phone && (
               <a href={`tel:${b.phone}`} className="text-sm font-medium text-[var(--sf-primary)]">
@@ -703,7 +733,7 @@ function Contact({ info }: { info: StoreInfo }) {
   const sf = info.storefront;
   const links = [
     sf.contactPhone && { href: `tel:${sf.contactPhone}`, icon: <Phone className="h-4 w-4" />, label: sf.contactPhone },
-    sf.whatsapp && { href: `https://wa.me/${sf.whatsapp.replace(/\D/g, "").replace(/^(?=\d{10}$)/, "91")}`, icon: <span>💬</span>, label: "WhatsApp" },
+    sf.whatsapp && { href: `https://wa.me/${sf.whatsapp.replace(/\D/g, "").replace(/^(?=\d{10}$)/, "91")}`, icon: <MessageCircle className="h-4 w-4" />, label: "WhatsApp" },
     sf.contactEmail && { href: `mailto:${sf.contactEmail}`, icon: <Mail className="h-4 w-4" />, label: sf.contactEmail },
     sf.instagram && {
       href: sf.instagram.startsWith("http") ? sf.instagram : `https://instagram.com/${sf.instagram.replace(/^@/, "")}`,

@@ -1,5 +1,6 @@
 "use client";
 
+import type { FoodIconKey } from "@/lib/storefront/food-icons";
 import { Minus, Plus, ShoppingBag, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import type { PublicMenuItem } from "@/components/order/guest-types";
@@ -35,7 +36,7 @@ export function StoreApp({
   slug,
   branchId,
   onBranchChange,
-  emojis,
+  icons,
   topBar,
   signedInName,
   onOpenAccount,
@@ -48,7 +49,7 @@ export function StoreApp({
   slug: string;
   branchId: string;
   onBranchChange: (id: string) => void;
-  emojis?: Record<string, string>;
+  icons?: Record<string, FoodIconKey>;
   topBar?: ReactNode;
   signedInName?: string | null;
   onOpenAccount: () => void;
@@ -81,10 +82,10 @@ export function StoreApp({
           label: "",
           unitPrice: Number(item.price),
           modifierIds: [],
-          emoji: emojis?.[item.id],
+          icon: icons?.[item.id],
         }),
       ),
-    [emojis],
+    [icons],
   );
 
   const onAdd = (item: PublicMenuItem) => (needsPicker(item) ? setPicker(item) : addPlain(item));
@@ -114,7 +115,7 @@ export function StoreApp({
         onOpenCart={() => setView("cart")}
         onOpenAccount={onOpenAccount}
         signedInName={signedInName}
-        emojis={emojis}
+        icons={icons}
         topBar={topBar}
       />
       <ThemeScope tokens={tokens}>

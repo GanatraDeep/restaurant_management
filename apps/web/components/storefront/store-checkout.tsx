@@ -1,6 +1,6 @@
 "use client";
 
-import { Bike, CalendarClock, MapPin, Smartphone, Store, Wallet } from "lucide-react";
+import { Bike, CalendarClock, Gift, MapPin, Smartphone, Store, Wallet } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -327,7 +327,8 @@ export function StoreCheckout({
                         rewardId === r.id ? "border-[var(--sf-primary)] bg-[var(--sf-primary)] text-[var(--sf-on-primary)]" : "border-[var(--sf-border)]",
                       )}
                     >
-                      🎁 {r.name} · {r.pointsCost} pts
+                      <Gift className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />
+                      {r.name} · {r.pointsCost} pts
                     </button>
                   ))}
               </div>

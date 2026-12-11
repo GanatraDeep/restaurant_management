@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, CheckCircle2, ChefHat, Clock, Copy, PackageCheck, Phone, Bike, XCircle } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ChefHat, Clock, Copy, PackageCheck, Phone, Bike, Sparkles, XCircle } from "lucide-react";
 import Link from "next/link";
 import { QRCodeSVG } from "qrcode.react";
 import { use, useEffect, useState } from "react";
@@ -93,7 +93,7 @@ export default function StoreOrderPage({ params }: { params: Promise<{ slug: str
                   <div>
                     <div className="text-sm text-[var(--sf-muted)]">Order #{o.orderNumber.split("-").pop()}</div>
                     <h1 className="text-2xl font-bold">
-                      {s.cancelled ? "Order cancelled" : o.status === "PAID" ? "Order complete 🎉" : o.acceptance === "PENDING" ? "Waiting for the restaurant" : "Your order is on its way"}
+                      {s.cancelled ? "Order cancelled" : o.status === "PAID" ? "Order complete" : o.acceptance === "PENDING" ? "Waiting for the restaurant" : "Your order is on its way"}
                     </h1>
                     {o.token && <div className="mt-1 text-sm">Token <span className="text-lg font-bold">{o.token}</span></div>}
                     {o.scheduledFor && <div className="mt-1 text-sm text-[var(--sf-muted)]">Scheduled for {new Date(o.scheduledFor).toLocaleString()}</div>}
@@ -204,7 +204,8 @@ export default function StoreOrderPage({ params }: { params: Promise<{ slug: str
                     </div>
                   </div>
                 )}
-                {o.pointsEarned > 0 && <div className="mt-3 text-sm font-semibold text-green-600">🎉 You earned {o.pointsEarned} reward points</div>}
+                {o.pointsEarned > 0 && <div className="mt-3 inline-flex items-center gap-1.5 text-sm font-semibold text-green-600">
+                    <Sparkles className="h-4 w-4" /> You earned {o.pointsEarned} reward points</div>}
                 {o.branch.phone && (
                   <a href={`tel:${o.branch.phone}`} className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-[var(--sf-primary)]">
                     <Phone className="h-4 w-4" /> Call the restaurant

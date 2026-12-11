@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2 } from "lucide-react";
+import { Banknote, Bike, CheckCircle2, ShoppingBag, Smartphone } from "lucide-react";
 import { useState } from "react";
 import { formatCurrency } from "@/lib/format";
 import type { StoreCartLine } from "@/lib/storefront/store";
@@ -32,9 +32,10 @@ export function DemoCheckout({
               <button
                 key={t}
                 onClick={() => setType(t)}
-                className={`flex-1 rounded-[var(--sf-radius)] border-2 p-3 text-sm font-semibold ${type === t ? "border-[var(--sf-primary)]" : "border-[var(--sf-border)]"}`}
+                className={`flex flex-1 items-center justify-center gap-2 rounded-[var(--sf-radius)] border-2 p-3 text-sm font-semibold ${type === t ? "border-[var(--sf-primary)]" : "border-[var(--sf-border)]"}`}
               >
-                {t === "DELIVERY" ? "🛵 Delivery" : "🛍️ Takeaway"}
+                {t === "DELIVERY" ? <Bike className="h-4 w-4" /> : <ShoppingBag className="h-4 w-4" />}
+                {t === "DELIVERY" ? "Delivery" : "Takeaway"}
               </button>
             ))}
           </div>
@@ -50,9 +51,10 @@ export function DemoCheckout({
               <button
                 key={p}
                 onClick={() => setPay(p)}
-                className={`flex-1 rounded-[var(--sf-radius)] border-2 p-3 text-sm font-semibold ${pay === p ? "border-[var(--sf-primary)]" : "border-[var(--sf-border)]"}`}
+                className={`flex flex-1 items-center justify-center gap-2 rounded-[var(--sf-radius)] border-2 p-3 text-sm font-semibold ${pay === p ? "border-[var(--sf-primary)]" : "border-[var(--sf-border)]"}`}
               >
-                {p === "UPI" ? "📱 Pay now (UPI)" : "💵 Cash on delivery"}
+                {p === "UPI" ? <Smartphone className="h-4 w-4" /> : <Banknote className="h-4 w-4" />}
+                {p === "UPI" ? "Pay now (UPI)" : "Cash on delivery"}
               </button>
             ))}
           </div>
