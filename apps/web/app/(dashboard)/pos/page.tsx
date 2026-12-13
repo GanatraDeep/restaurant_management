@@ -11,10 +11,13 @@ import { cartLineKey, portionText, type CartLine, type Portion } from "@/compone
 import { clearDraft, switchTableDraft, type Drafts } from "@/lib/pos-drafts";
 import { CheckoutPanel } from "@/components/pos/checkout-panel";
 import { EditBillDialog } from "@/components/orders/edit-bill-dialog";
+import { AutoKotChip } from "@/components/pos/auto-kot-chip";
+import { useAutoPrintStatus, useKotAutoPrintSetting } from "@/hooks/use-kot-auto-print";
 import { KitchenProgressWidget } from "@/components/pos/kitchen-progress-widget";
 import { ModifierPickerDialog } from "@/components/pos/modifier-picker-dialog";
 import { PosTablePicker } from "@/components/pos/pos-table-picker";
 import { RunningOrders } from "@/components/pos/running-orders";
+import { CancelOrderDialog, useCanCancelOrders } from "@/components/orders/cancel-order-dialog";
 import { ProductGrid } from "@/components/pos/product-grid";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -132,6 +135,9 @@ function PosPageInner() {
       ? (existingOrders?.find((o) => o.id === selectedBillId) ?? existingOrders?.[0])
       : heldOrder;
   const [editBillOpen, setEditBillOpen] = useState(false);
+  // The saved order being cancelled from the POS (open bill or a running card).
+  const [cancelTarget, setCancelTarget] = useState<{ id: string; orderNumber: string } | null>(null);
+  const canCancel = useCanCancelOrders();
 
   const addLine = (
     menuItemId: string,
@@ -220,6 +226,14 @@ function PosPageInner() {
     const t = features?.tokenEnabled ? tokenOf(o.orderNumber) : null;
     return t ? ` · Token ${t}` : "";
   };
+  // When a device has auto-print on (the PC with the KOT printer), every new
+  // ticket prints there by itself, so saving here doesn't print as well: a
+  // phone printing would mark the ticket printed (the PC would skip it), and
+  // on the PC itself it would race its own auto-print into a double KOT.
+  const { enabled: autoPrintHere } = useKotAutoPrintSetting(branchId);
+  const { data: printerStatus } = useAutoPrintStatus(branchId);
+  const printerPcOnline = !autoPrintHere && !!printerStatus?.printerOnline;
+  const autoKot = autoPrintHere || printerPcOnline;
   const handleSubmit = (print: boolean) => {
     if (checkingTable) return;
     setSubmittingPrint(print);
@@ -230,18 +244,19 @@ function PosPageInner() {
     // table goes back to the table grid; takeaway / delivery go on to payment.
     const afterSave = (order: CreatedOrder, verb: string) => {
       setDrafts((d) => clearDraft(d, sentTableId));
-      if (print && branchId) {
+      if (print && branchId && !autoKot) {
         // Kitchen items → KOT on the kitchen printer; counter items (water,
         // soft drinks) → a counter slip on the counter printer.
         void openOrderTicketsPrint(order.id, branchId, { onlyNew: true, kitchen: kitchenItems, counter: counterItems });
       }
+      const sentToPc = printerPcOnline && (kitchenItems || counterItems) ? " · KOT printing on the counter PC" : "";
       if (orderType === "DINE_IN") {
         const t = tables.find((x) => x.id === sentTableId);
-        toast.success(`${verb} #${order.orderNumber}${t ? ` · ${t.name ?? `T${t.number}`}` : ""}${tokenText(order)}`);
+        toast.success(`${verb} #${order.orderNumber}${t ? ` · ${t.name ?? `T${t.number}`}` : ""}${tokenText(order)}${sentToPc}`);
         goToTables(true);
         return;
       }
-      toast.success(`${verb} #${order.orderNumber}${tokenText(order)}`);
+      toast.success(`${verb} #${order.orderNumber}${tokenText(order)}${sentToPc}`);
       // Sent: the cart is empty again (it would otherwise go out twice).
       setLines([]);
       setActiveCustomer(order.customer ?? null);
@@ -429,6 +444,7 @@ function PosPageInner() {
         <div className="min-w-0 flex-1">
           <KitchenProgressWidget branchId={branchId} />
         </div>
+        <AutoKotChip branchId={branchId} />
         <a
           href="/customer-display"
           target="_blank"
@@ -442,6 +458,23 @@ function PosPageInner() {
       </div>
 
       <BranchNotice />
+      {cancelTarget && (
+        <CancelOrderDialog
+          branchId={branchId}
+          orderId={cancelTarget.id}
+          orderNumber={cancelTarget.orderNumber}
+          open
+          onOpenChange={(o) => !o && setCancelTarget(null)}
+          onCancelled={() => {
+            toast.success(`Order #${cancelTarget.orderNumber} cancelled`);
+            if (existingOrder?.id === cancelTarget.id) {
+              if (orderType === "DINE_IN") goToTables(true);
+              else resetForNewOrder();
+            }
+            setCancelTarget(null);
+          }}
+        />
+      )}
 
       {showTablePicker ? (
         <Card className="flex flex-col gap-3 p-5 max-lg:overflow-visible max-lg:rounded-none max-lg:border-0 max-lg:bg-transparent max-lg:p-0 max-lg:shadow-none max-lg:ring-0 lg:flex-1 lg:overflow-hidden">
@@ -460,6 +493,7 @@ function PosPageInner() {
             onPrintBill={(o) => branchId && openReceiptPrint(o.id, branchId)}
             onPay={openForPayment}
             onOpen={openHeld}
+            onCancel={canCancel ? (o) => setCancelTarget({ id: o.id, orderNumber: o.orderNumber }) : undefined}
           />
           <div className="lg:min-h-0 lg:flex-1">
           <PosTablePicker
@@ -547,6 +581,11 @@ function PosPageInner() {
                 scheduledFor={scheduledFor}
                 onScheduledForChange={setScheduledFor}
                 onEditBill={existingOrder ? () => setEditBillOpen(true) : undefined}
+                onCancelOrder={
+                  existingOrder && canCancel && !(existingOrder.payments?.length)
+                    ? () => setCancelTarget({ id: existingOrder.id, orderNumber: existingOrder.orderNumber })
+                    : undefined
+                }
               />
             )}
             </div>

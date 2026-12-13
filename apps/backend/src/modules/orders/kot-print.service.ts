@@ -28,6 +28,12 @@ export interface KotPrintResult {
 // stamped "*** REPRINT #n ***" on paper.
 @Injectable()
 export class KotPrintService {
+  /** Auto-print devices poll every ~8 s; silent for 30 s = offline. */
+  static readonly AUTO_PRINT_ONLINE_MS = 30_000;
+  // Last poll from an auto-print device, per branch (in memory: a restart
+  // forgets it for one poll at most).
+  private readonly autoPrintSeen = new Map<string, number>();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly realtime: RealtimeGateway,
@@ -301,6 +307,7 @@ export class KotPrintService {
    * since the device switched auto-print on.
    */
   async pendingCounterAutoPrint(branchId: string, since: Date) {
+    this.autoPrintSeen.set(branchId, Date.now());
     const rows = await this.prisma.orderItem.findMany({
       where: {
         counterPrintedAt: null,
@@ -325,11 +332,19 @@ export class KotPrintService {
    * switched auto-print on (so turning it on doesn't print the backlog).
    */
   pendingAutoPrint(branchId: string, since: Date) {
+    this.autoPrintSeen.set(branchId, Date.now());
     return this.prisma.kot
       .findMany({
         where: {
-          order: { branchId },
-          status: { in: ['ACCEPTED', 'PREPARING', 'READY'] },
+          // Every live ticket: a staff / QR order's tickets start out NEW
+          // (nobody has to accept them in the kitchen), and an online order
+          // only gets tickets once it is accepted.
+          order: {
+            branchId,
+            status: { not: 'CANCELLED' },
+            acceptance: { in: ['NOT_REQUIRED', 'ACCEPTED'] },
+          },
+          status: { in: ['NEW', 'ACCEPTED', 'PREPARING', 'READY'] },
           printedCount: 0,
           OR: [{ acceptedAt: { gte: since } }, { createdAt: { gte: since } }],
         },
@@ -344,6 +359,21 @@ export class KotPrintService {
           printerName: r.station?.printerName ?? null,
         })),
       );
+  }
+
+  /**
+   * Is a device with auto-print on polling for this branch right now? Phones
+   * and tablets then leave the first print of a ticket to it (the PC with the
+   * printer) instead of printing on themselves.
+   */
+  autoPrintStatus(branchId: string) {
+    const seen = this.autoPrintSeen.get(branchId) ?? null;
+    return {
+      printerOnline:
+        seen != null &&
+        Date.now() - seen < KotPrintService.AUTO_PRINT_ONLINE_MS,
+      lastSeenAt: seen ? new Date(seen).toISOString() : null,
+    };
   }
 
   /**

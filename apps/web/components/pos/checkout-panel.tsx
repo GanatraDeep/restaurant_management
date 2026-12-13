@@ -1,7 +1,7 @@
 "use client";
 
 import { kitchenProgress, type PaymentMethodDto } from "@nodedr-restaurant/types";
-import { ArrowLeft, CheckCircle2, ChefHat, Gift, Pencil, Plus, Printer, Volume2, VolumeX, X } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ChefHat, Gift, Pencil, Printer, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { StatusNote, useNoteToast } from "@/components/ui/status-note";
@@ -27,7 +27,8 @@ import {
 } from "@/hooks/use-orders";
 import { useSettings } from "@/hooks/use-settings";
 import { api, ApiError } from "@/lib/api";
-import { discountSummary, parseMoney, planPayment, planSplit } from "@/lib/bill";
+import { discountSummary, parseMoney, paymentMethodLabel, planPayment, planSplit } from "@/lib/bill";
+import { PaymentDetailsList } from "@/components/orders/payment-details";
 import { usePaymentSound } from "@/hooks/use-payment-sound";
 import { formatCurrency } from "@/lib/format";
 import { publishDisplay } from "@/lib/customer-display";
@@ -40,6 +41,7 @@ import { useLoyaltyMember } from "@/hooks/use-loyalty";
 import { useI18n } from "@/lib/i18n/context";
 
 const METHODS: PaymentMethodDto[] = ["CASH", "CARD", "UPI", "OTHER"];
+const PART_METHODS: PaymentMethodDto[] = ["CASH", "UPI", "CARD", "OTHER"];
 
 const KITCHEN_LABEL: Record<string, string> = {
   NEW: "Waiting for the kitchen",
@@ -103,10 +105,10 @@ export function CheckoutPanel({
   const [splitCount, setSplitCount] = useState("1");
   // Several methods on one bill (e.g. ₹100 UPI + ₹50 cash), recorded together.
   const [multiPay, setMultiPay] = useState(false);
-  const [payLines, setPayLines] = useState<{ method: PaymentMethodDto; text: string }[]>([
-    { method: "UPI", text: "" },
-    { method: "CASH", text: "" },
-  ]);
+  // Part payment: one fixed row per method, like the counter's paper slip.
+  const [payLines, setPayLines] = useState<{ method: PaymentMethodDto; text: string }[]>(
+    PART_METHODS.map((m) => ({ method: m, text: "" })),
+  );
   const [soundOn, setSoundOn] = usePaymentSound();
   const [customer, setCustomer] = useState<Customer | null>(initialCustomer);
   const [couponInput, setCouponInput] = useState("");
@@ -194,7 +196,7 @@ export function CheckoutPanel({
   const single = planPayment({ remaining: remainingDue, entered, method });
   const multi = planSplit({
     remaining: remainingDue,
-    lines: payLines.map((l) => ({ method: l.method, entered: parseMoney(l.text) })),
+    lines: payLines.map((l) => ({ method: l.method, entered: parseMoney(l.text) ?? 0 })),
   });
   // One shape for the button and checkout, whichever way the bill is paid.
   const plan = multiPay
@@ -457,17 +459,10 @@ export function CheckoutPanel({
         </details>
       )}
 
-      {paidSoFar.length > 0 && (
+      {paidSoFar.length > 0 && live && (
         <div className="rounded-xl border border-border px-3 py-2">
-          <p className="text-xs font-medium text-muted-foreground">Payments so far</p>
-          <ul className="mt-1 flex flex-col gap-0.5 text-sm">
-            {paidSoFar.map((p) => (
-              <li key={p.id} className="flex justify-between tabular-nums">
-                <span>{p.method}</span>
-                <span>{formatCurrency(p.amount)}</span>
-              </li>
-            ))}
-          </ul>
+          <p className="text-xs font-medium text-muted-foreground">Part payment details</p>
+          <PaymentDetailsList payments={paidSoFar} total={live.totalAmount} />
           <p className="mt-1 text-xs text-muted-foreground">
             Discount, tip and points are locked until this bill is settled.
           </p>
@@ -646,7 +641,7 @@ export function CheckoutPanel({
                   onClick={() => setMultiPay((v) => !v)}
                   aria-pressed={multiPay}
                 >
-                  {multiPay ? "One method" : "Split methods (UPI + cash…)"}
+                  {multiPay ? "One method" : "Part payment (UPI + cash…)"}
                 </Button>
                 <Button
                   type="button"
@@ -665,59 +660,51 @@ export function CheckoutPanel({
           )}
 
           {remainingDue > 0 && multiPay && (
-            <div className="flex flex-col gap-3 rounded-xl border border-border p-3">
+            <div className="flex flex-col gap-2 rounded-xl border border-border p-3">
+              <div className="flex items-baseline justify-between">
+                <span className="text-sm text-muted-foreground">Payable amount</span>
+                <span className="text-lg font-semibold tabular-nums">{formatCurrency(remainingDue)}</span>
+              </div>
               {payLines.map((line, i) => {
-                const isLast = i === payLines.length - 1;
+                const own = parseMoney(line.text);
+                const fill = round2(multi.rest + (own && own > 0 ? own : 0));
                 return (
-                  <div key={i} className="flex flex-col gap-2">
-                    <div className="flex items-start gap-2">
-                      <div className="min-w-0 flex-1">
-                        <PaymentMethodButtons
-                          methods={METHODS}
-                          value={line.method}
-                          label={`Payment ${i + 1} method`}
-                          onChange={(m) => setPayLines((ls) => ls.map((l, k) => (k === i ? { ...l, method: m } : l)))}
-                        />
-                      </div>
-                      {payLines.length > 2 && (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon"
-                          className="h-9 w-9 shrink-0"
-                          aria-label={`Remove payment ${i + 1}`}
-                          onClick={() => setPayLines((ls) => ls.filter((_, k) => k !== i))}
-                        >
-                          <X className="h-4 w-4" />
-                        </Button>
-                      )}
-                    </div>
+                  <div key={line.method} className="flex items-center gap-2">
+                    <Label htmlFor={`part-${line.method}`} className="w-16 shrink-0 text-sm">
+                      {paymentMethodLabel(line.method)}
+                    </Label>
                     <Input
+                      id={`part-${line.method}`}
                       type="number"
                       inputMode="decimal"
                       min="0"
                       step="0.01"
-                      aria-label={`Payment ${i + 1} amount`}
-                      className="h-11 text-base tabular-nums"
+                      className="h-11 flex-1 text-base tabular-nums"
                       value={line.text}
-                      placeholder={isLast ? `${multi.rest} (the rest)` : "Amount"}
+                      placeholder="0"
                       onFocus={(e) => e.target.select()}
                       onChange={(e) => setPayLines((ls) => ls.map((l, k) => (k === i ? { ...l, text: e.target.value } : l)))}
                     />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-11 shrink-0 px-2 text-xs"
+                      disabled={!(fill > 0)}
+                      aria-label={`Put the rest on ${paymentMethodLabel(line.method)}`}
+                      onClick={() => setPayLines((ls) => ls.map((l, k) => (k === i ? { ...l, text: String(fill) } : l)))}
+                    >
+                      Rest
+                    </Button>
                   </div>
                 );
               })}
-              {payLines.length < 4 && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="gap-1.5 self-start"
-                  onClick={() => setPayLines((ls) => [...ls, { method: "CARD", text: "" }])}
-                >
-                  <Plus className="h-4 w-4" /> Add another method
-                </Button>
-              )}
+              <div className="flex items-baseline justify-between border-t border-border pt-2 text-sm">
+                <span className={multi.rest > 0 ? "font-medium text-warning" : "text-muted-foreground"}>Not paid (stays due)</span>
+                <span className={multi.rest > 0 ? "font-medium tabular-nums text-warning" : "tabular-nums"}>
+                  {formatCurrency(multi.rest)}
+                </span>
+              </div>
               {!multi.valid && multi.error && (
                 <p className="text-xs text-destructive" role="alert">{multi.error}</p>
               )}
@@ -728,7 +715,7 @@ export function CheckoutPanel({
               )}
               {multi.valid && multi.partial && (
                 <p className="rounded-lg bg-warning/10 px-3 py-2 text-sm text-warning" role="status">
-                  Part payment — {formatCurrency(multi.balanceAfter)} will stay due and the table stays open.
+                  {formatCurrency(multi.balanceAfter)} will stay due and the order stays open.
                 </p>
               )}
             </div>

@@ -141,3 +141,45 @@ export function planSplit(input: { remaining: number; lines: SplitLine[] }): Spl
   const balanceAfter = round2(remaining - applied);
   return { valid: true, payments, applied, change, balanceAfter, partial: balanceAfter > 0, rest };
 }
+
+const METHOD_LABELS: Record<string, string> = {
+  CASH: "Cash",
+  CARD: "Card",
+  UPI: "UPI",
+  WALLET: "Wallet",
+  BANK_TRANSFER: "Bank transfer",
+  GIFT_CARD: "Gift card",
+  STORE_CREDIT: "Store credit",
+  OTHER: "Other",
+};
+
+export function paymentMethodLabel(method: string): string {
+  return METHOD_LABELS[method] ?? method;
+}
+
+export interface PaymentBreakdown {
+  lines: { id: string; at: string | null; method: string; label: string; amount: number }[];
+  paid: number;
+  notPaid: number;
+}
+
+/**
+ * "Part payment details" for one bill: each payment taken (oldest first) and
+ * what is still not paid against the bill total.
+ */
+export function paymentBreakdown(
+  payments: { id: string; method: string; amount: string | number; createdAt?: string | null }[],
+  total: string | number,
+): PaymentBreakdown {
+  const lines = [...payments]
+    .sort((a, b) => (a.createdAt ?? "").localeCompare(b.createdAt ?? ""))
+    .map((p) => ({
+      id: p.id,
+      at: p.createdAt ?? null,
+      method: p.method,
+      label: `Paid via ${paymentMethodLabel(p.method)}`,
+      amount: round2(Number(p.amount) || 0),
+    }));
+  const paid = round2(lines.reduce((s, l) => s + l.amount, 0));
+  return { lines, paid, notPaid: round2(Math.max((Number(total) || 0) - paid, 0)) };
+}

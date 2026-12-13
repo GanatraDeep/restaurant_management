@@ -102,6 +102,10 @@ export class OrdersService {
           include: { modifiers: { select: { nameSnapshot: true } } },
         },
         customer: true,
+        // Paid lines, so the POS knows which saved orders can still be cancelled.
+        payments: {
+          select: { id: true, method: true, amount: true, createdAt: true },
+        },
       },
       orderBy: { createdAt: 'desc' },
     });

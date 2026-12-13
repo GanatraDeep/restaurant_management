@@ -180,6 +180,10 @@ export class KdsService {
     return this.kotPrint.pendingCounterAutoPrint(branchId, since);
   }
 
+  autoPrintStatus(branchId: string) {
+    return this.kotPrint.autoPrintStatus(branchId);
+  }
+
   claimFirstPrint(branchId: string, kotId: string) {
     return this.kotPrint.claimFirstPrint(branchId, kotId);
   }

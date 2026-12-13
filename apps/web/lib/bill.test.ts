@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { discountSummary, parseMoney, planPayment, planSplit } from "./bill.ts";
+import { discountSummary, parseMoney, paymentBreakdown, planPayment, planSplit } from "./bill.ts";
 
 test("a blank entry pays the whole balance", () => {
   const p = planPayment({ remaining: 180, entered: null, method: "UPI" });
@@ -93,4 +93,20 @@ test("split: a blank middle line pays nothing", () => {
     lines: [{ method: "UPI", entered: 100 }, { method: "CARD", entered: null }, { method: "CASH", entered: null }],
   });
   assert.deepEqual(p.payments, [{ method: "UPI", amount: 100 }, { method: "CASH", amount: 50 }]);
+});
+
+test("paymentBreakdown lists payments oldest first and what is still unpaid", () => {
+  const b = paymentBreakdown(
+    [
+      { id: "b", method: "CASH", amount: "3", createdAt: "2026-12-12T10:39:30Z" },
+      { id: "a", method: "UPI", amount: "7.00", createdAt: "2026-12-12T10:39:00Z" },
+    ],
+    "10",
+  );
+  assert.deepEqual(b.lines.map((l) => [l.label, l.amount]), [["Paid via UPI", 7], ["Paid via Cash", 3]]);
+  assert.equal(b.paid, 10);
+  assert.equal(b.notPaid, 0);
+  const part = paymentBreakdown([{ id: "a", method: "UPI", amount: 4 }], 10.5);
+  assert.equal(part.notPaid, 6.5);
+  assert.equal(paymentBreakdown([], "12").notPaid, 12);
 });
