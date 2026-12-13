@@ -238,6 +238,17 @@ export class KdsController {
     return this.kdsService.pendingCounterAutoPrint(branchId, from);
   }
 
+  /** Is a device with auto-print on (the PC with the printer) online? */
+  @Auth('orders.create')
+  @Get('auto-print/status')
+  async autoPrintStatus(
+    @CurrentUser() user: SessionUser,
+    @Query('branchId') branchId: string,
+  ) {
+    await this.branchAccess.assertAccess(user.restaurantId, branchId);
+    return this.kdsService.autoPrintStatus(branchId);
+  }
+
   @Auth('orders.accept')
   @Post('auto-print/:id/claim')
   async autoPrintClaim(

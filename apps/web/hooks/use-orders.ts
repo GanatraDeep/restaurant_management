@@ -129,6 +129,8 @@ export interface OpenOrder {
   guestName?: string | null;
   acceptance?: string;
   createdAt?: string;
+  /** Payments taken so far (any => the order can no longer be cancelled). */
+  payments?: { id: string; method: string; amount: string; createdAt: string }[];
   /** What the table has ordered so far (GET /orders?tableId=). */
   items?: {
     id: string;

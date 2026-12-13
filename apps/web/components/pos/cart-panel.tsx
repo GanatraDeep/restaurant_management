@@ -1,7 +1,8 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { ChefHat, ChevronLeft, CreditCard, Minus, Pencil, Plus, Printer, Save, ShoppingCart, Trash2, UserRound } from "lucide-react";
+import { PaymentDetailsButton } from "@/components/orders/payment-details";
+import { Ban, ChefHat, ChevronLeft, CreditCard, Minus, Pencil, Plus, Printer, Save, ShoppingCart, Trash2, UserRound } from "lucide-react";
 import { Fragment, useEffect, useRef } from "react";
 import { ItemNote } from "@/components/order/item-note";
 import { Button } from "@/components/ui/button";
@@ -124,6 +125,7 @@ export function CartPanel({
   submittingPrint = false,
   onBackToTables,
   onEditBill,
+  onCancelOrder,
   existingOrder,
   onPayExisting,
   onPrintKot,
@@ -162,6 +164,8 @@ export function CartPanel({
   onBackToTables?: () => void;
   /** Change or remove items already sent (opens Edit bill). */
   onEditBill?: () => void;
+  /** Cancel the saved order (any source: table, QR, takeaway, delivery…). */
+  onCancelOrder?: () => void;
   /** The selected table's open bill: shown in full, with Print KOT / Print bill / Pay. */
   existingOrder?: OpenOrder;
   onPayExisting?: () => void;
@@ -228,6 +232,26 @@ export function CartPanel({
           {existingOrder && onPrintKot && (
             <Button type="button" variant="ghost" size="icon" className="h-9 w-9 shrink-0" title="Reprint the whole KOT" aria-label="Reprint KOT" onClick={onPrintKot}>
               <ChefHat className="h-4 w-4" />
+            </Button>
+          )}
+          {existingOrder?.payments && existingOrder.payments.length > 0 && (
+            <PaymentDetailsButton
+              orderNumber={existingOrder.orderNumber}
+              payments={existingOrder.payments}
+              total={existingOrder.totalAmount}
+            />
+          )}
+          {existingOrder && onCancelOrder && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="h-9 w-9 shrink-0 text-destructive hover:text-destructive"
+              title="Cancel this order"
+              aria-label="Cancel order"
+              onClick={onCancelOrder}
+            >
+              <Ban className="h-4 w-4" />
             </Button>
           )}
         </div>

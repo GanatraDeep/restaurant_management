@@ -112,3 +112,19 @@ export function useKotAutoPrint(branchId: string | null) {
     })();
   }, [data, branchId]);
 }
+
+/**
+ * Is a device with auto-print on (the PC the KOT printer is plugged into)
+ * online for this branch? Phones and tablets then send orders without
+ * printing on themselves, and that PC prints the KOT.
+ */
+export function useAutoPrintStatus(branchId: string | null) {
+  const { data: me } = useCurrentUser();
+  return useQuery({
+    queryKey: ["kds", "auto-print-status", branchId],
+    queryFn: () =>
+      api.get<{ printerOnline: boolean; lastSeenAt: string | null }>(`/kds/auto-print/status?branchId=${branchId}`),
+    enabled: !!branchId && hasPermission(me?.user, "orders.create"),
+    refetchInterval: 15_000,
+  });
+}
