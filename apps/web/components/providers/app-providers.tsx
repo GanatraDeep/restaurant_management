@@ -2,7 +2,8 @@
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider } from "next-themes";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { installExternalLinks } from "@/lib/external-links";
 import { I18nProvider } from "@/lib/i18n/context";
 import { Toaster } from "@/components/ui/sonner";
 
@@ -15,6 +16,10 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
         },
       }),
   );
+
+  // In the desktop / Android app: other sites and new-tab links open in the
+  // default browser, not in place of the POS.
+  useEffect(() => installExternalLinks(), []);
 
   return (
     <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>

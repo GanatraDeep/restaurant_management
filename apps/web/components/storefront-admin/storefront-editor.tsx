@@ -330,7 +330,7 @@ export function StorefrontEditor({ data, origin }: { data: StorefrontData; origi
 
           <TabsContent value="content" className="pt-3">
             <Card className="flex flex-col gap-4 p-5">
-              <Field label="Banner photo" hint="Wide photo, at least 1600×900. Without one the template's artwork is used.">
+              <Field label="Banner photo" hint="Landscape photo, 1600×900 (16:9) or larger. It is shown whole — on phones above your headline, on computers with the headline over its lower part — so keep the food in the middle and the bottom third calm. Without one the template's artwork is used.">
                 <div className="flex flex-wrap items-center gap-3">
                   {draft.bannerUrl ? (
                     <div className="relative">

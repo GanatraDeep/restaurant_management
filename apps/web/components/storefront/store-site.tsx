@@ -201,16 +201,16 @@ function ServiceChips({ branch }: { branch: StoreBranch | undefined }) {
   const eta = branch.zones.length ? Math.min(...branch.zones.map((z) => z.etaMinutes)) : null;
   return (
     <div className="flex flex-wrap gap-2 text-xs font-medium">
-      <span className="inline-flex items-center gap-1 rounded-full bg-[var(--sf-soft)] px-3 py-1.5 ring-1 ring-[var(--sf-border)]">
+      <span className="inline-flex items-center gap-1 rounded-full bg-[var(--sf-soft)] px-3 py-1.5 text-[var(--sf-text)] ring-1 ring-[var(--sf-border)]">
         <Clock className="h-3.5 w-3.5" /> {hoursText(branch)}
       </span>
       {branch.delivery && (
-        <span className="inline-flex items-center gap-1 rounded-full bg-[var(--sf-soft)] px-3 py-1.5 ring-1 ring-[var(--sf-border)]">
+        <span className="inline-flex items-center gap-1 rounded-full bg-[var(--sf-soft)] px-3 py-1.5 text-[var(--sf-text)] ring-1 ring-[var(--sf-border)]">
           <Bike className="h-3.5 w-3.5" /> Delivery{eta ? ` · ${eta} min` : ""}
         </span>
       )}
       {branch.takeaway && (
-        <span className="inline-flex items-center gap-1 rounded-full bg-[var(--sf-soft)] px-3 py-1.5 ring-1 ring-[var(--sf-border)]">
+        <span className="inline-flex items-center gap-1 rounded-full bg-[var(--sf-soft)] px-3 py-1.5 text-[var(--sf-text)] ring-1 ring-[var(--sf-border)]">
           <Store className="h-3.5 w-3.5" /> Takeaway
         </span>
       )}
@@ -258,6 +258,51 @@ function Hero({
       </div>
     </div>
   );
+
+  // A banner photo gets its own layout so the recommended 16:9 picture is
+  // seen whole: on phones the photo sits above the text (never cropped to a
+  // strip), on wider screens the text sits on a gradient over its lower part.
+  if (onPhoto) {
+    const poster = template.hero === "poster" || template.hero === "fullbleed";
+    return (
+      <section className="relative">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={sf.bannerUrl!}
+          alt=""
+          className="block aspect-[16/9] w-full object-cover object-center sm:max-h-[70vh] sm:min-h-[380px]"
+        />
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-0 hidden bg-gradient-to-t from-black/75 via-black/30 to-transparent sm:block"
+        />
+        <div className="sm:absolute sm:inset-x-0 sm:bottom-0">
+          <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-6 sm:gap-4 sm:py-10 sm:text-white">
+            <h1
+              className={cn(
+                "max-w-3xl font-extrabold leading-[1.05] tracking-tight sm:drop-shadow-[0_2px_8px_rgba(0,0,0,.35)]",
+                poster ? "text-3xl uppercase sm:text-6xl" : "text-3xl sm:text-6xl",
+              )}
+            >
+              {title}
+            </h1>
+            {subtitle && <p className="max-w-xl text-base text-[var(--sf-muted)] sm:text-lg sm:text-white/90">{subtitle}</p>}
+            {/* Solid pills over the photo; the theme's soft pill on phones. */}
+            <div className="sm:[&_span]:bg-white/95 sm:[&_span]:text-neutral-900 sm:[&_span]:ring-0">
+              <ServiceChips branch={branch} />
+            </div>
+            {template.hero !== "minimal" && (
+              <div>
+                <SfButton onClick={onOrder} className="px-6 py-3 text-base">
+                  Order now
+                </SfButton>
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+    );
+  }
 
   if (template.hero === "split") {
     return (

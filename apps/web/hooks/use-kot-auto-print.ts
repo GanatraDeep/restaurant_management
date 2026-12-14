@@ -4,7 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { hasPermission, useCurrentUser } from "@/hooks/use-auth";
 import { api } from "@/lib/api";
-import { openClaimedTicketPrint, openCounterPrint } from "@/lib/print";
+import { toast } from "sonner";
+import { openClaimedTicketPrint, openCounterPrint, openReceiptPrint, type BillQuery } from "@/lib/print";
 
 // Auto-printing KOTs is a choice for this device (the one with the printer),
 // remembered in this browser per branch. `since` is when it was switched on,
@@ -78,6 +79,37 @@ export function useKotAutoPrint(branchId: string | null) {
     refetchInterval: 8000,
   });
 
+  // Bills asked for on a phone / tablet. Only requests made since this device
+  // switched auto-print on, and only recent ones: never a backlog of old bills.
+  const { data: bills } = useQuery({
+    queryKey: ["kds", "auto-print-bills", branchId, since],
+    queryFn: () =>
+      api.get<{ id: string; orderId: string; adjustments: BillQuery | null }[]>(
+        `/kds/auto-print/pending-bills?branchId=${branchId}&since=${encodeURIComponent(since!)}`,
+      ),
+    enabled: !!branchId && !!since && allowed,
+    refetchInterval: 8000,
+  });
+
+  useEffect(() => {
+    if (!branchId || !bills?.length || busy.current) return;
+    const queue = bills.filter((b) => !tried.current.has(b.id));
+    if (!queue.length) return;
+    busy.current = true;
+    void (async () => {
+      for (const b of queue) {
+        tried.current.add(b.id);
+        try {
+          const { claimed } = await api.post<{ claimed: boolean }>(`/kds/auto-print/bills/${b.id}/claim?branchId=${branchId}`);
+          if (claimed) openReceiptPrint(b.orderId, branchId, b.adjustments ?? {});
+        } catch {
+          // Left for a manual Print bill.
+        }
+      }
+      busy.current = false;
+    })();
+  }, [bills, branchId]);
+
   useEffect(() => {
     if (!branchId || !counter?.length || busy.current) return;
     busy.current = true;
@@ -127,4 +159,37 @@ export function useAutoPrintStatus(branchId: string | null) {
     enabled: !!branchId && hasPermission(me?.user, "orders.create"),
     refetchInterval: 15_000,
   });
+}
+
+/**
+ * Print a bill / receipt. On a phone or tablet, while the auto-print PC is
+ * online, the bill is sent there (the counter printer) instead of printing
+ * on this device; if it can't be queued it prints here as before.
+ */
+export function useBillPrint(branchId: string | null) {
+  const { enabled: here } = useKotAutoPrintSetting(branchId);
+  const { data: status } = useAutoPrintStatus(branchId);
+  const toPc = !here && !!status?.printerOnline;
+  return useCallback(
+    async (orderId: string, adj: BillQuery = {}) => {
+      if (!branchId) return;
+      if (toPc) {
+        const adjustments = Object.fromEntries(Object.entries(adj).filter(([, v]) => v !== undefined && v !== ""));
+        try {
+          const r = await api.post<{ queued: boolean }>(`/kds/auto-print/bill-request?branchId=${branchId}`, {
+            orderId,
+            adjustments,
+          });
+          if (r.queued) {
+            toast.success("Bill sent to the counter PC printer");
+            return;
+          }
+        } catch {
+          // Couldn't queue it: print here instead.
+        }
+      }
+      openReceiptPrint(orderId, branchId, adj);
+    },
+    [branchId, toPc],
+  );
 }

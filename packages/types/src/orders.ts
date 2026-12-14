@@ -280,8 +280,18 @@ export const updateOrderItemSchema = z.object({
 });
 export type UpdateOrderItemDto = z.infer<typeof updateOrderItemSchema>;
 
+// A phone asks the auto-print PC to print a bill (adjustments: bill-preview fields).
+export const billPrintRequestSchema = z.object({
+  orderId: z.string().min(1),
+  adjustments: z.record(z.string(), z.unknown()).optional(),
+});
+export type BillPrintRequestDto = z.infer<typeof billPrintRequestSchema>;
+
 export const removeOrderItemSchema = z.object({
   reason: z.string().trim().max(200).optional(),
+  // Removing the last item keeps the (unpaid) bill open at zero so a
+  // replacement can be added to the same bill, instead of being refused.
+  keepOpen: z.boolean().optional(),
 });
 export type RemoveOrderItemDto = z.infer<typeof removeOrderItemSchema>;
 

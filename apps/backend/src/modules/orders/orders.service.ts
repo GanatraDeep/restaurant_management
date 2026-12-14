@@ -1395,11 +1395,12 @@ export class OrdersService {
     itemId: string,
     userId: string,
     reason?: string,
+    keepOpen = false,
   ) {
     const order = await this.editableOrder(branchId, orderId);
     const item = order.items.find((i) => i.id === itemId);
     if (!item) throw new NotFoundException('Item not found on this bill');
-    if (order.items.length === 1) {
+    if (order.items.length === 1 && !keepOpen) {
       throw new BadRequestException(
         'This is the only item - cancel the order instead',
       );

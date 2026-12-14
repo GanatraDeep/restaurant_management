@@ -1,6 +1,7 @@
 "use client";
 
 import type { TableStatusDto } from "@nodedr-restaurant/types";
+import { useBillPrint } from "@/hooks/use-kot-auto-print";
 import { ChefHat, ClipboardList, Merge, Plus, Printer, QrCode, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -15,7 +16,7 @@ import {
 import type { OpenOrder } from "@/hooks/use-orders";
 import { useUpdateTableStatus, type RestaurantTable } from "@/hooks/use-tables";
 import { api, ApiError } from "@/lib/api";
-import { openOrderTicketsPrint, openReceiptPrint } from "@/lib/print";
+import { openOrderTicketsPrint } from "@/lib/print";
 import { TABLE_DISPLAY, tableDisplayOf } from "@/lib/table-colors";
 import { cn } from "@/lib/utils";
 import { BillTableDialog } from "./bill-table-dialog";
@@ -55,6 +56,7 @@ export function TableTile({
 
   // Prints straight from the table, using its open order (the same one
   // "View bill" opens).
+  const printBill = useBillPrint(branchId);
   const printForTable = async (what: "kot" | "bill") => {
     if (!branchId) return;
     try {
@@ -64,7 +66,7 @@ export function TableTile({
         return;
       }
       if (what === "kot") void openOrderTicketsPrint(order.id, branchId);
-      else openReceiptPrint(order.id, branchId);
+      else void printBill(order.id);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "Could not load the table's order");
     }

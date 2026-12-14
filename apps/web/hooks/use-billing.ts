@@ -13,6 +13,8 @@ export interface SubscriptionPlan {
   interval: BillingInterval;
   trialDays: number;
   features: string[];
+  /** WhatsApp bill credit (paise) given with each payment for this plan. */
+  bonusWaCreditMinor?: number;
   isActive: boolean;
   sortOrder: number;
 }

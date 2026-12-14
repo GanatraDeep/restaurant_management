@@ -36,8 +36,12 @@ export interface AdminPlatformSettings {
   waMessagePriceMinor: number;
   waMinTopUpMinor: number;
   waTrialCreditMinor: number;
-  storefrontMode: "FREE" | "ADMIN_ONLY" | "ONE_TIME" | "MONTHLY";
+  storefrontMode: "FREE" | "ADMIN_ONLY" | "ONE_TIME" | "MONTHLY" | "TERMS";
   storefrontPriceMinor: number;
+  /** TERMS: lengths on sale; no price = monthly price x months. */
+  storefrontTerms: { months: number; priceMinor?: number | null }[];
+  storefrontTrialDays: number;
+  storefrontNeedsPlan: boolean;
   razorpayConfigured: boolean;
   razorpayKeyId: string | null;
   razorpayWebhookConfigured: boolean;

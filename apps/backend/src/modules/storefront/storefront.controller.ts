@@ -15,6 +15,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiTags } from '@nestjs/swagger';
 import {
+  buyStorefrontSchema,
   storefrontBranchSchema,
   storefrontSettingsSchema,
   type SessionUser,
@@ -56,7 +57,8 @@ export class StorefrontController {
   @Put()
   update(
     @CurrentUser() user: SessionUser,
-    @Body(new ZodValidationPipe(storefrontSettingsSchema)) body: StorefrontSettingsDto,
+    @Body(new ZodValidationPipe(storefrontSettingsSchema))
+    body: StorefrontSettingsDto,
   ) {
     return this.storefront.update(user.restaurantId, body);
   }
@@ -72,7 +74,8 @@ export class StorefrontController {
   updateBranch(
     @CurrentUser() user: SessionUser,
     @Param('id') id: string,
-    @Body(new ZodValidationPipe(storefrontBranchSchema)) body: StorefrontBranchDto,
+    @Body(new ZodValidationPipe(storefrontBranchSchema))
+    body: StorefrontBranchDto,
   ) {
     return this.storefront.updateBranch(user.restaurantId, id, body);
   }
@@ -93,7 +96,10 @@ export class StorefrontController {
 
   @Auth('settings.manage')
   @Get('preview/menu/:branchId')
-  async previewMenu(@CurrentUser() user: SessionUser, @Param('branchId') branchId: string) {
+  async previewMenu(
+    @CurrentUser() user: SessionUser,
+    @Param('branchId') branchId: string,
+  ) {
     const { slug } = await this.storefront.get(user.restaurantId);
     return this.publicStore.branchMenu(slug, branchId, true);
   }
@@ -110,16 +116,26 @@ export class StorefrontController {
 
   @Auth('settings.manage')
   @Post('buy')
-  async buy(@CurrentUser() user: SessionUser) {
+  async buy(@CurrentUser() user: SessionUser, @Body() body: unknown) {
     this.assertOwner(user);
+    const { months } = buyStorefrontSchema.parse(body ?? {});
     const me = await this.prisma.user.findUnique({
       where: { id: user.id },
       select: { email: true },
     });
-    return this.billing.buyStorefront(user.restaurantId, {
-      name: user.name,
-      email: me?.email ?? null,
-    });
+    return this.billing.buyStorefront(
+      user.restaurantId,
+      { name: user.name, email: me?.email ?? null },
+      months,
+    );
+  }
+
+  /** Start the free trial (once per restaurant). */
+  @Auth('settings.manage')
+  @Post('trial')
+  claimTrial(@CurrentUser() user: SessionUser) {
+    this.assertOwner(user);
+    return this.billing.claimStorefrontTrial(user.restaurantId);
   }
 
   @Auth('settings.manage')

@@ -180,6 +180,28 @@ export class KdsService {
     return this.kotPrint.pendingCounterAutoPrint(branchId, since);
   }
 
+  requestBillPrint(
+    branchId: string,
+    orderId: string,
+    userId: string,
+    adjustments: Record<string, unknown>,
+  ) {
+    return this.kotPrint.requestBillPrint(
+      branchId,
+      orderId,
+      userId,
+      adjustments,
+    );
+  }
+
+  pendingBillPrints(branchId: string, since: Date) {
+    return this.kotPrint.pendingBillPrints(branchId, since);
+  }
+
+  claimBillPrint(branchId: string, id: string) {
+    return this.kotPrint.claimBillPrint(branchId, id);
+  }
+
   autoPrintStatus(branchId: string) {
     return this.kotPrint.autoPrintStatus(branchId);
   }

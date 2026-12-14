@@ -8,9 +8,19 @@ import { payWithRazorpay } from "@/hooks/use-billing";
 export interface StorefrontAccess {
   allowed: boolean;
   reason: string;
-  mode: "FREE" | "ADMIN_ONLY" | "ONE_TIME" | "MONTHLY";
+  mode: "FREE" | "ADMIN_ONLY" | "ONE_TIME" | "MONTHLY" | "TERMS";
   priceMinor: number;
   currency: string;
+  /** TERMS: the lengths on sale (e.g. 6 months, 1 year). */
+  terms?: { months: number; priceMinor: number; perMonthMinor: number; label: string }[];
+  /** TERMS is a top-up: the POS plan must be active to buy it. */
+  needsPosPlan?: boolean;
+  trialDays?: number;
+  trialEndsAt?: string | null;
+  trialActive?: boolean;
+  canClaimTrial?: boolean;
+  /** "After the free trial you'll need a 6-month or 1-year plan…" */
+  afterTrial?: string;
   inPlan: boolean;
   granted: boolean;
   blocked: boolean;
@@ -113,8 +123,8 @@ export async function checkSlug(slug: string) {
 export function useBuyStorefront() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async () => {
-      const result = await api.post<Parameters<typeof payWithRazorpay>[0]>("/storefront/buy");
+    mutationFn: async (months?: number) => {
+      const result = await api.post<Parameters<typeof payWithRazorpay>[0]>("/storefront/buy", { months });
       const paid = await payWithRazorpay(result, result.planName);
       return paid;
     },
@@ -125,5 +135,14 @@ export function useBuyStorefront() {
 export function useRequestStorefront() {
   return useMutation({
     mutationFn: (note?: string) => api.post<{ ok: boolean }>("/storefront/request", { note }),
+  });
+}
+
+/** Start the free storefront trial (once per restaurant). */
+export function useClaimStorefrontTrial() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.post<StorefrontAccess>("/storefront/trial"),
+    onSuccess: () => qc.invalidateQueries({ queryKey: KEY }),
   });
 }
