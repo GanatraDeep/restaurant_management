@@ -75,6 +75,8 @@ interface DesktopPrintBridge {
   platform?: string;
   /** Android app: opens its printer panel. */
   openPrinterSettings?: () => Promise<unknown>;
+  /** Opens a link in the device's default browser (see lib/external-links). */
+  openExternal?: (url: string) => Promise<unknown> | void;
 }
 function desktopBridge(): DesktopPrintBridge | undefined {
   if (typeof window === "undefined") return undefined;

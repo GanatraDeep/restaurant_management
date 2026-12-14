@@ -18,6 +18,8 @@ export const subscriptionPlanSchema = z.object({
   interval: z.enum(BILLING_INTERVALS).default("MONTHLY"),
   trialDays: z.number().int().min(0).max(365).default(0),
   features: z.array(z.string().trim().min(1).max(120)).max(30).default([]),
+  // WhatsApp bill credit (paise) given with each payment for this plan.
+  bonusWaCreditMinor: z.number().int().min(0).max(10_000_000).default(0),
   isActive: z.boolean().default(true),
   sortOrder: z.number().int().default(0),
 });
@@ -72,8 +74,21 @@ export const platformSettingsSchema = z.object({
   waMinTopUpMinor: z.number().int().min(100).max(100_000_000).optional(),
   waTrialCreditMinor: z.number().int().min(0).max(10_000_000).optional(),
   // Online storefront website (see STOREFRONT_PRICING).
-  storefrontMode: z.enum(["FREE", "ADMIN_ONLY", "ONE_TIME", "MONTHLY"]).optional(),
+  storefrontMode: z.enum(["FREE", "ADMIN_ONLY", "ONE_TIME", "MONTHLY", "TERMS"]).optional(),
   storefrontPriceMinor: z.number().int().min(0).max(100_000_000).optional(),
+  // TERMS: lengths on sale; without a price a term is the monthly price x months.
+  storefrontTerms: z
+    .array(
+      z.object({
+        months: z.number().int().min(1).max(60),
+        priceMinor: z.number().int().min(1).max(100_000_000).nullable().optional(),
+      }),
+    )
+    .max(6)
+    .refine((t) => new Set(t.map((x) => x.months)).size === t.length, "Each term length only once")
+    .optional(),
+  storefrontTrialDays: z.number().int().min(0).max(365).optional(),
+  storefrontNeedsPlan: z.boolean().optional(),
 });
 export type PlatformSettingsDto = z.infer<typeof platformSettingsSchema>;
 
@@ -146,7 +161,13 @@ export const STOREFRONT_PRICING = {
   ADMIN_ONLY: "A super admin turns it on per restaurant",
   ONE_TIME: "One-time payment",
   MONTHLY: "Monthly subscription",
+  TERMS: "Monthly price, sold as fixed terms (e.g. 6 months / 1 year)",
 } as const;
+
+/** Owner buys the storefront; TERMS mode needs the term length. */
+export const buyStorefrontSchema = z.object({
+  months: z.number().int().min(1).max(60).optional(),
+});
 
 /** Super admin: give / take away one restaurant's storefront by hand. */
 export const adminStorefrontAccessSchema = z.object({

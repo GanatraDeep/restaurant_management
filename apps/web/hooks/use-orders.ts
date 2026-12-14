@@ -128,6 +128,11 @@ export interface OpenOrder {
   customer: Customer | null;
   guestName?: string | null;
   acceptance?: string;
+  channel?: string;
+  /** Placed on the restaurant's own website (storefront). */
+  fromStorefront?: boolean;
+  /** QR pay-first: the guest says they paid by UPI; check before accepting. */
+  payFirst?: boolean;
   createdAt?: string;
   /** Payments taken so far (any => the order can no longer be cancelled). */
   payments?: { id: string; method: string; amount: string; createdAt: string }[];
@@ -303,9 +308,10 @@ export function useOpenOrdersWithoutTable(branchId: string | null) {
   return useQuery({
     queryKey: ["orders", "open", branchId, "no-table"],
     queryFn: async () =>
-      (await api.get<OpenOrder[]>(`/orders?branchId=${branchId}`)).filter(
-        (o) => !o.tableId && o.acceptance !== "PENDING",
-      ),
+      (await api.get<OpenOrder[]>(`/orders?branchId=${branchId}`))
+        .filter((o) => !o.tableId && o.acceptance !== "REJECTED")
+        // Online / storefront orders still waiting for a yes come first.
+        .sort((a, b) => Number(b.acceptance === "PENDING") - Number(a.acceptance === "PENDING")),
     enabled: !!branchId,
     refetchInterval: 15_000,
   });
@@ -383,8 +389,8 @@ export function useUpdateOrderItem(branchId: string | null) {
 export function useRemoveOrderItem(branchId: string | null) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ orderId, itemId, reason }: { orderId: string; itemId: string; reason?: string }) =>
-      api.post<OrderDetail>(`/orders/${orderId}/items/${itemId}/remove?branchId=${branchId}`, { reason }),
+    mutationFn: ({ orderId, itemId, reason, keepOpen }: { orderId: string; itemId: string; reason?: string; keepOpen?: boolean }) =>
+      api.post<OrderDetail>(`/orders/${orderId}/items/${itemId}/remove?branchId=${branchId}`, { reason, keepOpen }),
     onSuccess: () => invalidateBillViews(queryClient, branchId),
   });
 }

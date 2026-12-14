@@ -126,6 +126,7 @@ export function CartPanel({
   onBackToTables,
   onEditBill,
   onCancelOrder,
+  onRemoveItem,
   existingOrder,
   onPayExisting,
   onPrintKot,
@@ -166,6 +167,8 @@ export function CartPanel({
   onEditBill?: () => void;
   /** Cancel the saved order (any source: table, QR, takeaway, delivery…). */
   onCancelOrder?: () => void;
+  /** Take one saved item off the bill (guest changed their mind). */
+  onRemoveItem?: (item: { id: string; nameSnapshot: string; quantity: number }) => void;
   /** The selected table's open bill: shown in full, with Print KOT / Print bill / Pay. */
   existingOrder?: OpenOrder;
   onPayExisting?: () => void;
@@ -358,6 +361,7 @@ export function CartPanel({
                 <th className="py-2 font-medium">{t("pos.item")}</th>
                 <th className="w-[6.5rem] py-2 text-center font-medium">{t("pos.qty")}</th>
                 <th className="w-20 py-2 text-right font-medium">{t("pos.price")}</th>
+                {onRemoveItem && existingOrder && <th className="w-8" aria-hidden />}
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
@@ -380,6 +384,23 @@ export function CartPanel({
                     </td>
                     <td className="py-2 text-center align-top tabular-nums">{i.quantity}</td>
                     <td className="py-2 text-right align-top tabular-nums">{formatCurrency(i.lineTotal)}</td>
+                    {onRemoveItem && (
+                      <td className="py-1 pl-1 text-right align-top">
+                        {(i.status === "NEW" || i.status === "ACCEPTED") && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                            aria-label={`Remove ${i.nameSnapshot} from the bill`}
+                            title="Remove this item from the bill"
+                            onClick={() => onRemoveItem(i)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </Button>
+                        )}
+                      </td>
+                    )}
                   </tr>
                 );
               })}

@@ -12,11 +12,14 @@ import { clearDraft, switchTableDraft, type Drafts } from "@/lib/pos-drafts";
 import { CheckoutPanel } from "@/components/pos/checkout-panel";
 import { EditBillDialog } from "@/components/orders/edit-bill-dialog";
 import { AutoKotChip } from "@/components/pos/auto-kot-chip";
-import { useAutoPrintStatus, useKotAutoPrintSetting } from "@/hooks/use-kot-auto-print";
+import { useAutoPrintStatus, useBillPrint, useKotAutoPrintSetting } from "@/hooks/use-kot-auto-print";
 import { KitchenProgressWidget } from "@/components/pos/kitchen-progress-widget";
 import { ModifierPickerDialog } from "@/components/pos/modifier-picker-dialog";
 import { PosTablePicker } from "@/components/pos/pos-table-picker";
 import { RunningOrders } from "@/components/pos/running-orders";
+import { RemoveItemDialog } from "@/components/pos/remove-item-dialog";
+import { OrderDetailDialog } from "@/components/orders/order-detail-dialog";
+import { hasPermission, useCurrentUser } from "@/hooks/use-auth";
 import { CancelOrderDialog, useCanCancelOrders } from "@/components/orders/cancel-order-dialog";
 import { ProductGrid } from "@/components/pos/product-grid";
 import { Button } from "@/components/ui/button";
@@ -29,13 +32,14 @@ import {
   useCreateOrder,
   useOpenOrdersForTable,
   useOpenOrdersWithoutTable,
+  useAcceptOrder,
   useOrder,
   type CreatedOrder,
   type OpenOrder,
 } from "@/hooks/use-orders";
 import { useFloors, type RestaurantTable } from "@/hooks/use-tables";
 import { api, ApiError } from "@/lib/api";
-import { openOrderTicketsPrint, openReceiptPrint } from "@/lib/print";
+import { openOrderTicketsPrint } from "@/lib/print";
 import { formatCurrency } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { tokenOf } from "@/lib/token";
@@ -138,6 +142,14 @@ function PosPageInner() {
   // The saved order being cancelled from the POS (open bill or a running card).
   const [cancelTarget, setCancelTarget] = useState<{ id: string; orderNumber: string } | null>(null);
   const canCancel = useCanCancelOrders();
+  const { data: me } = useCurrentUser();
+  const canEditBill = hasPermission(me?.user, "orders.edit");
+  const canAccept = hasPermission(me?.user, "orders.accept");
+  const acceptOrder = useAcceptOrder(branchId);
+  // A pending online order opened for a look before accepting / rejecting.
+  const [viewOrderId, setViewOrderId] = useState<string | null>(null);
+  // A saved line being taken off the open bill (guest changed their mind).
+  const [removeItem, setRemoveItem] = useState<{ id: string; nameSnapshot: string; quantity: number } | null>(null);
 
   const addLine = (
     menuItemId: string,
@@ -232,6 +244,7 @@ function PosPageInner() {
   // on the PC itself it would race its own auto-print into a double KOT.
   const { enabled: autoPrintHere } = useKotAutoPrintSetting(branchId);
   const { data: printerStatus } = useAutoPrintStatus(branchId);
+  const printBill = useBillPrint(branchId);
   const printerPcOnline = !autoPrintHere && !!printerStatus?.printerOnline;
   const autoKot = autoPrintHere || printerPcOnline;
   const handleSubmit = (print: boolean) => {
@@ -458,6 +471,21 @@ function PosPageInner() {
       </div>
 
       <BranchNotice />
+      <OrderDetailDialog
+        branchId={branchId}
+        orderId={viewOrderId}
+        open={!!viewOrderId}
+        onOpenChange={(o) => !o && setViewOrderId(null)}
+      />
+      {existingOrder && (
+        <RemoveItemDialog
+          branchId={branchId}
+          orderId={existingOrder.id}
+          item={removeItem}
+          onlyItem={(existingOrder.items ?? []).filter((i) => i.status !== "CANCELLED").length <= 1}
+          onOpenChange={(o) => !o && setRemoveItem(null)}
+        />
+      )}
       {cancelTarget && (
         <CancelOrderDialog
           branchId={branchId}
@@ -490,10 +518,21 @@ function PosPageInner() {
           <RunningOrders
             orders={runningQuery.data ?? []}
             showToken={!!features?.tokenEnabled}
-            onPrintBill={(o) => branchId && openReceiptPrint(o.id, branchId)}
+            onPrintBill={(o) => void printBill(o.id)}
             onPay={openForPayment}
             onOpen={openHeld}
             onCancel={canCancel ? (o) => setCancelTarget({ id: o.id, orderNumber: o.orderNumber }) : undefined}
+            onView={(o) => setViewOrderId(o.id)}
+            accepting={acceptOrder.isPending ? acceptOrder.variables : null}
+            onAccept={
+              canAccept
+                ? (o) =>
+                    acceptOrder.mutate(o.id, {
+                      onSuccess: () => toast.success(`Order #${o.orderNumber} accepted — sent to the kitchen`),
+                      onError: (err) => toast.error(err instanceof Error ? err.message : "Could not accept the order"),
+                    })
+                : undefined
+            }
           />
           <div className="lg:min-h-0 lg:flex-1">
           <PosTablePicker
@@ -571,7 +610,7 @@ function PosPageInner() {
                 existingOrder={existingOrder}
                 onPayExisting={viewExistingOrder}
                 onPrintKot={() => existingOrder && branchId && void openOrderTicketsPrint(existingOrder.id, branchId)}
-                onPrintBill={() => existingOrder && branchId && openReceiptPrint(existingOrder.id, branchId)}
+                onPrintBill={() => existingOrder && void printBill(existingOrder.id)}
                 openBills={existingOrders?.map((o) => ({ id: o.id, orderNumber: o.orderNumber }))}
                 selectedBillId={existingOrder?.id ?? null}
                 onSelectBill={setSelectedBillId}
@@ -581,6 +620,7 @@ function PosPageInner() {
                 scheduledFor={scheduledFor}
                 onScheduledForChange={setScheduledFor}
                 onEditBill={existingOrder ? () => setEditBillOpen(true) : undefined}
+                onRemoveItem={existingOrder && canEditBill && !(existingOrder.payments?.length) ? setRemoveItem : undefined}
                 onCancelOrder={
                   existingOrder && canCancel && !(existingOrder.payments?.length)
                     ? () => setCancelTarget({ id: existingOrder.id, orderNumber: existingOrder.orderNumber })

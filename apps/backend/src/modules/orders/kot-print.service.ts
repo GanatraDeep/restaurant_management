@@ -4,6 +4,7 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RealtimeGateway } from '../../realtime/realtime.gateway';
 import { buildKotEscPosJob, resolveProfile } from './escpos-receipt';
@@ -30,6 +31,14 @@ export interface KotPrintResult {
 export class KotPrintService {
   /** Auto-print devices poll every ~8 s; silent for 30 s = offline. */
   static readonly AUTO_PRINT_ONLINE_MS = 30_000;
+  /**
+   * Auto-print only takes tickets / bills this recent. Switching auto-print
+   * on, or shipping a change to what it picks up, must never print a backlog
+   * (an update once printed every old unprinted KOT); older ones stay on the
+   * KDS / bill screens for a manual print.
+   */
+  static readonly AUTO_PRINT_MAX_AGE_MS = 30 * 60_000;
+  static readonly BILL_PRINT_MAX_AGE_MS = 10 * 60_000;
   // Last poll from an auto-print device, per branch (in memory: a restart
   // forgets it for one poll at most).
   private readonly autoPrintSeen = new Map<string, number>();
@@ -312,7 +321,7 @@ export class KotPrintService {
       where: {
         counterPrintedAt: null,
         status: { not: 'CANCELLED' },
-        createdAt: { gte: since },
+        createdAt: { gte: this.notBefore(since) },
         menuItem: { sendToKitchen: false, counterSlip: true },
         order: {
           branchId,
@@ -346,7 +355,10 @@ export class KotPrintService {
           },
           status: { in: ['NEW', 'ACCEPTED', 'PREPARING', 'READY'] },
           printedCount: 0,
-          OR: [{ acceptedAt: { gte: since } }, { createdAt: { gte: since } }],
+          OR: [
+            { acceptedAt: { gte: this.notBefore(since) } },
+            { createdAt: { gte: this.notBefore(since) } },
+          ],
         },
         select: { id: true, station: { select: { printerName: true } } },
         orderBy: { createdAt: 'asc' },
@@ -359,6 +371,76 @@ export class KotPrintService {
           printerName: r.station?.printerName ?? null,
         })),
       );
+  }
+
+  /** The later of the device's switch-on time and the max-age floor. */
+  private notBefore(
+    since: Date,
+    maxAgeMs = KotPrintService.AUTO_PRINT_MAX_AGE_MS,
+  ) {
+    const floor = new Date(Date.now() - maxAgeMs);
+    return since > floor ? since : floor;
+  }
+
+  /**
+   * A bill asked for on a phone / tablet: queued for the auto-print PC when
+   * one is online. Returns queued: false when nobody would print it, so the
+   * device prints it itself.
+   */
+  async requestBillPrint(
+    branchId: string,
+    orderId: string,
+    userId: string,
+    adjustments: Record<string, unknown>,
+  ) {
+    if (!this.autoPrintStatus(branchId).printerOnline) return { queued: false };
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, branchId, status: { not: 'CANCELLED' } },
+      select: { id: true },
+    });
+    if (!order) throw new NotFoundException('Order not found');
+    const row = await this.prisma.billPrintRequest.create({
+      data: {
+        branchId,
+        orderId,
+        requestedById: userId,
+        adjustments: Object.keys(adjustments).length
+          ? (adjustments as Prisma.InputJsonObject)
+          : undefined,
+      },
+      select: { id: true },
+    });
+    this.realtime.emitToBranch(branchId, 'kot.created', { billPrint: row.id });
+    return { queued: true, id: row.id };
+  }
+
+  /**
+   * Bills waiting for the auto-print PC: asked for since it switched auto-print
+   * on, and in the last few minutes only (never a backlog).
+   */
+  pendingBillPrints(branchId: string, since: Date) {
+    this.autoPrintSeen.set(branchId, Date.now());
+    return this.prisma.billPrintRequest.findMany({
+      where: {
+        branchId,
+        printedAt: null,
+        createdAt: {
+          gte: this.notBefore(since, KotPrintService.BILL_PRINT_MAX_AGE_MS),
+        },
+      },
+      select: { id: true, orderId: true, adjustments: true },
+      orderBy: { createdAt: 'asc' },
+      take: 10,
+    });
+  }
+
+  /** One device takes a queued bill; a second claim gets claimed: false. */
+  async claimBillPrint(branchId: string, id: string) {
+    const claimed = await this.prisma.billPrintRequest.updateMany({
+      where: { id, branchId, printedAt: null },
+      data: { printedAt: new Date() },
+    });
+    return { claimed: claimed.count > 0 };
   }
 
   /**

@@ -30,12 +30,13 @@ import { api, ApiError } from "@/lib/api";
 import { discountSummary, parseMoney, paymentMethodLabel, planPayment, planSplit } from "@/lib/bill";
 import { PaymentDetailsList } from "@/components/orders/payment-details";
 import { usePaymentSound } from "@/hooks/use-payment-sound";
+import { useBillPrint } from "@/hooks/use-kot-auto-print";
 import { formatCurrency } from "@/lib/format";
 import { publishDisplay } from "@/lib/customer-display";
 import { playPaymentReceived } from "@/lib/celebrate";
 import { buildUpiUri } from "@/lib/upi";
 import { QRCodeSVG } from "qrcode.react";
-import { openOrderTicketsPrint, openReceiptPrint } from "@/lib/print";
+import { openOrderTicketsPrint } from "@/lib/print";
 import { round2 } from "@/lib/pricing-preview";
 import { useLoyaltyMember } from "@/hooks/use-loyalty";
 import { useI18n } from "@/lib/i18n/context";
@@ -299,7 +300,8 @@ export function CheckoutPanel({
     );
   };
 
-  const printBill = () => branchId && openReceiptPrint(order.id, branchId, locked ? {} : settled);
+  const sendBill = useBillPrint(branchId);
+  const printBill = () => void sendBill(order.id, locked ? {} : settled);
 
   if (completed) {
     const { settlement } = completed;
@@ -327,7 +329,7 @@ export function CheckoutPanel({
           <Button
             variant="outline"
             className="h-11"
-            onClick={() => branchId && openReceiptPrint(completed.id, branchId)}
+            onClick={() => void sendBill(completed.id)}
           >
             <Printer className="h-4 w-4" />
             Print receipt

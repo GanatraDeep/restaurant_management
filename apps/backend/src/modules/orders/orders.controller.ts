@@ -145,7 +145,7 @@ function toEscposOrder(
 
 // Typing a discount or coupon onto a bill needs discounts.apply, whether it is
 // being previewed, printed or charged.
-function assertMayAdjust(user: SessionUser, adj: BillPreviewDto) {
+export function assertMayAdjust(user: SessionUser, adj: BillPreviewDto) {
   if (
     ((adj.discountPercent ?? 0) > 0 ||
       (adj.discountFlat ?? 0) > 0 ||
@@ -350,6 +350,7 @@ export class OrdersController {
       itemId,
       user.id,
       (body as RemoveOrderItemDto).reason,
+      (body as RemoveOrderItemDto).keepOpen,
     );
   }
 

@@ -80,6 +80,8 @@ model Restaurant {
   storefrontBlocked      Boolean     @default(false)
   storefrontPaidAt       DateTime?
   storefrontPaidUntil    DateTime?
+  /// The free storefront trial: set when the owner claims it (once ever).
+  storefrontTrialEndsAt  DateTime?
   storefront             Storefront?
   /// Send the bill on WhatsApp automatically when an order is paid.
   waBillAuto             Boolean     @default(false)
@@ -251,6 +253,7 @@ model Branch {
   loyaltyTiers       LoyaltyTier[]
   loyaltyRewards     LoyaltyReward[]
   integrationApiKeys IntegrationApiKey[]
+  billPrintRequests  BillPrintRequest[]
 
   @@index([restaurantId])
   @@map("branches")
@@ -1513,6 +1516,7 @@ model Order {
   payments            Payment[]
   giftCardRedemptions GiftCardRedemption[]
   refunds             Refund[]
+  billPrintRequests   BillPrintRequest[]
 
   @@unique([branchId, orderNumber])
   @@unique([branchId, clientRequestId])
@@ -2568,19 +2572,22 @@ enum SubscriptionPaymentStatus {
 }
 
 model SubscriptionPlan {
-  id          String          @id @default(cuid())
-  name        String
-  description String?
+  id                 String          @id @default(cuid())
+  name               String
+  description        String?
   // Price per billing period in the smallest currency unit (paise for INR),
   // which is what Razorpay expects.
-  priceMinor  Int
-  currency    String          @default("INR")
-  interval    BillingInterval @default(MONTHLY)
+  priceMinor         Int
+  currency           String          @default("INR")
+  interval           BillingInterval @default(MONTHLY)
   // Free trial a restaurant can start on this plan once (0 = no trial).
-  trialDays   Int             @default(0)
-  features    String[]        @default([])
-  isActive    Boolean         @default(true)
-  sortOrder   Int             @default(0)
+  trialDays          Int             @default(0)
+  features           String[]        @default([])
+  /// WhatsApp message credit (paise) added to the wallet with each payment
+  /// for this plan, e.g. a bundle that includes ₹100 of bill messages.
+  bonusWaCreditMinor Int             @default(0)
+  isActive           Boolean         @default(true)
+  sortOrder          Int             @default(0)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -2627,6 +2634,8 @@ model SubscriptionPayment {
   status            SubscriptionPaymentStatus @default(CREATED)
   periodStart       DateTime?
   periodEnd         DateTime?
+  /// STOREFRONT bought as a term: how many months it buys.
+  months            Int?
   paidAt            DateTime?
 
   createdAt DateTime @default(now())
@@ -2664,7 +2673,16 @@ model PlatformSettings {
   /// storefrontPriceMinor per month). A plan whose features include
   /// "storefront" always includes it.
   storefrontMode       String  @default("FREE")
+  /// MONTHLY / TERMS: price per month. ONE_TIME: the one price.
   storefrontPriceMinor Int     @default(0)
+  /// TERMS: what is on sale, [{months, priceMinor?}] — without a price a
+  /// term costs storefrontPriceMinor x months.
+  storefrontTerms      Json    @default("[{\"months\":6},{\"months\":12}]")
+  /// Free trial every restaurant (new or old) can claim once (0 = none).
+  storefrontTrialDays  Int     @default(30)
+  /// TERMS: the storefront is a top-up on the POS plan — buying it needs an
+  /// active POS subscription when subscriptions are required.
+  storefrontNeedsPlan  Boolean @default(true)
 
   updatedAt DateTime @updatedAt
 
@@ -3039,4 +3057,24 @@ model Storefront {
   updatedAt DateTime @updatedAt
 
   @@map("storefronts")
+}
+
+/// A bill asked for on a phone / tablet, printed by the branch's auto-print
+/// PC (the one with the counter printer). Rows only exist for requests made
+/// after this feature shipped, and the PC ignores stale ones, so switching
+/// it on never prints old bills.
+model BillPrintRequest {
+  id            String    @id @default(cuid())
+  branchId      String
+  branch        Branch    @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  orderId       String
+  order         Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  /// Unsaved bill adjustments (discount, tip…) the bill was printed with.
+  adjustments   Json?
+  requestedById String?
+  createdAt     DateTime  @default(now())
+  printedAt     DateTime?
+
+  @@index([branchId, printedAt, createdAt])
+  @@map("bill_print_requests")
 }
