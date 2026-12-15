@@ -14,7 +14,12 @@ import {
 import { ApiError } from "@/lib/api";
 import { formatCurrency } from "@/lib/format";
 
-const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+const fmtDate = (iso: string) =>
+  new Date(iso).toLocaleDateString("en-IN", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
 
 /**
  * Whether the store can go live, and how to unlock it: a free trial anyone
@@ -43,18 +48,31 @@ export function StorefrontAccessCard({ access }: { access: StorefrontAccess }) {
 
   const onBuy = (months?: number) =>
     buy.mutate(months, {
-      onSuccess: (r) => r && toast.success("Payment received — your online store is unlocked"),
-      onError: (e) => toast.error(e instanceof ApiError || e instanceof Error ? e.message : "Payment failed"),
+      onSuccess: (r) =>
+        r && toast.success("Payment received — your online store is unlocked"),
+      onError: (e) =>
+        toast.error(
+          e instanceof ApiError || e instanceof Error
+            ? e.message
+            : "Payment failed",
+        ),
     });
   const onRequest = () =>
     request.mutate(undefined, {
       onSuccess: () => toast.success("Request sent. We'll turn it on shortly."),
-      onError: (e) => toast.error(e instanceof ApiError ? e.message : "Could not send the request"),
+      onError: (e) =>
+        toast.error(
+          e instanceof ApiError ? e.message : "Could not send the request",
+        ),
     });
   const onTrial = () =>
     trial.mutate(undefined, {
-      onSuccess: () => toast.success(`Free trial started — your store can go live now`),
-      onError: (e) => toast.error(e instanceof ApiError ? e.message : "Could not start the trial"),
+      onSuccess: () =>
+        toast.success(`Free trial started — your store can go live now`),
+      onError: (e) =>
+        toast.error(
+          e instanceof ApiError ? e.message : "Could not start the trial",
+        ),
     });
 
   const status = access.trialActive
@@ -98,49 +116,103 @@ export function StorefrontAccessCard({ access }: { access: StorefrontAccess }) {
           <div className="flex items-start gap-2">
             <Gift className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
             <div>
-              <p className="font-medium text-foreground">Try it free for {access.trialDays} days</p>
+              <p className="font-medium text-foreground">
+                Try it free for {access.trialDays} days
+              </p>
               <p className="text-muted-foreground">
-                No payment now. <b className="text-foreground">{access.afterTrial}</b>
+                No payment now.{" "}
+                <b className="text-foreground">{access.afterTrial}</b>
               </p>
             </div>
           </div>
-          <Button className="shrink-0" onClick={onTrial} disabled={trial.isPending}>
+          <Button
+            className="w-full shrink-0 sm:w-auto"
+            onClick={onTrial}
+            disabled={trial.isPending}
+          >
             {trial.isPending ? "Starting…" : "Start free trial"}
           </Button>
         </div>
       )}
 
-      {(canPay || (!access.canBuy && !access.blocked && !access.needsPosPlan && !access.allowed)) && (
-        <div className="flex flex-wrap gap-2">
+      {(canPay ||
+        (!access.canBuy &&
+          !access.blocked &&
+          !access.needsPosPlan &&
+          !access.allowed)) && (
+        <div
+          className={
+            canPay && terms.length > 0
+              ? "grid grid-cols-2 gap-2"
+              : "flex flex-wrap gap-2"
+          }
+        >
           {canPay && terms.length > 0
-            ? terms.map((t) => (
-                <Button
-                  key={t.months}
-                  variant={t.months === terms[terms.length - 1].months ? "default" : "outline"}
-                  onClick={() => onBuy(t.months)}
-                  disabled={buy.isPending}
-                  className="h-auto flex-col items-start gap-0 px-4 py-2"
-                >
-                  <span>
-                    {t.label} · {money(t.priceMinor)}
-                  </span>
-                  <span className="text-[11px] font-normal opacity-80">{money(t.perMonthMinor)} / month</span>
-                </Button>
-              ))
+            ? terms.map((t) => {
+                const best =
+                  t.months === terms[terms.length - 1].months &&
+                  terms.length > 1;
+                return (
+                  <button
+                    type="button"
+                    key={t.months}
+                    onClick={() => onBuy(t.months)}
+                    disabled={buy.isPending}
+                    className={`relative flex flex-col items-start gap-0.5 rounded-xl border p-3 text-left transition-colors disabled:opacity-60 ${
+                      best
+                        ? "border-primary bg-primary/10 hover:bg-primary/15"
+                        : "border-border bg-card hover:bg-muted"
+                    } ${terms.length % 2 === 1 && t === terms[terms.length - 1] ? "col-span-2" : ""}`}
+                  >
+                    {best && (
+                      <span className="absolute top-2 right-2 rounded-full bg-primary px-2 py-0.5 text-[10px] font-semibold text-primary-foreground">
+                        Popular
+                      </span>
+                    )}
+                    <span className="text-xs font-medium text-muted-foreground">
+                      {t.label}
+                    </span>
+                    <span className="text-lg font-semibold text-foreground tabular-nums">
+                      {money(t.priceMinor)}
+                    </span>
+                    <span className="text-[11px] text-muted-foreground">
+                      {money(t.perMonthMinor)} / month
+                    </span>
+                    <span
+                      className={`mt-2 text-xs font-semibold ${best ? "text-primary" : "text-foreground"}`}
+                    >
+                      {buy.isPending ? "Opening…" : "Buy now →"}
+                    </span>
+                  </button>
+                );
+              })
             : canPay && (
                 <Button onClick={() => onBuy()} disabled={buy.isPending}>
-                  {buy.isPending ? "Opening…" : access.allowed ? `Renew · ${price}` : `Unlock · ${price}`}
+                  {buy.isPending
+                    ? "Opening…"
+                    : access.allowed
+                      ? `Renew · ${price}`
+                      : `Unlock · ${price}`}
                 </Button>
               )}
           {!access.canBuy && !access.blocked && !access.allowed && (
-            <Button variant="outline" onClick={onRequest} disabled={request.isPending || request.isSuccess}>
+            <Button
+              variant="outline"
+              onClick={onRequest}
+              disabled={request.isPending || request.isSuccess}
+            >
               {request.isSuccess ? "Requested" : "Ask to turn on"}
             </Button>
           )}
         </div>
       )}
       {access.canBuy && !access.onlinePayments && (
-        <Button variant="outline" className="self-start" onClick={onRequest} disabled={request.isPending || request.isSuccess}>
+        <Button
+          variant="outline"
+          className="self-start"
+          onClick={onRequest}
+          disabled={request.isPending || request.isSuccess}
+        >
           {request.isSuccess ? "Requested" : "Ask to turn on"}
         </Button>
       )}
@@ -151,7 +223,8 @@ export function StorefrontAccessCard({ access }: { access: StorefrontAccess }) {
           className="flex items-center gap-2 text-xs text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
         >
           <Package className="h-3.5 w-3.5" />
-          Or switch to a POS + online store bundle plan (with free WhatsApp credit) in Settings → Billing
+          Or switch to a POS + online store bundle plan (with free WhatsApp
+          credit) in Settings → Billing
         </Link>
       )}
     </Card>
