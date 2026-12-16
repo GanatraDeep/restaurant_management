@@ -121,7 +121,7 @@ export default function AdminOverviewPage() {
 
       {settings && <BranchPolicyCard key={`${settings.branchMode}-${settings.includedBranches}-${settings.branchPriceMinor}`} settings={settings} />}
       {settings && <StorefrontPricingCard key={`${settings.storefrontMode}-${settings.storefrontPriceMinor}`} settings={settings} />}
-      {settings && <WhatsAppPricingCard key={`${settings.waMessagePriceMinor}-${settings.waMinTopUpMinor}-${settings.waTrialCreditMinor}`} settings={settings} />}
+      {settings && <WhatsAppPricingCard key={`${settings.waMessagePriceMinor}-${settings.waMinTopUpMinor}-${settings.waTrialCreditMinor}-${settings.waBookingPriceMinor}`} settings={settings} />}
 
       <AppDownloadsCard />
 

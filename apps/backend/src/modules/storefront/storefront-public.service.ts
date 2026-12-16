@@ -8,6 +8,7 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { Prisma } from '@prisma/client';
 import type {
+  StorefrontBookingDto,
   StorefrontOrderDto,
   StorefrontProfileDto,
 } from '@nodedr-restaurant/types';
@@ -24,6 +25,18 @@ import { GuestVerificationService } from '../public/guest-verification.service';
 import { PublicMenuService } from '../public/public-menu.service';
 import { MarketingService } from '../marketing/marketing.service';
 import { openState, paymentOptions } from './storefront-rules';
+import { ReservationsService } from '../reservations/reservations.service';
+import {
+  BOOKING,
+  BOOKING_MINUTES,
+  HOLDING_STATUSES,
+  SOON_MINUTES,
+  bookedTableIds,
+  bookingInstant,
+  bookingProblem,
+  bookingSlots,
+  tableFit,
+} from './booking-rules';
 
 /** A storefront customer's sign-in, good for every branch of the restaurant. */
 export interface ShopperClaims {
@@ -56,6 +69,7 @@ export class StorefrontPublicService {
     private readonly realtime: RealtimeGateway,
     private readonly notifications: NotificationsService,
     private readonly marketing: MarketingService,
+    private readonly reservations: ReservationsService,
   ) {}
 
   // -------------------------------------------------------------------------
@@ -119,6 +133,9 @@ export class StorefrontPublicService {
         loyaltyProgram: true,
       },
     });
+    const maxGuests = await this.bookingMaxGuests(
+      branches.filter((b) => b.storefrontBookings).map((b) => b.id),
+    );
     const sf = r.storefront!;
     const featuredIds = sf.featuredItemIds ?? [];
     const featured = featuredIds.length
@@ -206,6 +223,10 @@ export class StorefrontPublicService {
           delivery: b.storefrontDelivery,
           takeaway: b.storefrontTakeaway,
           paused: b.storefrontPaused,
+          bookings: b.storefrontBookings,
+          bookingNote: b.storefrontBookingNote,
+          bookingMaxGuests: maxGuests.get(b.id) ?? null,
+          tablePicker: b.storefrontBookings && b.storefrontTablePicker,
           open: state.open,
           hoursKnown: state.known,
           todayHours: state.today,
@@ -234,6 +255,254 @@ export class StorefrontPublicService {
               : null,
         };
       }),
+    };
+  }
+
+  // -------------------------------------------------------------------------
+  // Table bookings
+  // -------------------------------------------------------------------------
+
+  /**
+   * The largest party a guest can book online per outlet: the two biggest
+   * tables, the same cap ReservationsService applies to website bookings.
+   * Null = no tables set up, no cap.
+   */
+  private async bookingMaxGuests(branchIds: string[]) {
+    const out = new Map<string, number>();
+    if (!branchIds.length) return out;
+    const tables = await this.prisma.table.findMany({
+      where: { floor: { branchId: { in: branchIds } } },
+      select: { capacity: true, floor: { select: { branchId: true } } },
+    });
+    for (const id of branchIds) {
+      const caps = tables
+        .filter((t) => t.floor.branchId === id)
+        .map((t) => t.capacity)
+        .sort((a, b) => b - a);
+      if (caps.length) out.set(id, (caps[0] ?? 0) + (caps[1] ?? 0));
+    }
+    return out;
+  }
+
+  private async bookingBranch(slug: string, branchId: string, preview = false) {
+    const r = await this.store(slug, { preview });
+    const b = await this.branchOf(r.id, branchId);
+    if (!b.storefrontBookings)
+      throw new BadRequestException(
+        'This outlet is not taking table bookings online. Please call them to book.',
+      );
+    return { r, b, tz: r.timezone || 'Asia/Kolkata' };
+  }
+
+  /** Bookable times on a date, in the outlet's local time. */
+  async bookingSlots(
+    slug: string,
+    branchId: string,
+    date: string,
+    preview = false,
+  ) {
+    const { b, tz } = await this.bookingBranch(slug, branchId, preview);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date))
+      throw new BadRequestException('Pick a date');
+    return {
+      date,
+      slots: bookingSlots(rulesFromBranch(b), tz, date),
+      maxDaysAhead: BOOKING.maxDaysAhead,
+    };
+  }
+
+  /**
+   * Tables already taken for a 90-minute booking at `at`: other bookings on
+   * them, and — for a slot within the next two hours — tables that are busy
+   * on the floor right now.
+   */
+  private async takenTables(branchId: string, at: Date) {
+    const bookings = await this.prisma.reservation.findMany({
+      where: {
+        branchId,
+        tableId: { not: null },
+        status: { in: [...HOLDING_STATUSES] },
+        reservedAt: {
+          gte: new Date(at.getTime() - 12 * 3600_000),
+          lt: new Date(at.getTime() + BOOKING_MINUTES * 60_000),
+        },
+      },
+      select: { tableId: true, reservedAt: true, durationMinutes: true },
+    });
+    const taken = bookedTableIds(bookings, at);
+    if (at.getTime() - Date.now() < SOON_MINUTES * 60_000) {
+      const busy = await this.prisma.table.findMany({
+        where: { floor: { branchId }, status: { not: 'AVAILABLE' } },
+        select: { id: true },
+      });
+      for (const t of busy) taken.add(t.id);
+    }
+    return taken;
+  }
+
+  /**
+   * The outlet's floor plan for a slot, so a guest can pick a table. Shows
+   * only layout, size and free / taken — never who booked what.
+   */
+  async floorPlan(
+    slug: string,
+    branchId: string,
+    q: { date: string; time: string; guests: number },
+    preview = false,
+  ) {
+    const { b, tz } = await this.bookingBranch(slug, branchId, preview);
+    if (!b.storefrontTablePicker)
+      throw new BadRequestException('Tables are given out by the restaurant');
+    const guests = Math.max(1, Math.min(50, Math.round(q.guests) || 1));
+    const problem = bookingProblem(rulesFromBranch(b), tz, q.date, q.time);
+    if (problem) throw new BadRequestException(problem);
+    const at = bookingInstant(q.date, q.time, tz);
+    const [floors, taken] = await Promise.all([
+      this.prisma.floor.findMany({
+        where: { branchId: b.id },
+        orderBy: { sortOrder: 'asc' },
+        select: {
+          id: true,
+          name: true,
+          tables: {
+            orderBy: { number: 'asc' },
+            select: {
+              id: true,
+              number: true,
+              name: true,
+              capacity: true,
+              posX: true,
+              posY: true,
+              width: true,
+              height: true,
+              rotation: true,
+              shape: true,
+            },
+          },
+        },
+      }),
+      this.takenTables(b.id, at),
+    ]);
+    const pad = 12;
+    return {
+      floors: floors
+        .filter((f) => f.tables.length)
+        .map((f) => {
+          // Crop to the tables so a phone shows the plan, not empty canvas.
+          const minX = Math.min(...f.tables.map((t) => t.posX));
+          const minY = Math.min(...f.tables.map((t) => t.posY));
+          const maxX = Math.max(...f.tables.map((t) => t.posX + t.width));
+          const maxY = Math.max(...f.tables.map((t) => t.posY + t.height));
+          return {
+            id: f.id,
+            name: f.name,
+            width: maxX - minX + pad * 2,
+            height: maxY - minY + pad * 2,
+            tables: f.tables.map((t) => {
+              const fit = tableFit(t.capacity, guests);
+              return {
+                id: t.id,
+                label: t.name || t.number,
+                capacity: t.capacity,
+                x: t.posX - minX + pad,
+                y: t.posY - minY + pad,
+                w: t.width,
+                h: t.height,
+                rotation: t.rotation,
+                shape: t.shape,
+                state: taken.has(t.id) ? ('taken' as const) : fit,
+              };
+            }),
+          };
+        }),
+    };
+  }
+
+  /**
+   * A table request from the website. Goes through the same path as other
+   * website bookings: online channel, party-size cap, auto-confirm when the
+   * outlet has it on, and an alert to staff who manage reservations.
+   */
+  async book(slug: string, branchId: string, dto: StorefrontBookingDto) {
+    const { b, tz } = await this.bookingBranch(slug, branchId);
+    const problem = bookingProblem(rulesFromBranch(b), tz, dto.date, dto.time);
+    if (problem) throw new BadRequestException(problem);
+    const reservedAt = bookingInstant(dto.date, dto.time, tz);
+
+    let tableId: string | undefined;
+    if (dto.tableId) {
+      if (!b.storefrontTablePicker)
+        throw new BadRequestException('Tables are given out by the restaurant');
+      const table = await this.prisma.table.findFirst({
+        where: { id: dto.tableId, floor: { branchId: b.id } },
+        select: { id: true, capacity: true },
+      });
+      if (!table) throw new BadRequestException('Pick a table from the plan');
+      if (tableFit(table.capacity, dto.guests) !== 'ok')
+        throw new BadRequestException(
+          `That table doesn’t suit ${dto.guests} guests — pick another`,
+        );
+      tableId = table.id;
+    }
+    const specialRequests =
+      [dto.occasion && `Occasion: ${dto.occasion}`, dto.note]
+        .filter(Boolean)
+        .join(' · ') || undefined;
+
+    // A double tap or a retry returns the booking already made.
+    const existing = await this.prisma.reservation.findFirst({
+      where: {
+        branchId: b.id,
+        phone: dto.phone,
+        reservedAt,
+        guestCount: dto.guests,
+        status: { notIn: ['CANCELLED', 'NO_SHOW'] },
+      },
+    });
+    if (existing) return this.bookingResult(existing, b);
+    if (tableId && (await this.takenTables(b.id, reservedAt)).has(tableId))
+      throw new BadRequestException(
+        'Someone just booked that table — please pick another',
+      );
+    const reservation = await this.reservations.create(
+      b.id,
+      {
+        customerName: dto.name,
+        phone: dto.phone,
+        guestCount: dto.guests,
+        reservedAt,
+        durationMinutes: BOOKING_MINUTES,
+        tableId,
+        specialRequests,
+      },
+      { fromWebsite: true, skipTableHold: true },
+    );
+    return this.bookingResult(reservation, b);
+  }
+
+  private async bookingResult(
+    reservation: {
+      id: string;
+      status: string;
+      reservedAt: Date;
+      guestCount: number;
+      tableId: string | null;
+    },
+    b: { name: string; phone: string | null; address: string | null },
+  ) {
+    const table = reservation.tableId
+      ? await this.prisma.table.findUnique({
+          where: { id: reservation.tableId },
+          select: { number: true, name: true },
+        })
+      : null;
+    return {
+      id: reservation.id,
+      status: reservation.status,
+      reservedAt: reservation.reservedAt,
+      guests: reservation.guestCount,
+      table: table ? table.name || table.number : null,
+      outlet: { name: b.name, phone: b.phone, address: b.address },
     };
   }
 

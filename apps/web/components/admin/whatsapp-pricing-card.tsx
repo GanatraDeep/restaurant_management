@@ -21,6 +21,7 @@ export function WhatsAppPricingCard({ settings }: { settings: AdminPlatformSetti
   const [price, setPrice] = useState(String(settings.waMessagePriceMinor));
   const [minTopUp, setMinTopUp] = useState(fromMinor(settings.waMinTopUpMinor));
   const [trial, setTrial] = useState(fromMinor(settings.waTrialCreditMinor));
+  const [booking, setBooking] = useState(settings.waBookingPriceMinor == null ? "" : String(settings.waBookingPriceMinor));
 
   const save = () =>
     update.mutate(
@@ -28,6 +29,8 @@ export function WhatsAppPricingCard({ settings }: { settings: AdminPlatformSetti
         waMessagePriceMinor: Math.max(0, Math.round(Number(price) || 0)),
         waMinTopUpMinor: Math.max(100, toMinor(minTopUp)),
         waTrialCreditMinor: toMinor(trial),
+        // Blank = same as a bill message.
+        waBookingPriceMinor: booking === "" ? null : Math.round(Number(booking)),
       },
       { onSuccess: () => toast.success("WhatsApp pricing saved"), onError: (e) => toast.error(e instanceof ApiError ? e.message : "Could not save") },
     );
@@ -39,13 +42,24 @@ export function WhatsAppPricingCard({ settings }: { settings: AdminPlatformSetti
         <p className="text-sm text-muted-foreground">
           Restaurants can send bills to guests from the server&rsquo;s WhatsApp number (WHATSAPP_API_URL). Each message is
           charged from their prepaid credit (Settings → WhatsApp). Add credit to one restaurant — e.g. for a demo — from
-          Admin → Restaurants.
+          Admin → Restaurants. Table-booking confirmations from the website are charged at the booking price (blank = the same as a bill).
         </p>
       </div>
       <div className="flex flex-wrap items-end gap-3">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="wa-price">Paise per message</Label>
           <Input id="wa-price" className="w-32" inputMode="numeric" value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, ""))} />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="wa-booking">Paise per booking message</Label>
+          <Input
+            id="wa-booking"
+            className="w-32"
+            inputMode="numeric"
+            placeholder={`Same (${price || 0})`}
+            value={booking}
+            onChange={(e) => setBooking(e.target.value.replace(/\D/g, ""))}
+          />
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="wa-min">Smallest top-up (₹)</Label>

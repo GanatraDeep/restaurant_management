@@ -73,6 +73,8 @@ export const platformSettingsSchema = z.object({
   waMessagePriceMinor: z.number().int().min(0).max(10_000).optional(),
   waMinTopUpMinor: z.number().int().min(100).max(100_000_000).optional(),
   waTrialCreditMinor: z.number().int().min(0).max(10_000_000).optional(),
+  // Table-booking confirmations; null = same as waMessagePriceMinor.
+  waBookingPriceMinor: z.number().int().min(0).max(10_000).nullable().optional(),
   // Online storefront website (see STOREFRONT_PRICING).
   storefrontMode: z.enum(["FREE", "ADMIN_ONLY", "ONE_TIME", "MONTHLY", "TERMS"]).optional(),
   storefrontPriceMinor: z.number().int().min(0).max(100_000_000).optional(),

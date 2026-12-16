@@ -39,6 +39,7 @@ import {
   useSaveStorefrontBranch,
   useUploadStorefrontImage,
 } from "@/hooks/use-storefront";
+import { rupees, useWallet } from "@/hooks/use-wallet";
 import { api, ApiError } from "@/lib/api";
 import type { StoreMenu } from "@/lib/storefront/store";
 import {
@@ -860,11 +861,85 @@ function OrderingPanel({ data }: { data: StorefrontData }) {
                 />
                 Pause online orders for now (busy / closed early)
               </label>
+              <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
+                <label className="flex items-center gap-2 text-sm font-medium">
+                  <Switch
+                    checked={b.storefrontBookings}
+                    onCheckedChange={(v) =>
+                      set(b.id, { storefrontBookings: v })
+                    }
+                  />
+                  Take table bookings on the website
+                </label>
+                <p className="text-xs text-muted-foreground">
+                  Guests pick a day, time and party size. Requests land in
+                  Reservations marked Online, with an alert to your staff.
+                  Times follow this outlet&apos;s opening hours. To skip
+                  the accept step, turn on auto-confirm for bookings in
+                  Settings.
+                </p>
+                {b.storefrontBookings && (
+                  <Input
+                    key={b.storefrontBookingNote ?? ""}
+                    defaultValue={b.storefrontBookingNote ?? ""}
+                    maxLength={160}
+                    placeholder="Note for guests, e.g. Tables are held for 15 minutes"
+                    onBlur={(e) => {
+                      const v = e.target.value.trim();
+                      if (v !== (b.storefrontBookingNote ?? ""))
+                        set(b.id, { storefrontBookingNote: v || null });
+                    }}
+                  />
+                )}
+                {b.storefrontBookings && (
+                  <>
+                    <label className="flex items-center gap-2 text-sm font-medium">
+                      <Switch
+                        checked={b.storefrontTablePicker}
+                        onCheckedChange={(v) =>
+                          set(b.id, { storefrontTablePicker: v })
+                        }
+                      />
+                      Let guests pick their table on the floor plan
+                    </label>
+                    <p className="-mt-1 text-xs text-muted-foreground">
+                      Shows your floor layout from Tables. Booked tables and
+                      ones that don&apos;t suit the party size are greyed out.
+                    </p>
+                    <label className="flex items-center gap-2 text-sm font-medium">
+                      <Switch
+                        checked={b.storefrontBookingWhatsApp}
+                        onCheckedChange={(v) =>
+                          set(b.id, { storefrontBookingWhatsApp: v })
+                        }
+                      />
+                      WhatsApp guests when a booking is confirmed
+                    </label>
+                    <BookingWhatsAppHint />
+                  </>
+                )}
+              </div>
             </>
           )}
         </Card>
       ))}
     </div>
+  );
+}
+
+/** Price and balance for booking WhatsApps, from the WhatsApp wallet. */
+function BookingWhatsAppHint() {
+  const wallet = useWallet();
+  const w = wallet.data;
+  return (
+    <p className="-mt-1 text-xs text-muted-foreground">
+      {w && !w.available
+        ? "WhatsApp messages aren't set up on this server yet."
+        : `Sent from F Cartel's WhatsApp number${w ? ` at ${rupees(w.bookingPriceMinor)} per message` : ""}, charged from your WhatsApp wallet${w ? ` (balance ${rupees(w.balanceMinor)})` : ""}. A guest whose request you decline is told too. No message goes out when the wallet is empty. `}
+      <Link href="/settings/whatsapp" className="underline">
+        Top up
+      </Link>
+    </p>
   );
 }
 

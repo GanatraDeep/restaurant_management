@@ -5,6 +5,7 @@ import { NotificationsModule } from '../../notifications/notifications.module';
 import { MarketingModule } from '../marketing/marketing.module';
 import { OrdersModule } from '../orders/orders.module';
 import { PublicModule } from '../public/public.module';
+import { ReservationsModule } from '../reservations/reservations.module';
 import { StorefrontPublicController } from './storefront-public.controller';
 import { StorefrontPublicService } from './storefront-public.service';
 import { StorefrontController } from './storefront.controller';
@@ -15,6 +16,7 @@ import { StorefrontService } from './storefront.service';
     OrdersModule,
     MarketingModule,
     PublicModule,
+    ReservationsModule,
     NotificationsModule,
     // Shopper tokens, signed with the app secret.
     JwtModule.registerAsync({

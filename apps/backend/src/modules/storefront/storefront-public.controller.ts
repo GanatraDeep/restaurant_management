@@ -13,6 +13,8 @@ import { ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import {
   publicVerifyCheckSchema,
+  storefrontBookingSchema,
+  type StorefrontBookingDto,
   publicVerifyStartSchema,
   storefrontOrderSchema,
   storefrontProfileSchema,
@@ -52,6 +54,44 @@ export class StorefrontPublicController {
     @Query('pincode') pincode: string,
   ) {
     return this.store.deliveryCheck(slug, branchId, String(pincode ?? '').trim());
+  }
+
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Get('branches/:branchId/booking-slots')
+  bookingSlots(
+    @Param('slug') slug: string,
+    @Param('branchId') branchId: string,
+    @Query('date') date: string,
+  ) {
+    return this.store.bookingSlots(slug, branchId, String(date ?? ''));
+  }
+
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Get('branches/:branchId/floor-plan')
+  floorPlan(
+    @Param('slug') slug: string,
+    @Param('branchId') branchId: string,
+    @Query('date') date: string,
+    @Query('time') time: string,
+    @Query('guests') guests: string,
+  ) {
+    return this.store.floorPlan(slug, branchId, {
+      date: String(date ?? ''),
+      time: String(time ?? ''),
+      guests: Number(guests),
+    });
+  }
+
+  // Anyone can request a table: keep it tight per visitor.
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @Post('branches/:branchId/bookings')
+  book(
+    @Param('slug') slug: string,
+    @Param('branchId') branchId: string,
+    @Body(new ZodValidationPipe(storefrontBookingSchema))
+    dto: StorefrontBookingDto,
+  ) {
+    return this.store.book(slug, branchId, dto);
   }
 
   // Sends a WhatsApp code: tight limits.

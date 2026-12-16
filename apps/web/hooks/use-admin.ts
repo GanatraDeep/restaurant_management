@@ -36,6 +36,8 @@ export interface AdminPlatformSettings {
   waMessagePriceMinor: number;
   waMinTopUpMinor: number;
   waTrialCreditMinor: number;
+  /** Null = same as waMessagePriceMinor. */
+  waBookingPriceMinor: number | null;
   storefrontMode: "FREE" | "ADMIN_ONLY" | "ONE_TIME" | "MONTHLY" | "TERMS";
   storefrontPriceMinor: number;
   /** TERMS: lengths on sale; no price = monthly price x months. */

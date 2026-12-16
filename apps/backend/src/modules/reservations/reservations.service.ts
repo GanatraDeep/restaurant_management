@@ -3,6 +3,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import type {
   CreateReservationDto,
@@ -11,6 +12,7 @@ import type {
 import { NotificationsService } from '../../notifications/notifications.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RealtimeGateway } from '../../realtime/realtime.gateway';
+import { WalletService } from '../billing/wallet.service';
 import { WebhooksService } from '../webhooks/webhooks.service';
 
 export interface CreateReservationOptions {
@@ -19,6 +21,51 @@ export interface CreateReservationOptions {
   // creating a reservation from the dashboard are never capped — they can
   // always merge tables or make a judgment call the online flow can't.
   fromWebsite?: boolean;
+  // The guest picked a table for a future slot on the website: keep it on the
+  // booking but don't mark it RESERVED on the live floor view now (someone
+  // may be sitting there at the moment). Staff seat them on arrival.
+  skipTableHold?: boolean;
+}
+
+/** "Thu, 17 Dec, 8:00 pm" in the restaurant's timezone. */
+export function bookingWhen(at: Date, tz: string): string {
+  return new Intl.DateTimeFormat('en-IN', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+    timeZone: tz,
+  }).format(at);
+}
+
+/** The WhatsApp text a guest gets when their booking is confirmed / declined. */
+export function bookingMessage(
+  kind: 'confirmed' | 'declined',
+  r: {
+    customerName: string;
+    guestCount: number;
+    reservedAt: Date;
+    table?: { number: string; name: string | null } | null;
+  },
+  place: { name: string; phone?: string | null; address?: string | null },
+  tz: string,
+): string {
+  const first = r.customerName.trim().split(/\s+/)[0] || 'there';
+  const when = bookingWhen(r.reservedAt, tz);
+  const guests = `${r.guestCount} ${r.guestCount === 1 ? 'guest' : 'guests'}`;
+  const call = place.phone ? `\nCall us: ${place.phone}` : '';
+  if (kind === 'declined') {
+    return `Hi ${first}, sorry, ${place.name} can't take your table booking for ${when} (${guests}). Please call us to find another time.${call}`;
+  }
+  const label = r.table ? r.table.name || r.table.number : null;
+  // "Table 4", whether the table is named "Table 4" or just numbered 4.
+  const table = label
+    ? `\n${/table/i.test(label) ? label : `Table ${label}`}`
+    : '';
+  const where = place.address ? `\n${place.address}` : '';
+  return `Hi ${first}, your table at ${place.name} is confirmed.\n${when} · ${guests}${table}${where}${call}\nSee you soon!`;
 }
 
 @Injectable()
@@ -30,6 +77,8 @@ export class ReservationsService {
     private readonly realtime: RealtimeGateway,
     private readonly notifications: NotificationsService,
     private readonly webhooks: WebhooksService,
+    // Optional so the service can be built by hand in tests.
+    @Optional() private readonly wallet?: WalletService,
   ) {}
 
   list(branchId: string, date?: string) {
@@ -92,7 +141,7 @@ export class ReservationsService {
       });
       // Holding a table for a reservation marks it RESERVED on the floor
       // view immediately, not just when the guest physically arrives.
-      if (reservation.tableId) {
+      if (reservation.tableId && !options.skipTableHold) {
         await tx.table.update({
           where: { id: reservation.tableId },
           data: { status: 'RESERVED', statusSince: new Date() },
@@ -104,10 +153,13 @@ export class ReservationsService {
     this.realtime.emitToBranch(branchId, 'reservation.created', {
       id: created.id,
     });
-    if (created.tableId) {
+    if (created.tableId && !options.skipTableHold) {
       this.realtime.emitToBranch(branchId, 'table.updated', {
         id: created.tableId,
       });
+    }
+    if (created.status === 'CONFIRMED') {
+      void this.messageGuest(created.id, 'confirmed');
     }
 
     // Best-effort, same pattern as OrdersService.checkout()'s "order.new"
@@ -204,13 +256,16 @@ export class ReservationsService {
             where: { id: result.tableId },
             data: { status: 'OCCUPIED', statusSince: new Date() },
           });
-        } else if (
-          status === 'COMPLETED' ||
-          status === 'CANCELLED' ||
-          status === 'NO_SHOW'
-        ) {
+        } else if (status === 'COMPLETED') {
           await tx.table.update({
             where: { id: result.tableId },
+            data: { status: 'AVAILABLE', statusSince: new Date() },
+          });
+        } else if (status === 'CANCELLED' || status === 'NO_SHOW') {
+          // Only free a table this booking was holding — a cancelled
+          // future booking must not clear a table someone is sitting at.
+          await tx.table.updateMany({
+            where: { id: result.tableId, status: 'RESERVED' },
             data: { status: 'AVAILABLE', statusSince: new Date() },
           });
         }
@@ -228,6 +283,95 @@ export class ReservationsService {
         id: updated.tableId,
       });
     }
+    if (status === 'CONFIRMED' && reservation.status !== 'CONFIRMED') {
+      void this.messageGuest(updated.id, 'confirmed');
+    } else if (
+      status === 'CANCELLED' &&
+      reservation.status === 'RESERVED' &&
+      reservation.channel === 'ONLINE'
+    ) {
+      // Declined before it was ever accepted.
+      void this.messageGuest(updated.id, 'declined');
+    }
     return updated;
+  }
+
+  /**
+   * WhatsApp the guest of a website booking when it is confirmed or
+   * declined, if the outlet turned it on. Sent from the platform's number
+   * and charged from the restaurant's WhatsApp wallet (WalletService takes
+   * the charge first and gives it back if the send fails). A confirmation
+   * goes out once per booking. Never throws: the booking is already saved.
+   */
+  async messageGuest(
+    reservationId: string,
+    kind: 'confirmed' | 'declined',
+  ): Promise<boolean> {
+    if (!this.wallet) return false;
+    try {
+      const r = await this.prisma.reservation.findUnique({
+        where: { id: reservationId },
+        include: {
+          table: { select: { number: true, name: true } },
+          branch: {
+            select: {
+              name: true,
+              phone: true,
+              address: true,
+              storefrontBookingWhatsApp: true,
+              restaurantId: true,
+              restaurant: { select: { name: true, timezone: true } },
+            },
+          },
+        },
+      });
+      if (
+        !r?.phone ||
+        r.channel !== 'ONLINE' ||
+        !r.branch.storefrontBookingWhatsApp
+      ) {
+        return false;
+      }
+      if (kind === 'confirmed') {
+        // Claim the send first so a double tap can't message (and charge) twice.
+        const { count } = await this.prisma.reservation.updateMany({
+          where: { id: r.id, confirmationSentAt: null },
+          data: { confirmationSentAt: new Date() },
+        });
+        if (!count) return false;
+      }
+      const b = r.branch;
+      const placeName =
+        b.restaurant.name === b.name || !b.name
+          ? b.restaurant.name
+          : `${b.restaurant.name} (${b.name})`;
+      const sent = await this.wallet.sendCustomerText(
+        b.restaurantId,
+        r.phone,
+        bookingMessage(
+          kind,
+          r,
+          { name: placeName, phone: b.phone, address: b.address },
+          b.restaurant.timezone,
+        ),
+        kind === 'confirmed'
+          ? 'Table booking confirmed'
+          : 'Table booking declined',
+        { kind: 'booking' },
+      );
+      if (!sent && kind === 'confirmed') {
+        // Not sent (no balance / WhatsApp off): let a later confirm retry.
+        await this.prisma.reservation.update({
+          where: { id: r.id },
+          data: { confirmationSentAt: null },
+        });
+      }
+      return sent;
+    } catch (err) {
+      this.logger.warn(
+        `Booking WhatsApp for ${reservationId} skipped: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      return false;
+    }
   }
 }

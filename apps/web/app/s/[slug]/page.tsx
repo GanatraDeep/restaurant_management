@@ -1,11 +1,13 @@
 "use client";
 
-import { use, useCallback, useEffect, useState } from "react";
+import { use, useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Store } from "lucide-react";
 import { StoreAccount, StoreLogin } from "@/components/storefront/store-account";
 import { StoreApp } from "@/components/storefront/store-app";
+import type { BookingApi, BookingResult } from "@/components/storefront/store-booking";
+import type { FloorPlan } from "@/components/storefront/store-floor-picker";
 import { StoreCheckout } from "@/components/storefront/store-checkout";
 import { ApiError } from "@/lib/api";
 import {
@@ -33,6 +35,21 @@ export default function StorefrontPage({ params }: { params: Promise<{ slug: str
   const [loginReason, setLoginReason] = useState<string | undefined>();
   const [afterLogin, setAfterLogin] = useState<"account" | "checkout" | null>(null);
   const [cartVersion, setCartVersion] = useState(0);
+  const booking = useMemo<BookingApi>(
+    () => ({
+      loadSlots: (id, date) =>
+        storeFetch<{ slots: string[] }>(slug, `/branches/${encodeURIComponent(id)}/booking-slots?date=${date}`),
+      loadFloorPlan: (id, q) =>
+        storeFetch<FloorPlan>(
+          slug,
+          `/branches/${encodeURIComponent(id)}/floor-plan?date=${q.date}&time=${encodeURIComponent(q.time)}&guests=${q.guests}`,
+        ),
+      submit: (id, dto) =>
+        storeFetch<BookingResult>(slug, `/branches/${encodeURIComponent(id)}/bookings`, { method: "POST", body: dto }),
+      guest: session ? { name: session.name, phone: session.phone } : undefined,
+    }),
+    [slug, session],
+  );
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- signed-in shopper is restored from this phone
@@ -107,6 +124,7 @@ export default function StorefrontPage({ params }: { params: Promise<{ slug: str
         writeJson(branchKey(slug), id);
       }}
       signedInName={session?.name}
+      booking={booking}
       onOpenAccount={() => {
         if (session) setAccountOpen(true);
         else {
