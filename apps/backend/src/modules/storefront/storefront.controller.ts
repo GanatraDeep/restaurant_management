@@ -105,6 +105,28 @@ export class StorefrontController {
   }
 
   @Auth('settings.manage')
+  @Get('preview/floor-plan/:branchId')
+  async previewFloorPlan(
+    @CurrentUser() user: SessionUser,
+    @Param('branchId') branchId: string,
+    @Query('date') date: string,
+    @Query('time') time: string,
+    @Query('guests') guests: string,
+  ) {
+    const { slug } = await this.storefront.get(user.restaurantId);
+    return this.publicStore.floorPlan(
+      slug,
+      branchId,
+      {
+        date: String(date ?? ''),
+        time: String(time ?? ''),
+        guests: Number(guests),
+      },
+      true,
+    );
+  }
+
+  @Auth('settings.manage')
   @Get('preview/booking-slots/:branchId')
   async previewBookingSlots(
     @CurrentUser() user: SessionUser,

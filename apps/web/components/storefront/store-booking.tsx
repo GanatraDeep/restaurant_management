@@ -4,6 +4,7 @@ import {
   CalendarCheck,
   CheckCircle2,
   Clock,
+  LayoutGrid,
   Minus,
   Phone,
   Plus,
@@ -13,6 +14,21 @@ import { useEffect, useMemo, useState } from "react";
 import type { StoreBranch } from "@/lib/storefront/store";
 import { cn } from "@/lib/utils";
 import { Drawer, SfButton, SfInput } from "./store-ui";
+import {
+  FloorPicker,
+  demoFloorPlan,
+  type FloorPlan,
+} from "./store-floor-picker";
+
+/** Same list as the server's BOOKING_OCCASIONS. */
+export const OCCASIONS = [
+  "Birthday",
+  "Anniversary",
+  "Party",
+  "Date night",
+  "Family meal",
+  "Business meal",
+] as const;
 
 export interface BookingRequest {
   name: string;
@@ -20,7 +36,9 @@ export interface BookingRequest {
   guests: number;
   date: string;
   time: string;
+  occasion?: (typeof OCCASIONS)[number];
   note?: string;
+  tableId?: string;
 }
 
 export interface BookingResult {
@@ -28,12 +46,18 @@ export interface BookingResult {
   status: string;
   reservedAt: string;
   guests: number;
+  table?: string | null;
   outlet: { name: string; phone: string | null; address: string | null };
 }
 
 /** How the booking drawer talks to the server (or doesn't, in a preview). */
 export interface BookingApi {
   loadSlots: (branchId: string, date: string) => Promise<{ slots: string[] }>;
+  /** The floor plan for a slot, when the outlet lets guests pick a table. */
+  loadFloorPlan?: (
+    branchId: string,
+    q: { date: string; time: string; guests: number },
+  ) => Promise<FloorPlan>;
   /** Missing in previews and template demos: the form is shown, nothing is sent. */
   submit?: (branchId: string, dto: BookingRequest) => Promise<BookingResult>;
   /** Prefill from the signed-in guest. */
@@ -55,6 +79,9 @@ const timeLabel = (t: string) => {
   const [h, m] = t.split(":").map(Number);
   return `${((h + 11) % 12) + 1}:${pad(m)} ${h < 12 ? "AM" : "PM"}`;
 };
+/** "Table 5" whether the table is named "Table 5" or just numbered 5. */
+const tableName = (label: string) =>
+  /table/i.test(label) ? label : `Table ${label}`;
 const longDate = (iso: string) =>
   new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", {
     weekday: "long",
@@ -70,6 +97,7 @@ export const DEMO_BOOKING_API: BookingApi = {
       (_, i) => `${pad(11 + Math.floor(i / 2))}:${i % 2 ? "30" : "00"}`,
     ),
   }),
+  loadFloorPlan: async (_id, q) => demoFloorPlan(q.guests),
 };
 
 export function BookingDrawer({
@@ -109,6 +137,10 @@ export function BookingDrawer({
   const [name, setName] = useState(api.guest?.name ?? "");
   const [phone, setPhone] = useState(api.guest?.phone ?? "");
   const [note, setNote] = useState("");
+  const [occasion, setOccasion] = useState<BookingRequest["occasion"]>();
+  const [tableId, setTableId] = useState<string | null>(null);
+  const [plan, setPlan] = useState<FloorPlan | null>(null);
+  const [planError, setPlanError] = useState<string | null>(null);
   const [slots, setSlots] = useState<string[] | null>(null);
   const [slotError, setSlotError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -142,6 +174,44 @@ export function BookingDrawer({
     };
   }, [open, outlet, date, api]); // `api` must be stable (memoised by the page)
 
+  const picker = !!outlet?.tablePicker && !!api.loadFloorPlan;
+  useEffect(() => {
+    if (!open || !outlet || !picker || !time || !api.loadFloorPlan) return;
+    let live = true;
+    // Clearing the old plan while the one for this slot loads.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setPlan(null);
+    setPlanError(null);
+    api
+      .loadFloorPlan(outlet.id, { date, time, guests })
+      .then((p) => {
+        if (!live) return;
+        setPlan(p);
+        // Drop a pick that no longer suits the new time or party size.
+        setTableId((id) =>
+          id &&
+          p.floors.some((f) =>
+            f.tables.some((t) => t.id === id && t.state === "ok"),
+          )
+            ? id
+            : null,
+        );
+      })
+      .catch(
+        (e: unknown) =>
+          live &&
+          setPlanError(
+            e instanceof Error ? e.message : "Could not load the tables",
+          ),
+      );
+    return () => {
+      live = false;
+    };
+  }, [open, outlet, picker, date, time, guests, api]);
+  const pickedLabel =
+    plan?.floors.flatMap((f) => f.tables).find((t) => t.id === tableId)
+      ?.label ?? null;
+
   const phoneDigits = phone.replace(/[\s-]/g, "");
   const ready =
     !!outlet &&
@@ -166,7 +236,9 @@ export function BookingDrawer({
           guests,
           date,
           time,
+          occasion,
           note: note.trim() || undefined,
+          tableId: picker && tableId ? tableId : undefined,
         }),
       );
     } catch (e) {
@@ -182,6 +254,8 @@ export function BookingDrawer({
       setDone(null);
       setTime("");
       setNote("");
+      setOccasion(undefined);
+      setTableId(null);
     }
   };
 
@@ -231,6 +305,17 @@ export function BookingDrawer({
               <Users className="h-4 w-4 text-[var(--sf-muted)]" /> {guests}{" "}
               guest{guests === 1 ? "" : "s"} · {outlet?.name}
             </div>
+            {(done !== "preview" ? done.table : pickedLabel) && (
+              <div className="mt-1.5 flex items-center gap-2">
+                <LayoutGrid className="h-4 w-4 text-[var(--sf-muted)]" />{" "}
+                {tableName(
+                  (done !== "preview" ? done.table : pickedLabel) ?? "",
+                )}
+              </div>
+            )}
+            {occasion && (
+              <div className="mt-1.5 text-[var(--sf-muted)]">{occasion}</div>
+            )}
             {outletPhone && (
               <a
                 href={`tel:${outletPhone}`}
@@ -261,7 +346,7 @@ export function BookingDrawer({
             {sending
               ? "Sending…"
               : time
-                ? `Request ${timeLabel(time)} · ${guests} guest${guests === 1 ? "" : "s"}`
+                ? `Request ${timeLabel(time)} · ${guests} guest${guests === 1 ? "" : "s"}${pickedLabel ? ` · ${pickedLabel}` : ""}`
                 : "Pick a time"}
           </SfButton>
         </div>
@@ -376,6 +461,36 @@ export function BookingDrawer({
           )}
         </Field>
 
+        {picker && time && (
+          <Field label="Choose your table (optional)">
+            {planError ? (
+              <p className="text-sm text-red-600">{planError}</p>
+            ) : plan === null ? (
+              <div className="h-40 animate-pulse rounded-[var(--sf-radius)] bg-[var(--sf-soft)]" />
+            ) : plan.floors.length === 0 ? (
+              <p className="text-sm text-[var(--sf-muted)]">
+                The restaurant will give you a table.
+              </p>
+            ) : (
+              <FloorPicker plan={plan} value={tableId} onChange={setTableId} />
+            )}
+          </Field>
+        )}
+
+        <Field label="Occasion (optional)">
+          <div className="flex flex-wrap gap-2">
+            {OCCASIONS.map((o) => (
+              <Chip
+                key={o}
+                on={occasion === o}
+                onClick={() => setOccasion((v) => (v === o ? undefined : o))}
+              >
+                {o}
+              </Chip>
+            ))}
+          </div>
+        </Field>
+
         <Field label="Your details">
           <SfInput
             value={name}
@@ -392,12 +507,22 @@ export function BookingDrawer({
             autoComplete="tel"
             maxLength={16}
           />
-          <SfInput
+        </Field>
+
+        <Field label="Special requests (optional)">
+          <textarea
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            placeholder="Occasion or request (optional)"
-            maxLength={300}
+            rows={3}
+            maxLength={500}
+            placeholder="Decoration, cake at 9 pm, high chair, wheelchair access, quiet corner…"
+            className="w-full resize-none rounded-[calc(var(--sf-radius)*.7)] border border-[var(--sf-border)] bg-[var(--sf-surface)] px-3 py-2.5 text-sm placeholder:text-[var(--sf-muted)] focus:border-[var(--sf-primary)] focus:outline-none"
           />
+          {note.length > 400 && (
+            <span className="self-end text-xs text-[var(--sf-muted)]">
+              {500 - note.length} left
+            </span>
+          )}
         </Field>
 
         {outlet?.bookingNote && (

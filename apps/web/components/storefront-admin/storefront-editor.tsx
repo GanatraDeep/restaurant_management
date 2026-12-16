@@ -39,6 +39,7 @@ import {
   useSaveStorefrontBranch,
   useUploadStorefrontImage,
 } from "@/hooks/use-storefront";
+import { rupees, useWallet } from "@/hooks/use-wallet";
 import { api, ApiError } from "@/lib/api";
 import type { StoreMenu } from "@/lib/storefront/store";
 import {
@@ -890,12 +891,55 @@ function OrderingPanel({ data }: { data: StorefrontData }) {
                     }}
                   />
                 )}
+                {b.storefrontBookings && (
+                  <>
+                    <label className="flex items-center gap-2 text-sm font-medium">
+                      <Switch
+                        checked={b.storefrontTablePicker}
+                        onCheckedChange={(v) =>
+                          set(b.id, { storefrontTablePicker: v })
+                        }
+                      />
+                      Let guests pick their table on the floor plan
+                    </label>
+                    <p className="-mt-1 text-xs text-muted-foreground">
+                      Shows your floor layout from Tables. Booked tables and
+                      ones that don&apos;t suit the party size are greyed out.
+                    </p>
+                    <label className="flex items-center gap-2 text-sm font-medium">
+                      <Switch
+                        checked={b.storefrontBookingWhatsApp}
+                        onCheckedChange={(v) =>
+                          set(b.id, { storefrontBookingWhatsApp: v })
+                        }
+                      />
+                      WhatsApp guests when a booking is confirmed
+                    </label>
+                    <BookingWhatsAppHint />
+                  </>
+                )}
               </div>
             </>
           )}
         </Card>
       ))}
     </div>
+  );
+}
+
+/** Price and balance for booking WhatsApps, from the WhatsApp wallet. */
+function BookingWhatsAppHint() {
+  const wallet = useWallet();
+  const w = wallet.data;
+  return (
+    <p className="-mt-1 text-xs text-muted-foreground">
+      {w && !w.available
+        ? "WhatsApp messages aren't set up on this server yet."
+        : `Sent from F Cartel's WhatsApp number${w ? ` at ${rupees(w.bookingPriceMinor)} per message` : ""}, charged from your WhatsApp wallet${w ? ` (balance ${rupees(w.balanceMinor)})` : ""}. A guest whose request you decline is told too. No message goes out when the wallet is empty. `}
+      <Link href="/settings/whatsapp" className="underline">
+        Top up
+      </Link>
+    </p>
   );
 }
 

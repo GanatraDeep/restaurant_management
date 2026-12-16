@@ -57,6 +57,7 @@ export class WalletService {
       messagePriceMinor: s?.waMessagePriceMinor ?? 15,
       minTopUpMinor: s?.waMinTopUpMinor ?? 10000,
       trialCreditMinor: s?.waTrialCreditMinor ?? 0,
+      bookingPriceMinor: s?.waBookingPriceMinor ?? s?.waMessagePriceMinor ?? 15,
     };
   }
 
@@ -220,11 +221,16 @@ export class WalletService {
     rawPhone: string,
     message: string,
     note: string,
+    opts: { kind?: 'booking' } = {},
   ): Promise<boolean> {
     if (!this.whatsapp.settings()) return false;
     const phone = normaliseMobile(rawPhone);
     if (phone.length < 10) return false;
-    const { messagePriceMinor: price } = await this.prices();
+    const prices = await this.prices();
+    const price =
+      opts.kind === 'booking'
+        ? prices.bookingPriceMinor
+        : prices.messagePriceMinor;
     const { count } = await this.prisma.restaurant.updateMany({
       where: { id: restaurantId, waWalletMinor: { gte: price } },
       data: { waWalletMinor: { decrement: price } },

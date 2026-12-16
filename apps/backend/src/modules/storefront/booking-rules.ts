@@ -67,3 +67,47 @@ export function bookingSlots(
   }
   return out;
 }
+
+/** How long a website booking holds its table. */
+export const BOOKING_MINUTES = 90;
+
+/** Statuses whose booking still claims its table. */
+export const HOLDING_STATUSES = ['RESERVED', 'CONFIRMED', 'ARRIVED'] as const;
+
+/** Tables already booked for any part of [at, at + minutes). */
+export function bookedTableIds(
+  bookings: {
+    tableId: string | null;
+    reservedAt: Date;
+    durationMinutes: number;
+  }[],
+  at: Date,
+  minutes = BOOKING_MINUTES,
+): Set<string> {
+  const start = at.getTime();
+  const end = start + minutes * 60_000;
+  const ids = new Set<string>();
+  for (const b of bookings) {
+    if (!b.tableId) continue;
+    const bStart = b.reservedAt.getTime();
+    const bEnd = bStart + b.durationMinutes * 60_000;
+    if (bStart < end && start < bEnd) ids.add(b.tableId);
+  }
+  return ids;
+}
+
+/**
+ * Can a party take this table? Too small never; much too big (a couple on
+ * an 8-seater) is left for staff to decide.
+ */
+export function tableFit(
+  capacity: number,
+  guests: number,
+): 'ok' | 'small' | 'large' {
+  if (capacity < guests) return 'small';
+  if (capacity > guests * 2 && capacity - guests > 2) return 'large';
+  return 'ok';
+}
+
+/** A booking soon enough that the table's state right now matters. */
+export const SOON_MINUTES = 120;

@@ -213,6 +213,11 @@ model Branch {
   storefrontBookings    Boolean @default(false)
   /// Shown on the booking form, e.g. "Tables are held for 15 minutes".
   storefrontBookingNote String?
+  /// Guests choose their table on the floor plan while booking.
+  storefrontTablePicker Boolean @default(false)
+  /// WhatsApp the guest when their website booking is confirmed (or
+  /// declined), charged from the restaurant's WhatsApp wallet.
+  storefrontBookingWhatsApp Boolean @default(false)
 
   // Direct ESC/POS thermal printing. Columns null = derived from paper width
   // (58 mm -> 32, 80 mm -> 48); set it for printers with a narrower head.
@@ -1691,6 +1696,8 @@ model Reservation {
   status          ReservationStatus @default(RESERVED)
   channel         OrderChannel      @default(STAFF)
   reminderSentAt  DateTime?
+  /// When the guest was sent the WhatsApp booking confirmation (sent once).
+  confirmationSentAt DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -2672,6 +2679,9 @@ model PlatformSettings {
   waMinTopUpMinor      Int     @default(10000)
   /// Credit a new restaurant gets to try bill messages (paise).
   waTrialCreditMinor   Int     @default(0)
+  /// Price of a table-booking WhatsApp (confirmation / decline). Null = the
+  /// normal message price.
+  waBookingPriceMinor  Int?
   /// Storefront website: FREE (every restaurant), ADMIN_ONLY (a super admin
   /// turns it on), ONE_TIME (pay storefrontPriceMinor once), MONTHLY (pay
   /// storefrontPriceMinor per month). A plan whose features include

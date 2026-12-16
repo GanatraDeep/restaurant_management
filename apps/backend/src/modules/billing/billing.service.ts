@@ -949,6 +949,7 @@ export class BillingService {
       waMessagePriceMinor: s?.waMessagePriceMinor ?? 15,
       waMinTopUpMinor: s?.waMinTopUpMinor ?? 10000,
       waTrialCreditMinor: s?.waTrialCreditMinor ?? 0,
+      waBookingPriceMinor: s?.waBookingPriceMinor ?? null,
       storefrontMode: s?.storefrontMode ?? 'FREE',
       storefrontPriceMinor: s?.storefrontPriceMinor ?? 0,
       storefrontTerms: (Array.isArray(s?.storefrontTerms)

@@ -71,10 +71,22 @@ export const storefrontBranchSchema = z.object({
   storefrontPaused: z.boolean().optional(),
   storefrontBookings: z.boolean().optional(),
   storefrontBookingNote: opt(160),
+  storefrontTablePicker: z.boolean().optional(),
+  storefrontBookingWhatsApp: z.boolean().optional(),
 });
 export type StorefrontBranchDto = z.infer<typeof storefrontBranchSchema>;
 
 /** A table request from the website. Date and time are the outlet's local time. */
+export const BOOKING_OCCASIONS = [
+  "Birthday",
+  "Anniversary",
+  "Party",
+  "Date night",
+  "Family meal",
+  "Business meal",
+] as const;
+export type BookingOccasion = (typeof BOOKING_OCCASIONS)[number];
+
 export const storefrontBookingSchema = z.object({
   name: z.string().trim().min(2, "Enter your name").max(60),
   phone: z
@@ -85,7 +97,12 @@ export const storefrontBookingSchema = z.object({
   guests: z.coerce.number().int().min(1, "At least 1 guest").max(50),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a date"),
   time: z.string().regex(/^\d{2}:\d{2}$/, "Pick a time"),
-  note: z.string().trim().max(300).optional(),
+  /** What the visit is for; shown to staff with the booking. */
+  occasion: z.enum(BOOKING_OCCASIONS).optional(),
+  /** Seating / arrangement requests: decoration, cake, high chair… */
+  note: z.string().trim().max(500).optional(),
+  /** A table the guest picked on the floor plan (when the outlet allows it). */
+  tableId: z.string().min(1).max(40).optional(),
 });
 export type StorefrontBookingDto = z.infer<typeof storefrontBookingSchema>;
 

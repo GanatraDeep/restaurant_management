@@ -66,6 +66,22 @@ export class StorefrontPublicController {
     return this.store.bookingSlots(slug, branchId, String(date ?? ''));
   }
 
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  @Get('branches/:branchId/floor-plan')
+  floorPlan(
+    @Param('slug') slug: string,
+    @Param('branchId') branchId: string,
+    @Query('date') date: string,
+    @Query('time') time: string,
+    @Query('guests') guests: string,
+  ) {
+    return this.store.floorPlan(slug, branchId, {
+      date: String(date ?? ''),
+      time: String(time ?? ''),
+      guests: Number(guests),
+    });
+  }
+
   // Anyone can request a table: keep it tight per visitor.
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   @Post('branches/:branchId/bookings')

@@ -63,6 +63,8 @@ export interface StorefrontBranchRow {
   storefrontPaused: boolean;
   storefrontBookings: boolean;
   storefrontBookingNote: string | null;
+  storefrontTablePicker: boolean;
+  storefrontBookingWhatsApp: boolean;
   deliveryZones: number;
 }
 

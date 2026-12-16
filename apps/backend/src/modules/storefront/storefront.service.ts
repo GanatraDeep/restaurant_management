@@ -46,6 +46,8 @@ export class StorefrontService {
             storefrontPaused: true,
             storefrontBookings: true,
             storefrontBookingNote: true,
+            storefrontTablePicker: true,
+            storefrontBookingWhatsApp: true,
             _count: { select: { deliveryZones: { where: { isActive: true } } } },
           },
         },

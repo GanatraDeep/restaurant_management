@@ -7,6 +7,7 @@ import { Store } from "lucide-react";
 import { StoreAccount, StoreLogin } from "@/components/storefront/store-account";
 import { StoreApp } from "@/components/storefront/store-app";
 import type { BookingApi, BookingResult } from "@/components/storefront/store-booking";
+import type { FloorPlan } from "@/components/storefront/store-floor-picker";
 import { StoreCheckout } from "@/components/storefront/store-checkout";
 import { ApiError } from "@/lib/api";
 import {
@@ -38,6 +39,11 @@ export default function StorefrontPage({ params }: { params: Promise<{ slug: str
     () => ({
       loadSlots: (id, date) =>
         storeFetch<{ slots: string[] }>(slug, `/branches/${encodeURIComponent(id)}/booking-slots?date=${date}`),
+      loadFloorPlan: (id, q) =>
+        storeFetch<FloorPlan>(
+          slug,
+          `/branches/${encodeURIComponent(id)}/floor-plan?date=${q.date}&time=${encodeURIComponent(q.time)}&guests=${q.guests}`,
+        ),
       submit: (id, dto) =>
         storeFetch<BookingResult>(slug, `/branches/${encodeURIComponent(id)}/bookings`, { method: "POST", body: dto }),
       guest: session ? { name: session.name, phone: session.phone } : undefined,
