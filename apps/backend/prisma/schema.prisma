@@ -209,6 +209,10 @@ model Branch {
   storefrontPayMode  String  @default("BOTH")
   /// Owner's "pause online orders" switch (busy, closed early…).
   storefrontPaused   Boolean @default(false)
+  /// Guests can request a table from the website ("Book a table").
+  storefrontBookings    Boolean @default(false)
+  /// Shown on the booking form, e.g. "Tables are held for 15 minutes".
+  storefrontBookingNote String?
 
   // Direct ESC/POS thermal printing. Columns null = derived from paper width
   // (58 mm -> 32, 80 mm -> 48); set it for printers with a narrower head.

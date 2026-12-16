@@ -69,8 +69,25 @@ export const storefrontBranchSchema = z.object({
   storefrontTakeaway: z.boolean().optional(),
   storefrontPayMode: z.enum(STOREFRONT_PAY_MODES).optional(),
   storefrontPaused: z.boolean().optional(),
+  storefrontBookings: z.boolean().optional(),
+  storefrontBookingNote: opt(160),
 });
 export type StorefrontBranchDto = z.infer<typeof storefrontBranchSchema>;
+
+/** A table request from the website. Date and time are the outlet's local time. */
+export const storefrontBookingSchema = z.object({
+  name: z.string().trim().min(2, "Enter your name").max(60),
+  phone: z
+    .string()
+    .trim()
+    .transform((v) => v.replace(/[\s-]/g, ""))
+    .pipe(z.string().regex(/^\+?\d{10,13}$/, "Enter a valid mobile number")),
+  guests: z.coerce.number().int().min(1, "At least 1 guest").max(50),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick a date"),
+  time: z.string().regex(/^\d{2}:\d{2}$/, "Pick a time"),
+  note: z.string().trim().max(300).optional(),
+});
+export type StorefrontBookingDto = z.infer<typeof storefrontBookingSchema>;
 
 export const storefrontOrderSchema = z.object({
   branchId: z.string().min(1),

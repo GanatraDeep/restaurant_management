@@ -19,6 +19,7 @@ import {
   type StoreMenu,
 } from "@/lib/storefront/store";
 import { getTemplate, resolveTheme, type ThemeOverrides } from "@/lib/storefront/templates";
+import { BookingDrawer, type BookingApi } from "./store-booking";
 import { StoreSite } from "./store-site";
 import { Drawer, SfButton, ThemeScope } from "./store-ui";
 
@@ -42,6 +43,7 @@ export function StoreApp({
   onOpenAccount,
   renderCheckout,
   extra,
+  booking,
 }: {
   info: StoreInfo;
   menu: StoreMenu | undefined;
@@ -56,11 +58,15 @@ export function StoreApp({
   renderCheckout: (ctx: CheckoutContext) => ReactNode;
   /** More drawers (account, login) rendered inside the theme. */
   extra?: ReactNode;
+  /** "Book a table"; must be stable (memoised). Omit to hide booking. */
+  booking?: BookingApi;
 }) {
   const [cart, setCart] = useState<StoreCartLine[]>([]);
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const [picker, setPicker] = useState<PublicMenuItem | null>(null);
   const [view, setView] = useState<"closed" | "cart" | "checkout">("closed");
+  const [bookOpen, setBookOpen] = useState(false);
+  const bookable = info.branches.filter((b) => b.bookings);
   const key = cartKey(slug, branchId);
 
   // The basket survives a reload (per outlet).
@@ -117,6 +123,7 @@ export function StoreApp({
         signedInName={signedInName}
         icons={icons}
         topBar={topBar}
+        onBook={booking && bookable.length ? () => setBookOpen(true) : undefined}
       />
       <ThemeScope tokens={tokens}>
         <Drawer
@@ -179,6 +186,15 @@ export function StoreApp({
             close,
           })}
         {extra}
+        {booking && bookable.length > 0 && (
+          <BookingDrawer
+            open={bookOpen}
+            onClose={() => setBookOpen(false)}
+            branches={bookable}
+            branchId={branchId}
+            api={booking}
+          />
+        )}
       </ThemeScope>
       <ModifierPickerDialog
         item={picker}

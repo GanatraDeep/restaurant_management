@@ -61,6 +61,8 @@ export interface StorefrontBranchRow {
   storefrontTakeaway: boolean;
   storefrontPayMode: "PAY_FIRST" | "COD" | "BOTH";
   storefrontPaused: boolean;
+  storefrontBookings: boolean;
+  storefrontBookingNote: string | null;
   deliveryZones: number;
 }
 

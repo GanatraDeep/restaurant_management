@@ -117,6 +117,9 @@ export default function ReservationsPage() {
                   {r.table && <> · {r.table.name ?? `Table ${r.table.number}`}</>}
                   {r.phone && <> · {r.phone}</>}
                 </span>
+                {r.specialRequests && (
+                  <span className="mt-0.5 line-clamp-1 text-xs text-foreground/80">“{r.specialRequests}”</span>
+                )}
               </button>
               <div className="flex items-center gap-3">
                 <span className="text-sm tabular-nums text-muted-foreground">

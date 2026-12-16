@@ -8,6 +8,7 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { Prisma } from '@prisma/client';
 import type {
+  StorefrontBookingDto,
   StorefrontOrderDto,
   StorefrontProfileDto,
 } from '@nodedr-restaurant/types';
@@ -24,6 +25,13 @@ import { GuestVerificationService } from '../public/guest-verification.service';
 import { PublicMenuService } from '../public/public-menu.service';
 import { MarketingService } from '../marketing/marketing.service';
 import { openState, paymentOptions } from './storefront-rules';
+import { ReservationsService } from '../reservations/reservations.service';
+import {
+  BOOKING,
+  bookingInstant,
+  bookingProblem,
+  bookingSlots,
+} from './booking-rules';
 
 /** A storefront customer's sign-in, good for every branch of the restaurant. */
 export interface ShopperClaims {
@@ -56,6 +64,7 @@ export class StorefrontPublicService {
     private readonly realtime: RealtimeGateway,
     private readonly notifications: NotificationsService,
     private readonly marketing: MarketingService,
+    private readonly reservations: ReservationsService,
   ) {}
 
   // -------------------------------------------------------------------------
@@ -119,6 +128,9 @@ export class StorefrontPublicService {
         loyaltyProgram: true,
       },
     });
+    const maxGuests = await this.bookingMaxGuests(
+      branches.filter((b) => b.storefrontBookings).map((b) => b.id),
+    );
     const sf = r.storefront!;
     const featuredIds = sf.featuredItemIds ?? [];
     const featured = featuredIds.length
@@ -206,6 +218,9 @@ export class StorefrontPublicService {
           delivery: b.storefrontDelivery,
           takeaway: b.storefrontTakeaway,
           paused: b.storefrontPaused,
+          bookings: b.storefrontBookings,
+          bookingNote: b.storefrontBookingNote,
+          bookingMaxGuests: maxGuests.get(b.id) ?? null,
           open: state.open,
           hoursKnown: state.known,
           todayHours: state.today,
@@ -234,6 +249,103 @@ export class StorefrontPublicService {
               : null,
         };
       }),
+    };
+  }
+
+  // -------------------------------------------------------------------------
+  // Table bookings
+  // -------------------------------------------------------------------------
+
+  /**
+   * The largest party a guest can book online per outlet: the two biggest
+   * tables, the same cap ReservationsService applies to website bookings.
+   * Null = no tables set up, no cap.
+   */
+  private async bookingMaxGuests(branchIds: string[]) {
+    const out = new Map<string, number>();
+    if (!branchIds.length) return out;
+    const tables = await this.prisma.table.findMany({
+      where: { floor: { branchId: { in: branchIds } } },
+      select: { capacity: true, floor: { select: { branchId: true } } },
+    });
+    for (const id of branchIds) {
+      const caps = tables
+        .filter((t) => t.floor.branchId === id)
+        .map((t) => t.capacity)
+        .sort((a, b) => b - a);
+      if (caps.length) out.set(id, (caps[0] ?? 0) + (caps[1] ?? 0));
+    }
+    return out;
+  }
+
+  private async bookingBranch(slug: string, branchId: string, preview = false) {
+    const r = await this.store(slug, { preview });
+    const b = await this.branchOf(r.id, branchId);
+    if (!b.storefrontBookings)
+      throw new BadRequestException(
+        'This outlet is not taking table bookings online. Please call them to book.',
+      );
+    return { r, b, tz: r.timezone || 'Asia/Kolkata' };
+  }
+
+  /** Bookable times on a date, in the outlet's local time. */
+  async bookingSlots(
+    slug: string,
+    branchId: string,
+    date: string,
+    preview = false,
+  ) {
+    const { b, tz } = await this.bookingBranch(slug, branchId, preview);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date))
+      throw new BadRequestException('Pick a date');
+    return {
+      date,
+      slots: bookingSlots(rulesFromBranch(b), tz, date),
+      maxDaysAhead: BOOKING.maxDaysAhead,
+    };
+  }
+
+  /**
+   * A table request from the website. Goes through the same path as other
+   * website bookings: online channel, party-size cap, auto-confirm when the
+   * outlet has it on, and an alert to staff who manage reservations.
+   */
+  async book(slug: string, branchId: string, dto: StorefrontBookingDto) {
+    const { b, tz } = await this.bookingBranch(slug, branchId);
+    const problem = bookingProblem(rulesFromBranch(b), tz, dto.date, dto.time);
+    if (problem) throw new BadRequestException(problem);
+    const reservedAt = bookingInstant(dto.date, dto.time, tz);
+
+    // A double tap or a retry returns the booking already made.
+    const existing = await this.prisma.reservation.findFirst({
+      where: {
+        branchId: b.id,
+        phone: dto.phone,
+        reservedAt,
+        guestCount: dto.guests,
+        status: { notIn: ['CANCELLED', 'NO_SHOW'] },
+      },
+    });
+    const reservation =
+      existing ??
+      (await this.reservations.create(
+        b.id,
+        {
+          customerName: dto.name,
+          phone: dto.phone,
+          guestCount: dto.guests,
+          reservedAt,
+          durationMinutes: 90,
+          specialRequests: dto.note || undefined,
+        },
+        { fromWebsite: true },
+      ));
+    return {
+      id: reservation.id,
+      status: reservation.status,
+      reservedAt: reservation.reservedAt,
+      guests: reservation.guestCount,
+      outlet: { name: b.name, phone: b.phone, address: b.address },
     };
   }
 

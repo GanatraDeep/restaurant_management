@@ -11,6 +11,7 @@ import {
   Facebook,
   Gift,
   Instagram,
+  CalendarCheck,
   Mail,
   MapPin,
   MessageCircle,
@@ -64,6 +65,8 @@ export interface StoreSiteProps {
   icons?: Record<string, FoodIconKey>;
   /** A banner shown above the header (e.g. "Demo template"). */
   topBar?: React.ReactNode;
+  /** Opens "Book a table"; set when an outlet takes bookings online. */
+  onBook?: () => void;
 }
 
 const cardClass = (style: CardStyle) =>
@@ -104,7 +107,7 @@ export function StoreSite(props: StoreSiteProps) {
                 </div>
               ) : null;
             case "hero":
-              return <Hero key={s.id} info={info} template={template} branch={branch} onOrder={() => document.getElementById("sf-menu")?.scrollIntoView({ behavior: "smooth" })} />;
+              return <Hero key={s.id} info={info} template={template} branch={branch} onBook={props.onBook} onOrder={() => document.getElementById("sf-menu")?.scrollIntoView({ behavior: "smooth" })} />;
             case "offers":
               return <Offers key={s.id} info={info} branchId={branch?.id} />;
             case "featured":
@@ -179,6 +182,12 @@ function Header(props: StoreSiteProps & { branch: StoreBranch | undefined }) {
             <div className="truncate text-xs text-[var(--sf-muted)]">{branch ? hoursText(branch) : ""}</div>
           )}
         </div>
+        {props.onBook && (
+          <SfButton variant="outline" className="px-2.5 sm:px-3" onClick={props.onBook} aria-label="Book a table">
+            <CalendarCheck className="h-5 w-5" />
+            <span className="hidden sm:inline">Book a table</span>
+          </SfButton>
+        )}
         <SfButton variant="ghost" className="px-2.5" onClick={props.onOpenAccount} aria-label="Account">
           <User className="h-5 w-5" />
           <span className="hidden sm:inline">{props.signedInName ? props.signedInName.split(" ")[0] : "Sign in"}</span>
@@ -223,11 +232,13 @@ function Hero({
   template,
   branch,
   onOrder,
+  onBook,
 }: {
   info: StoreInfo;
   template: StoreTemplate;
   branch: StoreBranch | undefined;
   onOrder: () => void;
+  onBook?: () => void;
 }) {
   const sf = info.storefront;
   const title = sf.bannerTitle || info.restaurant.name;
@@ -244,6 +255,15 @@ function Hero({
       <SfButton onClick={onOrder} className="px-6 py-3 text-base">
         Order now
       </SfButton>
+      {onBook && (
+        <SfButton
+          variant="outline"
+          onClick={onBook}
+          className={cn("px-6 py-3 text-base", light && "border-white/60 text-white hover:bg-white/10")}
+        >
+          <CalendarCheck className="h-5 w-5" /> Book a table
+        </SfButton>
+      )}
       {sf.tagline && template.hero !== "minimal" && sf.bannerSubtitle && (
         <span className={cn("self-center text-sm", mutedCls)}>{sf.tagline}</span>
       )}
@@ -292,10 +312,19 @@ function Hero({
               <ServiceChips branch={branch} />
             </div>
             {template.hero !== "minimal" && (
-              <div>
+              <div className="flex flex-wrap gap-3">
                 <SfButton onClick={onOrder} className="px-6 py-3 text-base">
                   Order now
                 </SfButton>
+                {onBook && (
+                  <SfButton
+                    variant="outline"
+                    onClick={onBook}
+                    className="px-6 py-3 text-base sm:border-white/70 sm:bg-black/20 sm:text-white sm:backdrop-blur sm:hover:bg-white/10"
+                  >
+                    <CalendarCheck className="h-5 w-5" /> Book a table
+                  </SfButton>
+                )}
               </div>
             )}
           </div>

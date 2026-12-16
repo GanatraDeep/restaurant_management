@@ -860,6 +860,37 @@ function OrderingPanel({ data }: { data: StorefrontData }) {
                 />
                 Pause online orders for now (busy / closed early)
               </label>
+              <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
+                <label className="flex items-center gap-2 text-sm font-medium">
+                  <Switch
+                    checked={b.storefrontBookings}
+                    onCheckedChange={(v) =>
+                      set(b.id, { storefrontBookings: v })
+                    }
+                  />
+                  Take table bookings on the website
+                </label>
+                <p className="text-xs text-muted-foreground">
+                  Guests pick a day, time and party size. Requests land in
+                  Reservations marked Online, with an alert to your staff.
+                  Times follow this outlet&apos;s opening hours. To skip
+                  the accept step, turn on auto-confirm for bookings in
+                  Settings.
+                </p>
+                {b.storefrontBookings && (
+                  <Input
+                    key={b.storefrontBookingNote ?? ""}
+                    defaultValue={b.storefrontBookingNote ?? ""}
+                    maxLength={160}
+                    placeholder="Note for guests, e.g. Tables are held for 15 minutes"
+                    onBlur={(e) => {
+                      const v = e.target.value.trim();
+                      if (v !== (b.storefrontBookingNote ?? ""))
+                        set(b.id, { storefrontBookingNote: v || null });
+                    }}
+                  />
+                )}
+              </div>
             </>
           )}
         </Card>

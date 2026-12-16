@@ -4,6 +4,7 @@ import Link from "next/link";
 import { use, useMemo, useState } from "react";
 import { DemoCheckout } from "@/components/storefront/demo-checkout";
 import { StoreApp } from "@/components/storefront/store-app";
+import { DEMO_BOOKING_API } from "@/components/storefront/store-booking";
 import { Drawer } from "@/components/storefront/store-ui";
 import { demoStore } from "@/lib/storefront/store";
 import { getTemplate, TEMPLATES } from "@/lib/storefront/templates";
@@ -27,6 +28,7 @@ export default function TemplateDemoPage({ params }: { params: Promise<{ templat
       onBranchChange={() => undefined}
       icons={demo.icons}
       onOpenAccount={() => setAccount(true)}
+      booking={DEMO_BOOKING_API}
       topBar={
         <div className="flex flex-wrap items-center justify-between gap-2 bg-neutral-900 px-4 py-2 text-xs text-white">
           <span>

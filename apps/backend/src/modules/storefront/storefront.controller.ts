@@ -104,6 +104,22 @@ export class StorefrontController {
     return this.publicStore.branchMenu(slug, branchId, true);
   }
 
+  @Auth('settings.manage')
+  @Get('preview/booking-slots/:branchId')
+  async previewBookingSlots(
+    @CurrentUser() user: SessionUser,
+    @Param('branchId') branchId: string,
+    @Query('date') date: string,
+  ) {
+    const { slug } = await this.storefront.get(user.restaurantId);
+    return this.publicStore.bookingSlots(
+      slug,
+      branchId,
+      String(date ?? ''),
+      true,
+    );
+  }
+
   /** Banner / gallery photo for the store. */
   @Auth('settings.manage')
   @Post('upload-image')

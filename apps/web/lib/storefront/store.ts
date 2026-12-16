@@ -12,6 +12,11 @@ export interface StoreBranch {
   delivery: boolean;
   takeaway: boolean;
   paused: boolean;
+  /** Takes table bookings from the website. */
+  bookings?: boolean;
+  bookingNote?: string | null;
+  /** Largest party bookable online (two biggest tables); null = no cap. */
+  bookingMaxGuests?: number | null;
   open: boolean;
   hoursKnown: boolean;
   todayHours: { open: string; close: string } | null;
@@ -178,6 +183,9 @@ export function demoStore(template: StoreTemplate): { info: StoreInfo; menu: Sto
     delivery: true,
     takeaway: true,
     paused: false,
+    bookings: true,
+    bookingNote: "Tables are held for 15 minutes after the booked time.",
+    bookingMaxGuests: 10,
     open: true,
     hoursKnown: true,
     todayHours: { open: "11:00", close: "23:00" },

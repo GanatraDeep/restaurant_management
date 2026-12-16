@@ -1,9 +1,10 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { DemoCheckout } from "@/components/storefront/demo-checkout";
 import { StoreApp } from "@/components/storefront/store-app";
+import type { BookingApi } from "@/components/storefront/store-booking";
 import { api, ApiError } from "@/lib/api";
 import type { StoreInfo, StoreMenu } from "@/lib/storefront/store";
 
@@ -26,6 +27,14 @@ export default function StorefrontPreviewPage() {
     queryFn: () => api.get<StoreMenu>(`/storefront/preview/menu/${activeBranch}`),
     enabled: !!activeBranch,
   });
+
+  // Real open times, but nothing is booked from the preview.
+  const booking = useMemo<BookingApi>(
+    () => ({
+      loadSlots: (id, date) => api.get<{ slots: string[] }>(`/storefront/preview/booking-slots/${id}?date=${date}`),
+    }),
+    [],
+  );
 
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
@@ -67,6 +76,7 @@ export default function StorefrontPreviewPage() {
       branchId={activeBranch}
       onBranchChange={setBranchId}
       onOpenAccount={() => undefined}
+      booking={booking}
       renderCheckout={({ cart, subtotal, close, clearCart }) => (
         <DemoCheckout
           cart={cart}
