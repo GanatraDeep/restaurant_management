@@ -15,7 +15,7 @@ import type {
 } from '@nodedr-restaurant/types';
 import { PrismaService } from '../../prisma/prisma.service';
 import { localDate } from '../../common/time';
-import type { WalletService } from '../billing/wallet.service';
+import { WalletService } from '../billing/wallet.service';
 import {
   checkRedeem,
   consumeFifo,
