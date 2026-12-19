@@ -2,10 +2,11 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { PaymentDetailsButton } from "@/components/orders/payment-details";
-import { Ban, ChefHat, ChevronLeft, CreditCard, Minus, Pencil, Plus, Printer, Save, ShoppingCart, Trash2, UserRound } from "lucide-react";
+import { ChefHat, ChevronLeft, CreditCard, Minus, Pencil, Plus, Printer, Save, ShoppingCart, Trash2, UserRound } from "lucide-react";
 import { Fragment, useEffect, useRef } from "react";
 import { ItemNote } from "@/components/order/item-note";
 import { Button } from "@/components/ui/button";
+import { Tip } from "@/components/ui/tooltip";
 import {
   Select,
   SelectContent,
@@ -17,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { CartLine } from "@/components/pos/cart-line";
 import type { OpenOrder } from "@/hooks/use-orders";
+type SavedItem = NonNullable<OpenOrder["items"]>[number];
 import type { RestaurantTable } from "@/hooks/use-tables";
 import { api } from "@/lib/api";
 import { formatCurrency } from "@/lib/format";
@@ -128,6 +130,8 @@ export function CartPanel({
   onEditBill,
   onCancelOrder,
   onRemoveItem,
+  onRepeatItem,
+  onLessItem,
   existingOrder,
   onPayExisting,
   onPrintKot,
@@ -170,6 +174,10 @@ export function CartPanel({
   onCancelOrder?: () => void;
   /** Take one saved item off the bill (guest changed their mind). */
   onRemoveItem?: (item: { id: string; nameSnapshot: string; quantity: number }) => void;
+  /** "+" on a saved line: one more of the same, as a new round (new KOT). */
+  onRepeatItem?: (item: SavedItem) => void;
+  /** "−" on a saved line: one fewer on its newest round not yet started. */
+  onLessItem?: (item: SavedItem) => void;
   /** The selected table's open bill: shown in full, with Print KOT / Print bill / Pay. */
   existingOrder?: OpenOrder;
   onPayExisting?: () => void;
@@ -229,14 +237,18 @@ export function CartPanel({
             {existingOrder && <span className="font-normal text-muted-foreground"> · #{existingOrder.orderNumber}</span>}
           </p>
           {existingOrder && onEditBill && (
-            <Button type="button" variant="ghost" size="icon" className="h-9 w-9 shrink-0" title="Edit or remove items" aria-label="Edit bill" onClick={onEditBill}>
-              <Pencil className="h-4 w-4" />
-            </Button>
+            <Tip label="Edit bill">
+              <Button type="button" variant="ghost" size="icon" className="h-9 w-9 shrink-0" aria-label="Edit bill" onClick={onEditBill}>
+                <Pencil className="h-4 w-4" />
+              </Button>
+            </Tip>
           )}
           {existingOrder && onPrintKot && (
-            <Button type="button" variant="ghost" size="icon" className="h-9 w-9 shrink-0" title="Reprint the whole KOT" aria-label="Reprint KOT" onClick={onPrintKot}>
-              <ChefHat className="h-4 w-4" />
-            </Button>
+            <Tip label="Reprint the whole KOT">
+              <Button type="button" variant="ghost" size="icon" className="h-9 w-9 shrink-0" aria-label="Reprint KOT" onClick={onPrintKot}>
+                <ChefHat className="h-4 w-4" />
+              </Button>
+            </Tip>
           )}
           {existingOrder?.payments && existingOrder.payments.length > 0 && (
             <PaymentDetailsButton
@@ -246,17 +258,18 @@ export function CartPanel({
             />
           )}
           {existingOrder && onCancelOrder && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              className="h-9 w-9 shrink-0 text-destructive hover:text-destructive"
-              title="Cancel this order"
-              aria-label="Cancel order"
-              onClick={onCancelOrder}
-            >
-              <Ban className="h-4 w-4" />
-            </Button>
+            <Tip label="Cancel this whole order">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-9 w-9 shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                aria-label="Cancel this whole order"
+                onClick={onCancelOrder}
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </Tip>
           )}
         </div>
       ) : (
@@ -392,26 +405,67 @@ export function CartPanel({
                           .join(" · ")}
                       </span>
                     </td>
-                    <td className="py-2 text-center align-top tabular-nums">{g.quantity}</td>
+                    <td className="py-2 align-top">
+                      {g.cancelled || (!onRepeatItem && !onLessItem) ? (
+                        <span className="block text-center tabular-nums">{g.quantity}</span>
+                      ) : (
+                        <div className="flex items-center justify-center gap-1">
+                          {onLessItem && (
+                            <Tip label={removable ? `One less ${g.nameSnapshot}` : "The kitchen has started this — use Edit bill"}>
+                              {/* A span keeps the tip working on a disabled button. */}
+                              <span>
+                                <Button
+                                  variant="outline"
+                                  size="icon"
+                                  className="h-7 w-7"
+                                  aria-label={`One less ${g.nameSnapshot}`}
+                                  disabled={!removable}
+                                  onClick={() => removable && onLessItem(removable)}
+                                >
+                                  <Minus className="h-3 w-3" />
+                                </Button>
+                              </span>
+                            </Tip>
+                          )}
+                          <span className="w-6 text-center tabular-nums">{g.quantity}</span>
+                          {onRepeatItem && (
+                            <Tip label={`One more ${g.nameSnapshot} (new KOT)`}>
+                              <Button
+                                variant="outline"
+                                size="icon"
+                                className="h-7 w-7"
+                                aria-label={`One more ${g.nameSnapshot}`}
+                                onClick={() => onRepeatItem(g.items[g.items.length - 1])}
+                              >
+                                <Plus className="h-3 w-3" />
+                              </Button>
+                            </Tip>
+                          )}
+                        </div>
+                      )}
+                    </td>
                     <td className="py-2 text-right align-top tabular-nums">{formatCurrency(g.lineTotal)}</td>
                     {onRemoveItem && (
                       <td className="py-1 pl-1 text-right align-top">
                         {removable && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="h-7 w-7 text-muted-foreground hover:text-destructive"
-                            aria-label={`Remove ${removable.nameSnapshot} from the bill`}
-                            title={
+                          <Tip
+                            label={
                               g.items.length > 1
-                                ? `Remove the last ${removable.quantity} ${removable.nameSnapshot} from the bill`
+                                ? `Remove the last ${removable.quantity} ${removable.nameSnapshot}`
                                 : "Remove this item from the bill"
                             }
-                            onClick={() => onRemoveItem(removable)}
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                              aria-label={`Remove ${removable.nameSnapshot} from the bill`}
+                              onClick={() => onRemoveItem(removable)}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </Tip>
                         )}
                       </td>
                     )}

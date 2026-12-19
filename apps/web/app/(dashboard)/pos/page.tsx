@@ -34,6 +34,7 @@ import {
   useOpenOrdersWithoutTable,
   useAcceptOrder,
   useOrder,
+  useUpdateOrderItem,
   type CreatedOrder,
   type OpenOrder,
 } from "@/hooks/use-orders";
@@ -41,6 +42,7 @@ import { useFloors, type RestaurantTable } from "@/hooks/use-tables";
 import { api, ApiError } from "@/lib/api";
 import { openOrderTicketsPrint } from "@/lib/print";
 import { formatCurrency } from "@/lib/format";
+import { repeatSavedLine } from "@/lib/order-lines";
 import { cn } from "@/lib/utils";
 import { tokenOf } from "@/lib/token";
 import { useBranchFeatures } from "@/hooks/use-settings";
@@ -160,6 +162,7 @@ function PosPageInner() {
     portion?: Portion,
     toKitchen = true,
     counterSlip = true,
+    note?: string,
   ) => {
     const key = cartLineKey(menuItemId, modifierIds, portion);
     setLines((prev) => {
@@ -167,8 +170,54 @@ function PosPageInner() {
       if (existing) {
         return prev.map((l) => (l.key === key ? { ...l, quantity: l.quantity + 1 } : l));
       }
-      return [...prev, { key, menuItemId, name, unitPrice, quantity: 1, modifierIds, modifierLabel, portion, toKitchen, counterSlip }];
+      return [
+        ...prev,
+        { key, menuItemId, name, unitPrice, quantity: 1, modifierIds, modifierLabel, portion, toKitchen, counterSlip, ...(note ? { note } : {}) },
+      ];
     });
+  };
+
+  // "+" on a saved line: one more of exactly that line, as a new round, so
+  // the kitchen gets a ticket for just the extra one when it's saved.
+  const repeatSaved = (item: NonNullable<OpenOrder["items"]>[number]) => {
+    const menu = menuItems?.find((m) => m.id === item.menuItemId);
+    const line = repeatSavedLine(item, menu);
+    if (line && menu) {
+      addLine(
+        line.menuItemId,
+        line.name,
+        line.unitPrice,
+        line.modifierIds,
+        line.modifierLabel,
+        line.portion,
+        menu.sendToKitchen !== false,
+        menu.counterSlip !== false,
+        line.note,
+      );
+    } else if (menu) {
+      // Couldn't tell which option it was: let staff pick it again.
+      setPickerItem(menu);
+    } else {
+      toast.error(`${item.nameSnapshot} is not on the menu any more`);
+    }
+  };
+
+  // "−" on a saved line: one fewer on that round; the last one goes through
+  // the remove dialog (with a reason), as the bin does.
+  const updateOrderItem = useUpdateOrderItem(branchId);
+  const lessSaved = (item: NonNullable<OpenOrder["items"]>[number]) => {
+    if (!existingOrder) return;
+    if (item.quantity <= 1) {
+      setRemoveItem(item);
+      return;
+    }
+    updateOrderItem.mutate(
+      { orderId: existingOrder.id, itemId: item.id, quantity: item.quantity - 1 },
+      {
+        onSuccess: () => toast.success(`${item.nameSnapshot}: ${item.quantity} → ${item.quantity - 1}`),
+        onError: (err) => toast.error(err instanceof ApiError ? err.message : "Could not change the quantity"),
+      },
+    );
   };
 
   const handleSelect = (item: MenuItem) => {
@@ -621,6 +670,8 @@ function PosPageInner() {
                 onScheduledForChange={setScheduledFor}
                 onEditBill={existingOrder ? () => setEditBillOpen(true) : undefined}
                 onRemoveItem={existingOrder && canEditBill && !(existingOrder.payments?.length) ? setRemoveItem : undefined}
+                onLessItem={existingOrder && canEditBill && !(existingOrder.payments?.length) ? lessSaved : undefined}
+                onRepeatItem={existingOrder ? repeatSaved : undefined}
                 onCancelOrder={
                   existingOrder && canCancel && !(existingOrder.payments?.length)
                     ? () => setCancelTarget({ id: existingOrder.id, orderNumber: existingOrder.orderNumber })

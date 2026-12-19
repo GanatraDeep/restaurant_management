@@ -97,9 +97,18 @@ export class OrdersService {
       where: { branchId, status: 'OPEN', ...(tableId ? { tableId } : {}) },
       include: {
         table: true,
-        // Options too, so the POS can show what the table has ordered so far.
+        // Options too, so the POS can show what the table has ordered so far
+        // (and "+" can order one more of exactly the same line).
         items: {
-          include: { modifiers: { select: { nameSnapshot: true } } },
+          include: {
+            modifiers: {
+              select: {
+                modifierId: true,
+                nameSnapshot: true,
+                priceAdjSnapshot: true,
+              },
+            },
+          },
         },
         customer: true,
         // Paid lines, so the POS knows which saved orders can still be cancelled.

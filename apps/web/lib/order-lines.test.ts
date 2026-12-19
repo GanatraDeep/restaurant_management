@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { groupOrderItems } from "./order-lines.ts";
+import { groupOrderItems, repeatSavedLine } from "./order-lines.ts";
 
 const item = (
   id: string,
@@ -52,4 +52,125 @@ test("add-ons in a different order still match", () => {
     }),
   ]);
   assert.equal(g.length, 1);
+});
+
+const menu = {
+  id: "m1",
+  name: "Pav Bhaji",
+  price: "90.00",
+  halfPrice: null,
+  variants: [] as { name: string; price: number }[],
+};
+
+test("repeats a plain saved line with its add-ons and note", () => {
+  const r = repeatSavedLine(
+    {
+      menuItemId: "m1",
+      nameSnapshot: "Pav Bhaji",
+      unitPriceSnapshot: "110.00",
+      kitchenNote: "less spicy",
+      modifiers: [
+        {
+          modifierId: "x",
+          nameSnapshot: "Extra butter",
+          priceAdjSnapshot: "20.00",
+        },
+      ],
+    },
+    menu,
+  );
+  assert.deepEqual(r, {
+    menuItemId: "m1",
+    name: "Pav Bhaji",
+    unitPrice: 110,
+    modifierIds: ["x"],
+    modifierLabel: "Extra butter",
+    portion: undefined,
+    note: "less spicy",
+  });
+});
+
+test("reads the variant back from the name, at the saved price", () => {
+  const r = repeatSavedLine(
+    {
+      menuItemId: "m1",
+      nameSnapshot: "Pav Bhaji (Butter)",
+      unitPriceSnapshot: "100.00",
+    },
+    {
+      ...menu,
+      variants: [
+        { name: "Plain", price: 90 },
+        { name: "Butter", price: 100 },
+      ],
+    },
+  );
+  assert.deepEqual(r?.portion, {
+    kind: "VARIANT",
+    customLabel: "Butter",
+    customPrice: 100,
+  });
+  assert.equal(r?.unitPrice, 100);
+});
+
+test("half / full and custom portions", () => {
+  assert.deepEqual(
+    repeatSavedLine(
+      {
+        menuItemId: "m1",
+        nameSnapshot: "Pav Bhaji (Half)",
+        unitPriceSnapshot: "50",
+      },
+      { ...menu, halfPrice: "50" },
+    )?.portion,
+    { kind: "HALF", customPrice: 50 },
+  );
+  assert.deepEqual(
+    repeatSavedLine(
+      {
+        menuItemId: "m1",
+        nameSnapshot: "Pav Bhaji (Jumbo)",
+        unitPriceSnapshot: "150",
+      },
+      menu,
+    )?.portion,
+    { kind: "CUSTOM", customLabel: "Jumbo", customPrice: 150 },
+  );
+});
+
+test("gives up when the line can't be rebuilt exactly", () => {
+  const variants = [{ name: "Plain", price: 90 }];
+  assert.equal(
+    repeatSavedLine(
+      { menuItemId: "m1", nameSnapshot: "Pav Bhaji", unitPriceSnapshot: "90" },
+      { ...menu, variants },
+    ),
+    null,
+  );
+  assert.equal(
+    repeatSavedLine(
+      { menuItemId: "m1", nameSnapshot: "Bhaji Pav", unitPriceSnapshot: "90" },
+      menu,
+    ),
+    null,
+  );
+  assert.equal(
+    repeatSavedLine(
+      {
+        menuItemId: "m1",
+        nameSnapshot: "Pav Bhaji",
+        unitPriceSnapshot: "90",
+        modifiers: [{ nameSnapshot: "X" }],
+      },
+      menu,
+    ),
+    null,
+  );
+  assert.equal(
+    repeatSavedLine(
+      { menuItemId: "m1", nameSnapshot: "Pav Bhaji", unitPriceSnapshot: "90" },
+      undefined,
+    ),
+    null,
+  );
 });

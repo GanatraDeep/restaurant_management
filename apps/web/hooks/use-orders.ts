@@ -139,12 +139,14 @@ export interface OpenOrder {
   /** What the table has ordered so far (GET /orders?tableId=). */
   items?: {
     id: string;
+    menuItemId?: string;
     nameSnapshot: string;
     quantity: number;
+    unitPriceSnapshot?: string;
     lineTotal: string;
     status: string;
     kitchenNote?: string | null;
-    modifiers?: { nameSnapshot: string }[];
+    modifiers?: { modifierId?: string; nameSnapshot: string; priceAdjSnapshot?: string }[];
   }[];
 }
 
