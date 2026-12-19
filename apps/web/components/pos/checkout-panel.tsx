@@ -32,6 +32,7 @@ import { PaymentDetailsList } from "@/components/orders/payment-details";
 import { usePaymentSound } from "@/hooks/use-payment-sound";
 import { useBillPrint } from "@/hooks/use-kot-auto-print";
 import { formatCurrency } from "@/lib/format";
+import { groupOrderItems } from "@/lib/order-lines";
 import { publishDisplay } from "@/lib/customer-display";
 import { playPaymentReceived } from "@/lib/celebrate";
 import { buildUpiUri } from "@/lib/upi";
@@ -447,16 +448,14 @@ export function CheckoutPanel({
             {t("pos.itemsCount", { count: live!.items.filter((i) => i.status !== "CANCELLED").reduce((n, i) => n + i.quantity, 0) })}
           </summary>
           <ul className="mt-1.5 flex flex-col gap-1 text-sm">
-            {live!.items
-              .filter((i) => i.status !== "CANCELLED")
-              .map((i) => (
-                <li key={i.id} className="flex justify-between gap-3">
-                  <span className="min-w-0 text-foreground">
-                    {i.quantity} × {i.nameSnapshot}
-                  </span>
-                  <span className="shrink-0 tabular-nums text-muted-foreground">{formatCurrency(i.lineTotal)}</span>
-                </li>
-              ))}
+            {groupOrderItems(live!.items.filter((i) => i.status !== "CANCELLED")).map((g) => (
+              <li key={g.key} className="flex justify-between gap-3">
+                <span className="min-w-0 text-foreground">
+                  {g.quantity} × {g.nameSnapshot}
+                </span>
+                <span className="shrink-0 tabular-nums text-muted-foreground">{formatCurrency(g.lineTotal)}</span>
+              </li>
+            ))}
           </ul>
         </details>
       )}

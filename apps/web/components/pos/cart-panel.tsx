@@ -20,6 +20,7 @@ import type { OpenOrder } from "@/hooks/use-orders";
 import type { RestaurantTable } from "@/hooks/use-tables";
 import { api } from "@/lib/api";
 import { formatCurrency } from "@/lib/format";
+import { groupOrderItems } from "@/lib/order-lines";
 import { subtotalOf } from "@/lib/pricing-preview";
 import { useI18n } from "@/lib/i18n/context";
 
@@ -366,35 +367,48 @@ export function CartPanel({
             </thead>
             <tbody className="divide-y divide-border">
               {/* Already sent: read-only, with where it is in the kitchen. */}
-              {(existingOrder?.items ?? []).map((i) => {
-                const cancelled = i.status === "CANCELLED";
+              {groupOrderItems(existingOrder?.items ?? []).map((g) => {
+                const statusText = (st: string) => (ITEM_STATUS[st] ? t(`status.${st}`) : st);
+                // "Sent", or "2 Served · 2 Sent" when the rounds are at different stages.
+                const byStatus = new Map<string, number>();
+                for (const i of g.items) byStatus.set(i.status, (byStatus.get(i.status) ?? 0) + i.quantity);
+                const status =
+                  byStatus.size === 1
+                    ? statusText(g.items[0].status)
+                    : [...byStatus].map(([st, n]) => `${n} ${statusText(st)}`).join(" · ");
+                // The bin takes off the newest round that hasn't gone to the kitchen.
+                const removable = [...g.items].reverse().find((i) => i.status === "NEW" || i.status === "ACCEPTED");
                 return (
-                  <tr key={i.id} className={cancelled ? "text-muted-foreground line-through" : "text-foreground"}>
+                  <tr key={g.key} className={g.cancelled ? "text-muted-foreground line-through" : "text-foreground"}>
                     <td className="py-2 pr-2 align-top">
-                      <span className="block">{i.nameSnapshot}</span>
+                      <span className="block">{g.nameSnapshot}</span>
                       <span className="text-[11px] text-muted-foreground no-underline">
                         {[
-                          i.modifiers?.map((m) => m.nameSnapshot).join(", "),
-                          i.kitchenNote ? `“${i.kitchenNote}”` : null,
-                          ITEM_STATUS[i.status] ? t(`status.${i.status}`) : i.status,
+                          g.modifiers.map((m) => m.nameSnapshot).join(", "),
+                          g.kitchenNote ? `“${g.kitchenNote}”` : null,
+                          status,
                         ]
                           .filter(Boolean)
                           .join(" · ")}
                       </span>
                     </td>
-                    <td className="py-2 text-center align-top tabular-nums">{i.quantity}</td>
-                    <td className="py-2 text-right align-top tabular-nums">{formatCurrency(i.lineTotal)}</td>
+                    <td className="py-2 text-center align-top tabular-nums">{g.quantity}</td>
+                    <td className="py-2 text-right align-top tabular-nums">{formatCurrency(g.lineTotal)}</td>
                     {onRemoveItem && (
                       <td className="py-1 pl-1 text-right align-top">
-                        {(i.status === "NEW" || i.status === "ACCEPTED") && (
+                        {removable && (
                           <Button
                             type="button"
                             variant="ghost"
                             size="icon"
                             className="h-7 w-7 text-muted-foreground hover:text-destructive"
-                            aria-label={`Remove ${i.nameSnapshot} from the bill`}
-                            title="Remove this item from the bill"
-                            onClick={() => onRemoveItem(i)}
+                            aria-label={`Remove ${removable.nameSnapshot} from the bill`}
+                            title={
+                              g.items.length > 1
+                                ? `Remove the last ${removable.quantity} ${removable.nameSnapshot} from the bill`
+                                : "Remove this item from the bill"
+                            }
+                            onClick={() => onRemoveItem(removable)}
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </Button>
