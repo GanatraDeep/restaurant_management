@@ -23,7 +23,11 @@ export function Tip({
     <TooltipPrimitive.Root>
       <TooltipPrimitive.Trigger delay={150} render={children} />
       <TooltipPrimitive.Portal>
-        <TooltipPrimitive.Positioner side={side} sideOffset={6} className="isolate z-50">
+        <TooltipPrimitive.Positioner
+          side={side}
+          sideOffset={6}
+          className="isolate z-50"
+        >
           <TooltipPrimitive.Popup
             className={cn(
               "max-w-60 rounded-md bg-foreground px-2 py-1 text-xs font-medium text-background shadow-md",
