@@ -411,7 +411,15 @@ export function CartPanel({
                       ) : (
                         <div className="flex items-center justify-center gap-1">
                           {onLessItem && (
-                            <Tip label={removable ? `One less ${g.nameSnapshot}` : "The kitchen has started this — use Edit bill"}>
+                            <Tip
+                              label={
+                                !removable
+                                  ? "The kitchen has started this — use Edit bill"
+                                  : g.quantity <= 1
+                                    ? "Only one left — use the bin to remove it"
+                                    : `One less ${g.nameSnapshot}`
+                              }
+                            >
                               {/* A span keeps the tip working on a disabled button. */}
                               <span>
                                 <Button
@@ -419,8 +427,8 @@ export function CartPanel({
                                   size="icon"
                                   className="h-7 w-7"
                                   aria-label={`One less ${g.nameSnapshot}`}
-                                  disabled={!removable}
-                                  onClick={() => removable && onLessItem(removable)}
+                                  disabled={!removable || g.quantity <= 1}
+                                  onClick={() => removable && g.quantity > 1 && onLessItem(removable)}
                                 >
                                   <Minus className="h-3 w-3" />
                                 </Button>

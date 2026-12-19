@@ -35,12 +35,13 @@ import {
   useAcceptOrder,
   useOrder,
   useUpdateOrderItem,
+  useRemoveOrderItem,
   type CreatedOrder,
   type OpenOrder,
 } from "@/hooks/use-orders";
 import { useFloors, type RestaurantTable } from "@/hooks/use-tables";
 import { api, ApiError } from "@/lib/api";
-import { correctionMessage, openCorrectionKotPrint, openOrderTicketsPrint } from "@/lib/print";
+import { correctionMessage, openCorrectionKotPrint, openOrderTicketsPrint, type KitchenCorrection } from "@/lib/print";
 import { formatCurrency } from "@/lib/format";
 import { repeatSavedLine } from "@/lib/order-lines";
 import { cn } from "@/lib/utils";
@@ -205,16 +206,13 @@ function PosPageInner() {
   // "−" on a saved line: one fewer on that round; the last one goes through
   // the remove dialog (with a reason), as the bin does.
   const updateOrderItem = useUpdateOrderItem(branchId);
+  const removeOrderItem = useRemoveOrderItem(branchId);
   const lessSaved = (item: NonNullable<OpenOrder["items"]>[number]) => {
     if (!existingOrder) return;
-    if (item.quantity <= 1) {
-      setRemoveItem(item);
-      return;
-    }
-    updateOrderItem.mutate(
-      { orderId: existingOrder.id, itemId: item.id, quantity: item.quantity - 1 },
-      {
-        onSuccess: (res) => {
+    // − is just a quantity change: it never asks for a reason (only the bin does). The button is
+    // disabled when one is left, so a round of 1 here means other rounds of the dish remain.
+    const done = {
+      onSuccess: (res: { kitchenCorrection?: KitchenCorrection | null }) => {
           const c = res.kitchenCorrection;
           if (c && branchId) {
             // The kitchen's paper KOT is now wrong: offer a correction slip, never print it unasked.
@@ -222,12 +220,16 @@ function PosPageInner() {
               action: { label: "Print correction KOT", onClick: () => void openCorrectionKotPrint(existingOrder.id, branchId, c) },
             });
           } else {
-            toast.success(`${item.nameSnapshot}: ${item.quantity} → ${item.quantity - 1}`);
+            toast.success(`One less ${item.nameSnapshot}`);
           }
-        },
-        onError: (err) => toast.error(err instanceof ApiError ? err.message : "Could not change the quantity"),
       },
-    );
+      onError: (err: unknown) => toast.error(err instanceof ApiError ? err.message : "Could not change the quantity"),
+    };
+    if (item.quantity <= 1) {
+      removeOrderItem.mutate({ orderId: existingOrder.id, itemId: item.id }, done);
+    } else {
+      updateOrderItem.mutate({ orderId: existingOrder.id, itemId: item.id, quantity: item.quantity - 1 }, done);
+    }
   };
 
   const handleSelect = (item: MenuItem) => {
