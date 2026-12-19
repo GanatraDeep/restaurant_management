@@ -17,6 +17,7 @@ import { ReasonDialog } from "@/components/orders/reason-dialog";
 import { hasPermission, useCurrentUser } from "@/hooks/use-auth";
 import { useAcceptOrder, useOrder, useRejectOrder } from "@/hooks/use-orders";
 import { formatCurrency } from "@/lib/format";
+import { groupOrderItems } from "@/lib/order-lines";
 import { cn } from "@/lib/utils";
 
 const CANCEL_SOURCE_LABEL = {
@@ -104,8 +105,8 @@ export function OrderDetailDialog({
                 Items
               </div>
               <div className="flex flex-col divide-y divide-border rounded-lg border border-border">
-                {order.items.map((item) => (
-                  <div key={item.id} className="flex items-center justify-between gap-2 px-3 py-2">
+                {groupOrderItems(order.items).map((item) => (
+                  <div key={item.key} className="flex items-center justify-between gap-2 px-3 py-2">
                     <div className="flex flex-col">
                       <span className="font-medium text-foreground">
                         {item.quantity}× {item.nameSnapshot}

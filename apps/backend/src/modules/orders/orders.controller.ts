@@ -65,6 +65,7 @@ import {
 import { OrdersService } from './orders.service';
 import { buildKotHtml } from './kot.html';
 import { buildReceiptHtml } from './receipt.html';
+import { mergeBillLines } from './bill-lines';
 import { buildInvoicePageHtml } from './invoice-page.html';
 import { randomBytes } from 'node:crypto';
 import { VerifactuService } from '../verifactu/verifactu.service';
@@ -123,17 +124,20 @@ function toEscposOrder(
     loyaltyDiscountAmount: Number(order.loyaltyDiscountAmount),
     totalAmount: Number(order.totalAmount),
     ...overrides,
-    items: order.items.map((item) => ({
-      nameSnapshot: item.nameSnapshot,
-      quantity: item.quantity,
-      unitPriceSnapshot: Number(item.unitPriceSnapshot),
-      lineTotal: Number(item.lineTotal),
-      taxRateSnapshot: Number(item.taxRateSnapshot),
-      modifiers: item.modifiers.map((m) => ({
-        nameSnapshot: m.nameSnapshot,
-        priceAdjSnapshot: Number(m.priceAdjSnapshot),
+    // The same dish ordered in another round reads as one line on the bill.
+    items: mergeBillLines(
+      order.items.map((item) => ({
+        nameSnapshot: item.nameSnapshot,
+        quantity: item.quantity,
+        unitPriceSnapshot: Number(item.unitPriceSnapshot),
+        lineTotal: Number(item.lineTotal),
+        taxRateSnapshot: Number(item.taxRateSnapshot),
+        modifiers: item.modifiers.map((m) => ({
+          nameSnapshot: m.nameSnapshot,
+          priceAdjSnapshot: Number(m.priceAdjSnapshot),
+        })),
       })),
-    })),
+    ),
     payments: order.payments.map((p) => ({
       method: p.method,
       amount: Number(p.amount),
