@@ -4,6 +4,7 @@ import {
   Body,
   Controller,
   ForbiddenException,
+  BadRequestException,
   NotFoundException,
   Get,
   Param,
@@ -625,6 +626,46 @@ export class OrdersController {
       // ?paper=58 from the device's printing setting.
       fitPaper(html, paperOf(res.req.query.paper)),
     );
+  }
+
+  // Correction slip after − / remove on a dish the kitchen already has on a
+  // printed KOT. Only printed when staff tap "Print correction KOT"; the POS
+  // passes what the change response said.
+  @Auth('orders.create')
+  @Get(':id/kot-correction')
+  async kotCorrection(
+    @CurrentUser() user: SessionUser,
+    @Query('branchId') branchId: string,
+    @Param('id') id: string,
+    @Query('item') item: string,
+    @Query('from') from: string,
+    @Query('to') to: string,
+    @Res() res: Response,
+    @Query('note') note?: string,
+    @Query('kot') kot?: string,
+    @Query('station') station?: string,
+  ) {
+    await this.branchAccess.assertAccess(user.restaurantId, branchId);
+    const count = (v: string | undefined) => {
+      const n = Number(v);
+      return Number.isInteger(n) && n >= 0 && n <= 999 ? n : null;
+    };
+    const [a, b] = [count(from), count(to)];
+    const name = String(item ?? '')
+      .trim()
+      .slice(0, 120);
+    if (!name || a === null || b === null || b >= a) {
+      throw new BadRequestException('Nothing to correct');
+    }
+    const html = await this.kotPrint.correctionHtml(branchId, id, {
+      itemName: name,
+      note: note ? String(note).slice(0, 200) : null,
+      from: a,
+      to: b,
+      kotNo: count(kot) || null,
+      stationName: station ? String(station).slice(0, 60) : null,
+    });
+    res.type('html').send(fitPaper(html, paperOf(res.req.query.paper)));
   }
 
   // --- Direct-USB thermal printing (ESC/POS) ---------------------------------

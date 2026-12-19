@@ -167,6 +167,27 @@ export class KotPrintService {
     return stationPages(kots, slip, !!station);
   }
 
+  /** The correction slip for one of this branch's orders (see correctionKotHtml). */
+  async correctionHtml(
+    branchId: string,
+    orderId: string,
+    c: Parameters<typeof correctionKotHtml>[1],
+  ) {
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, branchId },
+      select: {
+        orderNumber: true,
+        type: true,
+        table: { select: { name: true, number: true } },
+        branch: {
+          select: { name: true, restaurant: { select: { timezone: true } } },
+        },
+      },
+    });
+    if (!order) throw new NotFoundException('Order not found');
+    return correctionKotHtml(order, c);
+  }
+
   /**
    * Which station slips "Print KOT" would print right now (same choice as
    * orderKotHtml) and each station's printer, so the desktop app can send
@@ -726,3 +747,61 @@ export const NO_KOT_PAGE = `<!doctype html><html><head><meta charset="utf-8"><me
 
 /** Counter slip with nothing on it: the browser / desktop app skip printing. */
 export const NO_COUNTER_PAGE = `<!doctype html><html><head><meta charset="utf-8"><meta name="fc-noprint" content="1"><title>No counter items</title></head><body data-noprint="1"><p>Nothing on this order is served from the counter.</p></body></html>`;
+
+/** A saved line the kitchen already has on a printed KOT, after − or remove. */
+export interface KitchenCorrection {
+  itemName: string;
+  /** Add-ons and kitchen note, as on the KOT. */
+  note: string | null;
+  from: number;
+  to: number;
+  kotNo: number | null;
+  stationId: string | null;
+  stationName: string | null;
+  printerName: string | null;
+}
+
+/**
+ * The correction slip: the KOT layout with a CORRECTION heading, the dish,
+ * "was 2, now 1" and the change as a negative quantity. Never printed on its
+ * own; staff choose to print it from the POS.
+ */
+export function correctionKotHtml(
+  order: {
+    orderNumber: string;
+    type: string;
+    table: { name: string | null; number: string } | null;
+    branch: { name: string; restaurant: { timezone: string } };
+  },
+  c: Pick<
+    KitchenCorrection,
+    'itemName' | 'note' | 'from' | 'to' | 'kotNo' | 'stationName'
+  >,
+  now: Date = new Date(),
+): string {
+  const change =
+    c.to === 0 ? `CANCEL (was ${c.from})` : `Was ${c.from}, now ${c.to}`;
+  return buildKotHtml({
+    branchName: order.branch.name,
+    timeZone: order.branch.restaurant.timezone,
+    heading: `CORRECTION${c.kotNo ? ` · KOT - ${c.kotNo}` : ''}`,
+    ticket: c.stationName
+      ? { number: '', station: c.stationName, reprint: 0, kotNo: null }
+      : undefined,
+    order: {
+      orderNumber: order.orderNumber,
+      type: order.type,
+      createdAt: now,
+      table: order.table ? { label: tableLabel(order.table) } : null,
+      customer: null,
+      items: [
+        {
+          nameSnapshot: c.itemName,
+          quantity: c.to - c.from,
+          kitchenNote: [c.note, change].filter(Boolean).join(' · '),
+          modifiers: [],
+        },
+      ],
+    },
+  });
+}

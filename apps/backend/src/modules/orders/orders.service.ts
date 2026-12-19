@@ -53,6 +53,7 @@ import {
 import type { TaxMode } from '@nodedr-restaurant/types';
 import { VerifactuService } from '../verifactu/verifactu.service';
 import { LoyaltyService } from '../loyalty/loyalty.service';
+import type { KitchenCorrection } from './kot-print.service';
 import { earnKind } from '../loyalty/loyalty-rules';
 import { itemVariants } from '../menu/menu-variants';
 import { finishKitchenTickets } from '../kds/finish-kitchen';
@@ -97,9 +98,18 @@ export class OrdersService {
       where: { branchId, status: 'OPEN', ...(tableId ? { tableId } : {}) },
       include: {
         table: true,
-        // Options too, so the POS can show what the table has ordered so far.
+        // Options too, so the POS can show what the table has ordered so far
+        // (and "+" can order one more of exactly the same line).
         items: {
-          include: { modifiers: { select: { nameSnapshot: true } } },
+          include: {
+            modifiers: {
+              select: {
+                modifierId: true,
+                nameSnapshot: true,
+                priceAdjSnapshot: true,
+              },
+            },
+          },
         },
         customer: true,
         // Paid lines, so the POS knows which saved orders can still be cancelled.
@@ -1341,6 +1351,60 @@ export class OrdersService {
     }
   }
 
+  /**
+   * The kitchen already has this line on a printed KOT: what a correction
+   * slip should say if staff choose to print one. Null when no printed
+   * ticket had it (the change shows on the Kitchen Display by itself).
+   */
+  private async kitchenCorrection(
+    item: {
+      id: string;
+      nameSnapshot: string;
+      quantity: number;
+      kitchenNote: string | null;
+    },
+    to: number,
+  ): Promise<KitchenCorrection | null> {
+    const ki = await this.prisma.kotItem.findFirst({
+      where: {
+        orderItemId: item.id,
+        kot: {
+          printedCount: { gt: 0 },
+          status: { notIn: ['CANCELLED', 'REJECTED'] },
+        },
+      },
+      orderBy: { kot: { createdAt: 'desc' } },
+      select: {
+        kot: {
+          select: {
+            kotNo: true,
+            stationId: true,
+            station: { select: { name: true, printerName: true } },
+          },
+        },
+      },
+    });
+    if (!ki) return null;
+    const mods = await this.prisma.orderItemModifier.findMany({
+      where: { orderItemId: item.id },
+      select: { nameSnapshot: true },
+    });
+    const note = [
+      ...mods.map((m) => m.nameSnapshot),
+      ...(item.kitchenNote ? [item.kitchenNote] : []),
+    ].join(', ');
+    return {
+      itemName: item.nameSnapshot,
+      note: note || null,
+      from: item.quantity,
+      to,
+      kotNo: ki.kot.kotNo,
+      stationId: ki.kot.stationId,
+      stationName: ki.kot.station?.name ?? null,
+      printerName: ki.kot.station?.printerName ?? null,
+    };
+  }
+
   async updateOrderItem(
     branchId: string,
     orderId: string,
@@ -1357,6 +1421,7 @@ export class OrdersService {
       );
     }
     if (dto.quantity === item.quantity) return this.getOrder(branchId, orderId);
+    const kitchenCorrection = await this.kitchenCorrection(item, dto.quantity);
 
     await this.prisma.$transaction(async (tx) => {
       await this.assertLineNotStarted(tx, itemId);
@@ -1386,7 +1451,10 @@ export class OrdersService {
         reason: dto.reason ?? null,
       },
     });
-    return this.getOrder(branchId, orderId);
+    return {
+      ...(await this.getOrder(branchId, orderId)),
+      kitchenCorrection,
+    };
   }
 
   async removeOrderItem(
@@ -1405,6 +1473,9 @@ export class OrdersService {
         'This is the only item - cancel the order instead',
       );
     }
+
+    // Before the delete: which printed KOT had it (its ticket may be emptied).
+    const kitchenCorrection = await this.kitchenCorrection(item, 0);
 
     await this.prisma.$transaction(async (tx) => {
       await this.assertLineNotStarted(tx, itemId);
@@ -1438,7 +1509,10 @@ export class OrdersService {
         reason,
       },
     });
-    return this.getOrder(branchId, orderId);
+    return {
+      ...(await this.getOrder(branchId, orderId)),
+      kitchenCorrection,
+    };
   }
 
   async previewDiscount(
