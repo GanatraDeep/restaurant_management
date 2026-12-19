@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useRemoveOrderItem } from "@/hooks/use-orders";
 import { ApiError } from "@/lib/api";
+import { correctionMessage, openCorrectionKotPrint } from "@/lib/print";
 
 const REASONS = ["Guest changed mind", "Wrong item", "Out of stock"];
 
@@ -46,8 +47,17 @@ export function RemoveItemDialog({
     remove.mutate(
       { orderId, itemId: item.id, reason: reason.trim() || undefined, keepOpen: onlyItem },
       {
-        onSuccess: () => {
-          toast.success(`${item.nameSnapshot} removed from the bill`);
+        onSuccess: (res) => {
+          const c = res.kitchenCorrection;
+          if (c && branchId) {
+            // Stays up long enough to tap; nothing prints unless staff ask.
+            toast(correctionMessage(c), {
+              duration: 20000,
+              action: { label: "Print correction KOT", onClick: () => void openCorrectionKotPrint(orderId, branchId, c) },
+            });
+          } else {
+            toast.success(`${item.nameSnapshot} removed from the bill`);
+          }
           close(false);
         },
         onError: (err) => toast.error(err instanceof ApiError ? err.message : "Could not remove the item"),

@@ -363,3 +363,48 @@ export function openTicketPrint(ticketId: string, branchId: string, printer?: st
 export function openSampleKotPrint() {
   printPage(`/api/v1/orders/print/sample-kot`, "kot");
 }
+
+/**
+ * The kitchen already has a dish on a printed KOT and staff lowered or
+ * removed it: what a correction slip would say (from the change response).
+ */
+export interface KitchenCorrection {
+  itemName: string;
+  note: string | null;
+  from: number;
+  to: number;
+  kotNo: number | null;
+  stationId: string | null;
+  stationName: string | null;
+  printerName: string | null;
+}
+
+/** "Butter Chicken: 2 → 1. KOT 23 in the kitchen still says 2." */
+export function correctionMessage(c: KitchenCorrection): string {
+  const kot = c.kotNo ? `KOT ${c.kotNo}` : "The KOT";
+  return c.to === 0
+    ? `${c.itemName} removed. ${kot} in the kitchen still has ${c.from}.`
+    : `${c.itemName}: ${c.from} → ${c.to}. ${kot} in the kitchen still says ${c.from}.`;
+}
+
+/**
+ * Prints a correction slip ("CORRECTION · KOT 23 — Butter Chicken −1") on
+ * the kitchen printer, or the dish's own station printer when it has one.
+ * Only when staff ask for it.
+ */
+export function openCorrectionKotPrint(orderId: string, branchId: string, c: KitchenCorrection) {
+  const q = new URLSearchParams({
+    branchId,
+    item: c.itemName,
+    from: String(c.from),
+    to: String(c.to),
+    ...(c.note ? { note: c.note } : {}),
+    ...(c.kotNo ? { kot: String(c.kotNo) } : {}),
+    ...(c.stationName ? { station: c.stationName } : {}),
+  });
+  return printPage(
+    `/api/v1/orders/${orderId}/kot-correction?${q.toString()}`,
+    "kot",
+    hasStationPrinters() ? c.printerName : null,
+  );
+}

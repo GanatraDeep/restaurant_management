@@ -21,6 +21,7 @@ import {
   useUpdateOrderItem,
 } from "@/hooks/use-orders";
 import { useFloors } from "@/hooks/use-tables";
+import { correctionMessage, openCorrectionKotPrint, type KitchenCorrection } from "@/lib/print";
 import { ApiError } from "@/lib/api";
 import { formatCurrency } from "@/lib/format";
 
@@ -46,6 +47,14 @@ export function EditBillDialog({
   const updateItem = useUpdateOrderItem(branchId);
   const removeItem = useRemoveOrderItem(branchId);
   const { note, clear: clearNote, toast } = useNoteToast();
+  // The kitchen's paper KOT is now wrong: offer a correction slip (never printed unasked).
+  const offerCorrection = (c: KitchenCorrection | null | undefined) => {
+    if (!c || !branchId) return false;
+    toast.info(correctionMessage(c), {
+      action: { label: "Print correction KOT", onClick: () => void openCorrectionKotPrint(orderId, branchId, c) },
+    });
+    return true;
+  };
   const [removing, setRemoving] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -130,7 +139,7 @@ export function EditBillDialog({
                             setError(null);
                             updateItem.mutate(
                               { orderId, itemId: item.id, quantity: item.quantity - 1 },
-                              { onError: fail },
+                              { onSuccess: (res) => offerCorrection(res.kitchenCorrection), onError: fail },
                             );
                           }}
                         >
@@ -161,8 +170,10 @@ export function EditBillDialog({
                           removeItem.mutate(
                             { orderId, itemId: item.id, reason: reason.trim() || undefined },
                             {
-                              onSuccess: () => {
-                                toast.success(`${item.nameSnapshot} removed from the bill`);
+                              onSuccess: (res) => {
+                                if (!offerCorrection(res.kitchenCorrection)) {
+                                  toast.success(`${item.nameSnapshot} removed from the bill`);
+                                }
                                 setRemoving(null);
                               },
                               onError: fail,

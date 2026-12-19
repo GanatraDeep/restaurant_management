@@ -40,7 +40,7 @@ import {
 } from "@/hooks/use-orders";
 import { useFloors, type RestaurantTable } from "@/hooks/use-tables";
 import { api, ApiError } from "@/lib/api";
-import { openOrderTicketsPrint } from "@/lib/print";
+import { correctionMessage, openCorrectionKotPrint, openOrderTicketsPrint } from "@/lib/print";
 import { formatCurrency } from "@/lib/format";
 import { repeatSavedLine } from "@/lib/order-lines";
 import { cn } from "@/lib/utils";
@@ -214,7 +214,17 @@ function PosPageInner() {
     updateOrderItem.mutate(
       { orderId: existingOrder.id, itemId: item.id, quantity: item.quantity - 1 },
       {
-        onSuccess: () => toast.success(`${item.nameSnapshot}: ${item.quantity} → ${item.quantity - 1}`),
+        onSuccess: (res) => {
+          const c = res.kitchenCorrection;
+          if (c && branchId) {
+            // The kitchen's paper KOT is now wrong: offer a correction slip, never print it unasked.
+            toast.info(correctionMessage(c), {
+              action: { label: "Print correction KOT", onClick: () => void openCorrectionKotPrint(existingOrder.id, branchId, c) },
+            });
+          } else {
+            toast.success(`${item.nameSnapshot}: ${item.quantity} → ${item.quantity - 1}`);
+          }
+        },
         onError: (err) => toast.error(err instanceof ApiError ? err.message : "Could not change the quantity"),
       },
     );

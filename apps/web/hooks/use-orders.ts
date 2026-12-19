@@ -10,6 +10,7 @@ import type {
 } from "@nodedr-restaurant/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Customer } from "@/hooks/use-customers";
+import type { KitchenCorrection } from "@/lib/print";
 import { api } from "@/lib/api";
 
 export interface CreatedOrder {
@@ -383,7 +384,7 @@ export function useUpdateOrderItem(branchId: string | null) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ orderId, itemId, quantity }: { orderId: string; itemId: string; quantity: number }) =>
-      api.patch<OrderDetail>(`/orders/${orderId}/items/${itemId}?branchId=${branchId}`, { quantity }),
+      api.patch<OrderDetail & { kitchenCorrection?: KitchenCorrection | null }>(`/orders/${orderId}/items/${itemId}?branchId=${branchId}`, { quantity }),
     onSuccess: () => invalidateBillViews(queryClient, branchId),
   });
 }
@@ -392,7 +393,7 @@ export function useRemoveOrderItem(branchId: string | null) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ orderId, itemId, reason, keepOpen }: { orderId: string; itemId: string; reason?: string; keepOpen?: boolean }) =>
-      api.post<OrderDetail>(`/orders/${orderId}/items/${itemId}/remove?branchId=${branchId}`, { reason, keepOpen }),
+      api.post<OrderDetail & { kitchenCorrection?: KitchenCorrection | null }>(`/orders/${orderId}/items/${itemId}/remove?branchId=${branchId}`, { reason, keepOpen }),
     onSuccess: () => invalidateBillViews(queryClient, branchId),
   });
 }
