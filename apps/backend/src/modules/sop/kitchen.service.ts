@@ -207,6 +207,9 @@ export class KitchenService {
         packaging: json(packaging),
         costExtras: json(costExtras),
         ...(dto.menuPrice !== undefined ? { menuPrice: dto.menuPrice } : {}),
+        ...(dto.soldPerMonth !== undefined
+          ? { soldPerMonth: dto.soldPerMonth }
+          : {}),
       },
     });
     return { ...updated, cost: dishCost(updated) };
@@ -225,6 +228,7 @@ export class KitchenService {
           categoryId: true,
           variants: true,
           menuPrice: true,
+          soldPerMonth: true,
           ingredients: true,
           accompaniments: true,
           packaging: true,
@@ -242,6 +246,7 @@ export class KitchenService {
           title: s.title,
           categoryId: s.categoryId,
           menuPrice: price,
+          soldPerMonth: s.soldPerMonth,
           variants: variants.map((v) => {
             const cost = dishCost(s, v);
             return {

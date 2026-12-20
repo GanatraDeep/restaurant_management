@@ -2,11 +2,14 @@
 
 import { Plus, Save, Settings2, X } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useMemo, useState } from "react";
 import { toast } from "sonner";
 import type { SopCostSettingsDto } from "@nodedr-restaurant/types";
 import { EmptyState, KitchenHeader, useBi } from "@/components/kitchen/kit";
 import { ExcelButton } from "@/components/kitchen/excel-dialog";
+import { MenuEngineering } from "@/components/kitchen/menu-engineering";
+import { RateBook } from "@/components/kitchen/rate-book";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -68,7 +71,7 @@ function SettingsDialog({ initial, onClose }: { initial: SopCostSettingsDto; onC
   );
 }
 
-export default function CostingPage() {
+function CostingView() {
   const { data: me } = useCurrentUser();
   const manager = hasPermission(me?.user, "sop.manage");
   const { data, isLoading } = useCostOverview(manager);
@@ -78,6 +81,11 @@ export default function CostingPage() {
   const [variant, setVariant] = useState("");
   const [sort, setSort] = useState<"pct" | "name" | "missing">("pct");
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // Tabs: the dish list, the rate book (rates, suppliers, history), menu engineering.
+  const router = useRouter();
+  const params = useSearchParams();
+  const tab = (["rates", "engineering"].includes(params.get("tab") ?? "") ? params.get("tab") : "dishes") as "dishes" | "rates" | "engineering";
+  const setTab = (t: string) => router.replace(t === "dishes" ? "/sop/costing" : `/sop/costing?tab=${t}`, { scroll: false });
   const target = data?.settings.foodCostTarget ?? 28;
 
   const rows = useMemo(() => {
@@ -106,6 +114,26 @@ export default function CostingPage() {
         icon="costing"
         actions={<><ExcelButton scope="costing" label="Rates in Excel" /><Button size="sm" variant="outline" className="gap-1.5" onClick={() => setSettingsOpen(true)}><Settings2 className="h-4 w-4" /> Target & channels</Button></>} />
 
+      <div role="tablist" aria-label="Costing views" className="-mx-4 flex gap-1.5 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+        {(
+          [
+            ["dishes", "Dishes"],
+            ["rates", "Rate book"],
+            ["engineering", "Menu engineering"],
+          ] as const
+        ).map(([k, label]) => (
+          <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn("shrink-0 rounded-full border px-4 py-1.5 text-sm font-semibold", tab === k ? "border-[#AD4670] bg-[#AD4670] text-white" : "border-border bg-secondary text-muted-foreground")}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "rates" ? (
+        <RateBook />
+      ) : tab === "engineering" ? (
+        isLoading || !data ? <Skeleton className="h-60 rounded-xl" /> : <MenuEngineering data={data} />
+      ) : (
+      <>
       <div className="grid grid-cols-3 gap-2">
         {[
           ["Dishes costed", `${priced.length}/${rows.length}`],
@@ -176,7 +204,18 @@ export default function CostingPage() {
       <p className="text-xs text-muted-foreground">
         Food cost % counts ingredients, accompaniments, packaging and other per-plate costs — not labour, rent or gas bills. The channel columns show menu price minus commission minus cost to make.
       </p>
+      </>
+      )}
       {settingsOpen && data && <SettingsDialog initial={data.settings} onClose={() => setSettingsOpen(false)} />}
     </div>
+  );
+}
+
+// The tab lives in the URL (?tab=rates), which needs a Suspense boundary.
+export default function CostingPage() {
+  return (
+    <Suspense>
+      <CostingView />
+    </Suspense>
   );
 }

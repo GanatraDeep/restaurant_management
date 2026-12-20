@@ -37,6 +37,7 @@ import {
   assertValidAudioSignature,
   audioUploadOptions,
 } from './audio-upload.config';
+import { RatesService } from './rates.service';
 import { SopService } from './sop.service';
 
 function parse<T>(schema: ZodType<T>, body: unknown): T {
@@ -57,6 +58,7 @@ export class SopController {
   constructor(
     private readonly sop: SopService,
     private readonly branchAccess: BranchAccessService,
+    private readonly rates: RatesService,
   ) {}
 
   private branch(u: SessionUser, branchId: string) {
@@ -123,8 +125,14 @@ export class SopController {
 
   @Auth('sop.manage')
   @Post('sops')
-  create(@CurrentUser() u: SessionUser, @Body() body: unknown) {
-    return this.sop.createSop(u.restaurantId, u, parse(sopSchema, body));
+  async create(@CurrentUser() u: SessionUser, @Body() body: unknown) {
+    const out = await this.sop.createSop(
+      u.restaurantId,
+      u,
+      parse(sopSchema, body),
+    );
+    await this.rates.record(u.restaurantId, 'DISH', u.name);
+    return out;
   }
 
   @Auth('sop.view')
@@ -140,12 +148,19 @@ export class SopController {
 
   @Auth('sop.manage')
   @Patch('sops/:id')
-  update(
+  async update(
     @CurrentUser() u: SessionUser,
     @Param('id') id: string,
     @Body() body: unknown,
   ) {
-    return this.sop.updateSop(u.restaurantId, u, id, parse(sopSchema, body));
+    const out = await this.sop.updateSop(
+      u.restaurantId,
+      u,
+      id,
+      parse(sopSchema, body),
+    );
+    await this.rates.record(u.restaurantId, 'DISH', u.name);
+    return out;
   }
 
   @Auth('sop.manage')

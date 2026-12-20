@@ -5,6 +5,7 @@ import type {
   CommunityMemberDto,
   CommunityModeDto,
   CommunityTopicDto,
+  IngredientRateDto,
   KitchenGuideDto,
   KitchenLogDto,
   LText,
@@ -58,6 +59,7 @@ export interface CostOverview {
     title: LText;
     categoryId: string | null;
     menuPrice: number | null;
+    soldPerMonth: number | null;
     variants: {
       variant: string;
       total: number | null;
@@ -110,6 +112,46 @@ export const usePhotoLog = (enabled: boolean) =>
 export const useCostOverview = (enabled: boolean) =>
   useQuery({ queryKey: ["sop", "costing"], queryFn: () => api.get<CostOverview>("/sop/costing"), enabled });
 
+export interface RateRow {
+  key: string;
+  name: string;
+  /** kg | L | pc */
+  basis: string;
+  rate: number | null;
+  min: number | null;
+  max: number | null;
+  /** Dishes use different rates for it. */
+  varies: boolean;
+  dishes: { id: string; title: string }[];
+  /** Dishes that cost it in another unit (per piece vs per kg) — the book leaves these alone. */
+  otherUnit: { id: string; title: string }[];
+  vendor: { id: string; name: string; phone: string | null } | null;
+  changedAt: string | null;
+  previousRate: number | null;
+  changePct: number | null;
+}
+
+export interface RateChangeRow {
+  id: string;
+  rate: string;
+  basis: string;
+  vendorName: string | null;
+  source: "DISH" | "EXCEL" | "RATE_BOOK" | "FIRST_SEEN";
+  note: string | null;
+  byName: string | null;
+  at: string;
+}
+
+export const useRateBook = (enabled: boolean) =>
+  useQuery({ queryKey: ["sop", "rates"], queryFn: () => api.get<RateRow[]>("/sop/rates"), enabled });
+
+export const useRateHistory = (name: string | null) =>
+  useQuery({
+    queryKey: ["sop", "rates", "history", name],
+    queryFn: () => api.get<RateChangeRow[]>(`/sop/rates/history?name=${encodeURIComponent(name ?? "")}`),
+    enabled: !!name,
+  });
+
 export const useCostSettings = (enabled: boolean) =>
   useQuery({ queryKey: ["sop", "costing", "settings"], queryFn: () => api.get<SopCostSettingsDto>("/sop/costing/settings"), enabled });
 
@@ -141,6 +183,7 @@ export function useKitchenActions(branchId: string | null) {
     ),
     deletePhoto: useM((id: string) => api.delete(`/sop/photos/${id}`)),
     patchCost: useM((v: { id: string; dto: Partial<SopCostPatchDto> }) => api.patch(`/sop/sops/${v.id}/cost`, v.dto)),
+    setRate: useM((dto: IngredientRateDto) => api.put<{ dishes: number }>("/sop/rates", dto)),
     saveCostSettings: useM((dto: SopCostSettingsDto) => api.put<SopCostSettingsDto>("/sop/costing/settings", dto)),
     importFile: useM((file: File) => api.upload<ImportResult>(`/sop/import?${q(branchId)}`, file)),
   };

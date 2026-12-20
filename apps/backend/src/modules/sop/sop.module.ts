@@ -9,6 +9,7 @@ import { CommunityService } from './community.service';
 import { KitchenController } from './kitchen.controller';
 import { KitchenService } from './kitchen.service';
 import { KitchenSheetsService } from './kitchen-sheets.service';
+import { RatesService } from './rates.service';
 
 @Module({
   imports: [NotificationsModule],
@@ -23,6 +24,7 @@ import { KitchenSheetsService } from './kitchen-sheets.service';
     KitchenService,
     KitchenSheetsService,
     CommunityService,
+    RatesService,
     BranchAccessService,
     BranchTimeService,
   ],

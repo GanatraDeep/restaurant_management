@@ -94,6 +94,8 @@ model Restaurant {
   vendors              Vendor[]
   communityMembers     CommunityMember[]
   communityTopics      CommunityTopic[]
+  ingredientRates      IngredientRate[]
+  ingredientRateChanges IngredientRateChange[]
   /// Owner's Community choice: null (not chosen yet) | PERSONAL | COMMUNITY.
   communityMode        String?
   /// RasoiOS costing: food cost target (% of menu price) and sales channels
@@ -2787,6 +2789,8 @@ model Sop {
   variantMedia    Json         @default("{}")
   /// Other costs per plate: [{ label, amount }].
   costExtras      Json         @default("[]")
+  /// Plates sold in a typical month (entered by managers) — menu engineering.
+  soldPerMonth    Int?
   sortOrder       Int          @default(0)
 
   versions SopVersion[]
@@ -2897,6 +2901,8 @@ model Vendor {
   createdAt     DateTime   @default(now())
   updatedAt     DateTime   @updatedAt
 
+  ingredientRates IngredientRate[]
+
   @@index([restaurantId, category])
   @@map("vendors")
 }
@@ -2939,6 +2945,47 @@ model CommunityTopic {
 
   @@index([restaurantId, sortOrder])
   @@map("community_topics")
+}
+
+/// Rate book: one row per ingredient (matched by English name across dishes) —
+/// its last recorded rate and the Directory vendor it is bought from.
+model IngredientRate {
+  id           String     @id @default(cuid())
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  /// Lower-case English name, the match key.
+  nameKey      String
+  name         String
+  /// kg | L | pc
+  basis        String
+  rate         Decimal?   @db.Decimal(12, 2)
+  vendorId     String?
+  vendor       Vendor?    @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@unique([restaurantId, nameKey])
+  @@map("ingredient_rates")
+}
+
+/// Every change of an ingredient's rate, dated — to see cost creep and re-price with evidence.
+model IngredientRateChange {
+  id           String     @id @default(cuid())
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  nameKey      String
+  rate         Decimal    @db.Decimal(12, 2)
+  basis        String
+  /// Vendor name at the time (kept even if the vendor is deleted later).
+  vendorName   String?
+  /// DISH | EXCEL | RATE_BOOK | FIRST_SEEN
+  source       String
+  note         String?
+  byName       String?
+  at           DateTime   @default(now())
+
+  @@index([restaurantId, nameKey, at])
+  @@map("ingredient_rate_changes")
 }
 
 model SopVersion {

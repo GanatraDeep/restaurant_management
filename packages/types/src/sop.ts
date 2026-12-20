@@ -321,6 +321,8 @@ export type SopCostSettingsDto = z.infer<typeof sopCostSettingsSchema>;
 /** Patch only the costing bits of a dish (rates, exact amounts, extra costs). */
 export const sopCostPatchSchema = z.object({
   menuPrice: z.number().min(0).max(1_000_000).nullable().optional(),
+  /** Plates sold in a typical month — for menu engineering (popularity). */
+  soldPerMonth: z.number().int().min(0).max(1_000_000).nullable().optional(),
   ingredients: z
     .array(
       z.object({
@@ -338,6 +340,30 @@ export const sopCostPatchSchema = z.object({
   costExtras: z.array(sopCostExtraSchema).max(20).optional(),
 });
 export type SopCostPatchDto = z.infer<typeof sopCostPatchSchema>;
+
+// ---------------------------------------------------------------- Rate book
+
+/** Where a rate change came from: a dish page, an Excel upload, or the rate book. */
+export const RATE_SOURCES = ["DISH", "EXCEL", "RATE_BOOK", "FIRST_SEEN"] as const;
+
+/**
+ * Set one ingredient's rate in every dish that uses it, and/or which
+ * Directory vendor it is bought from. Matched by English name.
+ */
+export const ingredientRateSchema = z.object({
+  name: s(120).min(1, "Enter the ingredient"),
+  /** ₹ per kg / litre / piece; omit to keep the dishes' rates as they are. */
+  rate: z.number().min(0).max(10_000_000).nullable().optional(),
+  /** Directory vendor; null unlinks, omit keeps. */
+  vendorId: z.string().max(40).nullable().optional(),
+  note: s(200).optional(),
+});
+export type IngredientRateDto = z.infer<typeof ingredientRateSchema>;
+
+/** The most-used unit of an ingredient's amount, as its rate basis. */
+export function ingredientUnit(i: { costQty?: number | null; costUnit?: CostUnit; qty?: string }): CostUnit | undefined {
+  return i.costUnit ?? parseCostQty(i.qty)?.unit ?? undefined;
+}
 
 const UNIT_ALIASES: Record<string, CostUnit> = {
   g: "g", gm: "g", gms: "g", gram: "g", grams: "g", gr: "g",

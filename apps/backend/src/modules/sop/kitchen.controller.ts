@@ -25,6 +25,7 @@ import {
   sopCostSettingsSchema,
   sopPhotoSchema,
   vendorSchema,
+  ingredientRateSchema,
   GUIDE_SECTIONS,
   KITCHEN_LOG_KINDS,
   type SessionUser,
@@ -35,6 +36,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { BranchAccessService } from '../../common/services/branch-access.service';
 import { KitchenService } from './kitchen.service';
 import { KitchenSheetsService } from './kitchen-sheets.service';
+import { RatesService } from './rates.service';
 
 const XLSX_MIME =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -67,6 +69,7 @@ export class KitchenController {
     private readonly kitchen: KitchenService,
     private readonly sheets: KitchenSheetsService,
     private readonly branchAccess: BranchAccessService,
+    private readonly rates: RatesService,
   ) {}
 
   private async branch(u: SessionUser, branchId: string | undefined) {
@@ -143,15 +146,43 @@ export class KitchenController {
 
   @Auth('sop.manage')
   @Patch('sops/:id/cost')
-  patchCost(
+  async patchCost(
     @CurrentUser() u: SessionUser,
     @Param('id') id: string,
     @Body() body: unknown,
   ) {
-    return this.kitchen.patchCost(
+    const out = await this.kitchen.patchCost(
       u.restaurantId,
       id,
       parse(sopCostPatchSchema, body),
+    );
+    await this.rates.record(u.restaurantId, 'DISH', u.name);
+    return out;
+  }
+
+  // ------------------------------------------------------------- Rate book
+
+  @Auth('sop.manage')
+  @Get('rates')
+  rateBook(@CurrentUser() u: SessionUser) {
+    return this.rates.list(u.restaurantId);
+  }
+
+  @Auth('sop.manage')
+  @Get('rates/history')
+  rateHistory(@CurrentUser() u: SessionUser, @Query('name') name?: string) {
+    if (!name?.trim()) throw new BadRequestException('name is required');
+    return this.rates.history(u.restaurantId, name);
+  }
+
+  // One ingredient's rate in every dish, and/or the vendor it comes from.
+  @Auth('sop.manage')
+  @Put('rates')
+  setRate(@CurrentUser() u: SessionUser, @Body() body: unknown) {
+    return this.rates.set(
+      u.restaurantId,
+      parse(ingredientRateSchema, body),
+      u.name,
     );
   }
 
@@ -414,7 +445,7 @@ export class KitchenController {
         'Upload an .xlsx file (or .csv) — older .xls files need to be saved as .xlsx first',
       );
     const branch = branchId ? await this.branch(u, branchId) : null;
-    return this.sheets.import(
+    const out = await this.sheets.import(
       u.restaurantId,
       branch,
       u,
@@ -422,5 +453,8 @@ export class KitchenController {
       scope,
       apply === 'true',
     );
+    if (apply === 'true')
+      await this.rates.record(u.restaurantId, 'EXCEL', u.name);
+    return out;
   }
 }
