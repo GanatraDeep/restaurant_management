@@ -10,7 +10,11 @@
 //  3. readKitchenRows(): rows → checked, grouped content (with row errors)
 //     that KitchenSheetsService compares with the database and saves.
 import ExcelJS from 'exceljs';
-import type { LText } from '@nodedr-restaurant/types';
+import {
+  parseCostQty,
+  type CostUnit,
+  type LText,
+} from '@nodedr-restaurant/types';
 import {
   cellText,
   loadWorkbook,
@@ -264,6 +268,28 @@ export const SHEETS: SheetDef[] = [
         help: 'Optional, e.g. "1 plate" or "4 portions".',
       },
       {
+        key: 'isPrep',
+        header: 'Prep recipe',
+        width: 11,
+        help: 'Yes for a prep recipe (miso): a sauce, rice or filling made in a batch and used inside dishes. It is costed per kg / litre / portion and has no menu price.',
+        choices: YES_NO,
+        aliases: ['prep', 'miso', 'misos', 'is prep'],
+      },
+      {
+        key: 'batch',
+        header: 'Batch makes',
+        width: 13,
+        help: 'For a prep recipe: what one batch makes, e.g. "1.8 kg" or "2 L". The batch cost is divided by it, so dishes using "80 g" of the prep are costed right.',
+        aliases: ['batch', 'batch size', 'batch weight'],
+      },
+      {
+        key: 'portions',
+        header: 'Batch portions',
+        width: 12,
+        help: 'For a prep recipe: how many portions one batch makes (e.g. 22). Dishes that use "1 portion" of it are costed per portion.',
+        aliases: ['portions'],
+      },
+      {
         key: 'video',
         header: 'Video link',
         width: 30,
@@ -349,6 +375,13 @@ export const SHEETS: SheetDef[] = [
         width: 9,
         help: 'Optional trim / cooking loss, e.g. 10 = buy 10% more than lands on the plate.',
         aliases: ['waste'],
+      },
+      {
+        key: 'prep',
+        header: 'Made from prep',
+        width: 22,
+        help: "Optional. The prep recipe (miso) this line is made from, by its name on the Dishes sheet. Its rate then comes from the prep's batch cost. A line named exactly like a prep recipe is linked on its own.",
+        aliases: ['prep recipe', 'miso'],
       },
     ],
   },
@@ -1204,6 +1237,8 @@ export interface IngredientIn {
   jainQty?: string;
   rate?: number;
   wastePct?: number;
+  /** "Made from prep": the prep recipe's name. */
+  prep?: string;
 }
 export interface StepIn {
   row: number;
@@ -1229,6 +1264,9 @@ export interface DishIn {
   servingFormat?: LText;
   prepMinutes?: number;
   yieldText?: string;
+  isPrep?: boolean;
+  batch?: { qty: number; unit: CostUnit };
+  batchPortions?: number;
   videoUrl?: string;
   plating?: LText;
   packingNotes?: LText;
@@ -1481,6 +1519,12 @@ export function readKitchenRows(
             !video.startsWith('/api/uploads/')
           )
             problems.push('Video link must be a web link (https://…)');
+          const batchText = text('batch', 40);
+          const batch = batchText ? parseCostQty(batchText) : null;
+          if (batchText && !batch)
+            problems.push(
+              'Batch makes must be an amount like "1.8 kg", "2 L" or "20 pcs"',
+            );
           const dish: DishIn = {
             row,
             title: title!,
@@ -1491,6 +1535,9 @@ export function readKitchenRows(
             servingFormat: lt(text('serving', MAX_TEXT), 'servingHi'),
             prepMinutes: num('prep', { int: true, max: 1440 }),
             yieldText: text('yield', 80) || undefined,
+            isPrep: bool('isPrep'),
+            batch: batch ?? undefined,
+            batchPortions: num('portions', { max: 100_000 }),
             videoUrl: video || undefined,
             plating: lt(text('plating', MAX_TEXT), 'platingHi'),
             packingNotes: lt(text('packing', MAX_TEXT), 'packingHi'),
@@ -1520,6 +1567,7 @@ export function readKitchenRows(
             jainQty: text('jainQty', 30) || undefined,
             rate: num('rate', { max: 10_000_000 }),
             wastePct: num('waste', { max: 90 }),
+            prep: text('prep', 120) || undefined,
           };
           finish(() => {
             const k = nameKey(dish);

@@ -2,6 +2,8 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
+  CostUnit,
+  PrepCost,
   DishCost,
   SopVariantMedia,
   ChecklistItem,
@@ -26,6 +28,8 @@ export interface SopSummary {
   categoryId: string | null;
   menuPrice: string | null;
   videoUrl: string | null;
+  /** A prep recipe (miso), used inside dishes. */
+  isPrep?: boolean;
   /** Managers only. */
   cost?: DishCost;
   variants: string[];
@@ -78,6 +82,26 @@ export interface SopFull extends SopContent {
   sopCategory: SopCategoryRow | null;
   /** Managers only. */
   cost?: DishCost;
+  /** A prep recipe (miso): what one batch makes. */
+  isPrep?: boolean;
+  batchQty?: number | null;
+  batchUnit?: CostUnit | null;
+  batchPortions?: number | null;
+  /** The prep recipes this dish's lines are made from (to open in place). */
+  preps?: LinkedPrep[];
+  /** For a prep: the dishes and preps that use it. */
+  usedIn?: { id: string; title: LText; isPrep: boolean }[];
+  /** For a prep, managers only: batch cost and per kg / L / portion. */
+  prepCost?: PrepCost | null;
+}
+
+export interface LinkedPrep {
+  id: string;
+  title: LText;
+  batchQty: number | null;
+  batchUnit: CostUnit | null;
+  batchPortions: number | null;
+  ingredients: SopIngredient[];
 }
 
 export interface SopCategoryRow {

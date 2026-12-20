@@ -81,6 +81,11 @@ export const sopIngredientSchema = z.object({
   rate: z.number().min(0).max(10_000_000).nullable().optional(),
   /** Trim / cooking loss: 10 = buy 10% more than what lands on the plate. */
   wastePct: z.number().min(0).max(90).nullable().optional(),
+  /**
+   * Made from a prep recipe (a "miso": sauce, rice, filling made in a batch).
+   * The rate then comes from that recipe's batch cost and is kept in step.
+   */
+  prepId: s(40).nullable().optional(),
 });
 export type SopIngredient = z.infer<typeof sopIngredientSchema>;
 
@@ -157,6 +162,13 @@ export const sopSchema = z.object({
   variantMedia: z.record(variantKey, sopVariantMediaSchema).default({}),
   costExtras: z.array(sopCostExtraSchema).max(20).default([]),
   yieldText: s(80).optional(),
+  /** A prep recipe (miso) made in a batch and used inside dishes, not sold. */
+  isPrep: z.boolean().default(false),
+  /** What one batch makes: 1.8 kg, 2 L… (costing: ₹ per kg / L of the prep). */
+  batchQty: z.number().min(0).max(1_000_000).nullable().optional(),
+  batchUnit: z.enum(COST_UNITS).nullable().optional(),
+  /** …and how many portions that is (costing: ₹ per portion). */
+  batchPortions: z.number().min(0).max(100_000).nullable().optional(),
   prepMinutes: z.number().int().min(0).max(1440).optional(),
   variants: z.array(variantKey).max(10).default([]),
   ingredients: z.array(sopIngredientSchema).max(120).default([]),
@@ -331,6 +343,8 @@ export const sopCostPatchSchema = z.object({
         costUnit: z.enum(COST_UNITS).optional(),
         rate: z.number().min(0).max(10_000_000).nullable().optional(),
         wastePct: z.number().min(0).max(90).nullable().optional(),
+        /** Link the line to a prep recipe (null unlinks). */
+        prepId: z.string().max(40).nullable().optional(),
       }),
     )
     .max(200)
@@ -370,7 +384,7 @@ const UNIT_ALIASES: Record<string, CostUnit> = {
   kg: "kg", kgs: "kg", kilo: "kg", kilogram: "kg",
   ml: "ml", millilitre: "ml", milliliter: "ml",
   l: "l", ltr: "l", litre: "l", liter: "l", lt: "l",
-  pc: "pc", pcs: "pc", piece: "pc", pieces: "pc", nos: "pc", no: "pc", unit: "pc", units: "pc",
+  pc: "pc", pcs: "pc", piece: "pc", pieces: "pc", nos: "pc", no: "pc", unit: "pc", units: "pc", portion: "pc", portions: "pc",
 };
 
 /**
@@ -382,7 +396,7 @@ export function parseCostQty(text: string | null | undefined): { qty: number; un
   if (!text) return null;
   const t = text.toLowerCase();
   const tryMatch = (s: string) => {
-    const m = s.match(/(\d+(?:\.\d+)?)\s*(kgs?|kilo(?:gram)?|grams?|gms?|gr|g|millilit(?:re|er)|ml|lit(?:re|er)|ltr|lt|l|pcs?|pieces?|nos?|units?)\b/);
+    const m = s.match(/(\d+(?:\.\d+)?)\s*(kgs?|kilo(?:gram)?|grams?|gms?|gr|g|millilit(?:re|er)|ml|lit(?:re|er)|ltr|lt|l|pcs?|pieces?|nos?|units?|portions?)\b/);
     return m ? { qty: Number(m[1]), unit: UNIT_ALIASES[m[2]] ?? null } : null;
   };
   // A weight/volume in brackets is the exact one: "2 Tbsp (30 g)".
@@ -464,7 +478,87 @@ export function dishCost(
 }
 
 /** What the rate is per: "kg", "L" or "pc". */
-export const rateBasis = (u: CostUnit | undefined) => (u === "g" || u === "kg" ? "kg" : u === "ml" || u === "l" ? "L" : "pc");
+export const rateBasis = (u: CostUnit | undefined | null) => (u === "g" || u === "kg" ? "kg" : u === "ml" || u === "l" ? "L" : "pc");
+
+// ---------------------------------------------------------------- Prep recipes (misos)
+
+/** A dish or prep recipe as far as prep costing needs it. */
+export interface PrepSource {
+  id: string;
+  isPrep?: boolean;
+  batchQty?: number | null;
+  batchUnit?: string | null;
+  batchPortions?: number | null;
+  ingredients?: unknown;
+  accompaniments?: unknown;
+  packaging?: unknown;
+  costExtras?: unknown;
+}
+
+/** What one batch of a prep recipe costs, and per kg / L / portion. */
+export interface PrepCost {
+  /** Cost of one batch; null until an ingredient is priced. */
+  batch: number | null;
+  /** ₹ per kg or L of the batch (null without a batch weight / volume). */
+  perUnit: number | null;
+  unitBasis: "kg" | "L" | null;
+  /** ₹ per portion (null without a portion count). */
+  perPortion: number | null;
+  /** Ingredients still missing an amount or a rate. */
+  missing: number;
+}
+
+const r2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * The rate a dish line made from a prep recipe should carry: ₹ per kg / L when
+ * the line is a weight / volume the batch is measured in, ₹ per portion when the
+ * line counts portions or pieces. Null when the units don't meet (fix the line).
+ */
+export function prepLineRate(line: SopIngredient, prep: PrepCost | null | undefined): number | null {
+  if (!prep) return null;
+  const basis = rateBasis(ingredientUnit(line));
+  if (basis === "pc") return prep.perPortion;
+  return prep.unitBasis === basis ? prep.perUnit : null;
+}
+
+/**
+ * Batch cost of every prep recipe, following preps used inside preps (a loop is
+ * cut, never followed). Dish lines linked to a prep use these rates.
+ */
+export function prepCosts(sops: PrepSource[]): Map<string, PrepCost> {
+  const preps = new Map(sops.filter((s) => s.isPrep).map((s) => [s.id, s]));
+  const out = new Map<string, PrepCost>();
+  const busy = new Set<string>();
+  const calc = (id: string): PrepCost | null => {
+    const done = out.get(id);
+    if (done) return done;
+    const p = preps.get(id);
+    if (!p || busy.has(id)) return null;
+    busy.add(id);
+    const ingredients = (Array.isArray(p.ingredients) ? (p.ingredients as SopIngredient[]) : []).map((i) =>
+      i.prepId ? { ...i, rate: prepLineRate(i, calc(i.prepId)) } : i,
+    );
+    busy.delete(id);
+    const c = dishCost({ ...p, ingredients });
+    const unit = COST_UNITS.includes(p.batchUnit as CostUnit) ? (p.batchUnit as CostUnit) : null;
+    const amount = unit && p.batchQty ? (unit === "g" || unit === "ml" ? p.batchQty / 1000 : p.batchQty) : 0;
+    const basis = unit && unit !== "pc" ? (rateBasis(unit) as "kg" | "L") : null;
+    // A batch counted in pieces is a portion count.
+    const portions = p.batchPortions || (unit === "pc" ? p.batchQty : null) || 0;
+    const res: PrepCost = {
+      batch: c.total,
+      perUnit: c.total != null && basis && amount > 0 ? r2(c.total / amount) : null,
+      unitBasis: basis,
+      perPortion: c.total != null && portions > 0 ? r2(c.total / portions) : null,
+      missing: c.missing,
+    };
+    out.set(id, res);
+    return res;
+  };
+  for (const id of preps.keys()) calc(id);
+  return out;
+}
 
 // ---------------------------------------------------------------- Kitchen guides
 

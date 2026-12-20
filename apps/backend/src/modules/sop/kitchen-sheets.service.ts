@@ -295,7 +295,8 @@ export class KitchenSheetsService {
         const tally = new Map<string, Map<string, number>>();
         for (const s of sops)
           for (const i of (s.ingredients as SopIngredient[]) ?? []) {
-            if (i.rate == null) continue;
+            // A line made from a prep recipe is costed from that recipe.
+            if (i.rate == null || i.prepId) continue;
             const k = nameKey(i.name.en);
             const t = tally.get(k) ?? new Map<string, number>();
             const v = `${i.rate}|${i.wastePct ?? ''}`;
@@ -332,6 +333,9 @@ export class KitchenSheetsService {
           }
       }
 
+      const prepName = new Map(
+        sops.filter((s) => s.isPrep).map((s) => [s.id, enOf(s.title as LText)]),
+      );
       if (want('dishes'))
         out.dishes = sops.map((s) => ({
           name: enOf(s.title as LText),
@@ -345,6 +349,12 @@ export class KitchenSheetsService {
           servingHi: hiOf(s.servingFormat as Lt),
           prep: s.prepMinutes,
           yield: s.yieldText ?? '',
+          isPrep: s.isPrep ? 'Yes' : '',
+          batch:
+            s.isPrep && s.batchQty && s.batchUnit
+              ? `${s.batchQty} ${s.batchUnit}`
+              : '',
+          portions: s.isPrep ? s.batchPortions : null,
           video: s.videoUrl ?? '',
           plating: enOf(s.plating as Lt),
           platingHi: hiOf(s.plating as Lt),
@@ -369,8 +379,9 @@ export class KitchenSheetsService {
               qty: i.qty ?? '',
               for: forLabel(i),
               jainQty: i.variants?.JAIN?.qty ?? '',
-              rate: sameAsCommon ? null : (i.rate ?? null),
+              rate: sameAsCommon || i.prepId ? null : (i.rate ?? null),
               waste: sameAsCommon ? null : (i.wastePct ?? null),
+              prep: i.prepId ? (prepName.get(i.prepId) ?? '') : '',
             };
           }),
         );
@@ -895,6 +906,13 @@ export class KitchenSheetsService {
           if (row[f]) next[f] = mergeText(base[f], row[f]);
         if (row.prepMinutes !== undefined) next.prepMinutes = row.prepMinutes;
         if (row.yieldText !== undefined) next.yieldText = row.yieldText;
+        if (row.isPrep !== undefined) next.isPrep = row.isPrep;
+        if (row.batch) {
+          next.batchQty = row.batch.qty;
+          next.batchUnit = row.batch.unit;
+        }
+        if (row.batchPortions !== undefined)
+          next.batchPortions = row.batchPortions;
         if (row.videoUrl !== undefined) next.videoUrl = row.videoUrl;
         if (row.photos) {
           next.photos = row.photos;
@@ -1051,6 +1069,70 @@ export class KitchenSheetsService {
           r.row,
           'No dish uses this ingredient (check the spelling)',
         );
+    await this.linkPreps(restaurantId, d, existing, apply, err);
+  }
+
+  /**
+   * Prep recipes (misos): links each ingredient line to the prep it is made
+   * from — the "Made from prep" column, or a line named exactly like a prep.
+   * Runs after the dishes are saved, so preps added by this file count too.
+   */
+  private async linkPreps(
+    restaurantId: string,
+    d: KitchenSheetData,
+    existing: { title: unknown; isPrep: boolean }[],
+    apply: boolean,
+    err: (sheet: SheetId, row: number, message: string) => void,
+  ) {
+    if (!d.ingredients.size) return;
+    const preps = new Set(
+      existing
+        .filter((s) => s.isPrep)
+        .map((s) => nameKey(enOf(s.title as LText))),
+    );
+    for (const r of d.dishes.values()) {
+      const k = nameKey(r.title.en);
+      if (r.isPrep) preps.add(k);
+      else if (r.isPrep === false) preps.delete(k);
+    }
+    for (const lines of d.ingredients.values())
+      for (const l of lines)
+        if (l.prep && !preps.has(nameKey(l.prep)))
+          err(
+            'ingredients',
+            l.row,
+            `No prep recipe called "${l.prep}" — add it on the Dishes sheet with Prep recipe = Yes`,
+          );
+    if (!apply || !preps.size) return;
+    const fresh = await this.prisma.sop.findMany({
+      where: { restaurantId, isArchived: false },
+      select: { id: true, title: true, isPrep: true, ingredients: true },
+    });
+    const prepId = new Map(
+      fresh
+        .filter((s) => s.isPrep)
+        .map((s) => [nameKey(enOf(s.title as LText)), s.id]),
+    );
+    for (const s of fresh) {
+      const k = nameKey(enOf(s.title as LText));
+      const rows = d.ingredients.get(k);
+      if (!rows) continue;
+      let dirty = false;
+      const ingredients = ((s.ingredients as SopIngredient[]) ?? []).map(
+        (line, j) => {
+          const want = rows[j]?.prep ?? line?.name?.en ?? '';
+          const id = prepId.get(nameKey(want));
+          if (!id || id === s.id || id === line.prepId) return line;
+          dirty = true;
+          return { ...line, prepId: id };
+        },
+      );
+      if (dirty)
+        await this.prisma.sop.update({
+          where: { id: s.id },
+          data: { ingredients: json(ingredients) },
+        });
+    }
   }
 
   // ---------------------------------------------------------------- Pages
@@ -1521,6 +1603,10 @@ export function storedSop(s: {
   variantMedia: unknown;
   costExtras: unknown;
   yieldText: string | null;
+  isPrep?: boolean;
+  batchQty?: number | null;
+  batchUnit?: string | null;
+  batchPortions?: number | null;
   prepMinutes: number | null;
   variants: string[];
   ingredients: unknown;
@@ -1551,6 +1637,10 @@ export function storedSop(s: {
     variantMedia: s.variantMedia ?? {},
     costExtras: s.costExtras ?? [],
     yieldText: opt(s.yieldText),
+    isPrep: s.isPrep ?? false,
+    batchQty: s.batchQty ?? null,
+    batchUnit: s.batchUnit ?? null,
+    batchPortions: s.batchPortions ?? null,
     prepMinutes: opt(s.prepMinutes),
     variants: s.variants,
     ingredients: s.ingredients ?? [],

@@ -18,6 +18,7 @@ import { toast } from "sonner";
 import type { LText, SopLang, SopLine, VariantChange } from "@nodedr-restaurant/types";
 import { Bi, Carousel, KitchenHeader, ScrollAids, Thumbs, useBi, VegMark } from "@/components/kitchen/kit";
 import { CostSummary, IngredientCost, useCostEditor } from "@/components/kitchen/dish-cost";
+import { PrepLineDetail, PrepPanel } from "@/components/kitchen/prep-parts";
 import { ShareSheet } from "@/components/kitchen/share-sheet";
 import { SopHistoryDialog } from "@/components/sop/sop-history-dialog";
 import { SopQuizDialog } from "@/components/sop/sop-quiz-dialog";
@@ -233,7 +234,8 @@ export function DishPage({ sop, manager }: { sop: SopFull; manager: boolean }) {
           <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-[10px] font-semibold", tone("veg").tile, tone("veg").text)}>
             <VegMark className="text-[11px]" /> VEGETARIAN · शाकाहारी
           </span>
-          {price != null && <span className="rounded-full bg-secondary px-2.5 py-1 font-mono text-[10px] font-semibold text-muted-foreground">₹{price}</span>}
+          {sop.isPrep && <span className="rounded-full bg-[#F4E8D3] px-2.5 py-1 font-mono text-[10px] font-bold text-[#7a5410] dark:bg-[#3a2e14] dark:text-[#f2cd7a]">PREP RECIPE</span>}
+          {price != null && !sop.isPrep && <span className="rounded-full bg-secondary px-2.5 py-1 font-mono text-[10px] font-semibold text-muted-foreground">₹{price}</span>}
           {sop.prepMinutes ? <span className="flex items-center gap-1 rounded-full bg-secondary px-2.5 py-1 font-mono text-[10px] text-muted-foreground"><Clock className="h-3 w-3" /> {sop.prepMinutes} min</span> : null}
           <span className="rounded-full bg-secondary px-2.5 py-1 font-mono text-[10px] text-muted-foreground">v{sop.version}</span>
           {sop.variants.includes("JAIN") && (
@@ -250,7 +252,9 @@ export function DishPage({ sop, manager }: { sop: SopFull; manager: boolean }) {
           </div>
         )}
 
-        {manager && (
+        {sop.isPrep ? (
+          <PrepPanel sop={sop} state={cost.state} manager={manager} />
+        ) : manager && (
           <CostSummary state={cost.state} variant={variant} onPrice={cost.setPrice} onExtras={cost.setExtras} />
         )}
 
@@ -349,7 +353,8 @@ export function DishPage({ sop, manager }: { sop: SopFull; manager: boolean }) {
                     {qty && <span className="whitespace-nowrap font-semibold text-[#AD4670]">{qty}{line.unit ? ` ${line.unit}` : ""}</span>}
                   </div>
                   {sub(name) && <p className="mt-0.5 text-xs text-muted-foreground" lang="hi">{sub(name)}</p>}
-                  {manager && <IngredientCost ing={line} onChange={(p) => cost.setIngredient(index, p)} />}
+                  {line.prepId && <PrepLineDetail line={{ ...line, qty }} prep={sop.preps?.find((p) => p.id === line.prepId)} />}
+                  {manager && <IngredientCost ing={line} fromPrep={!!line.prepId} onChange={(p) => cost.setIngredient(index, p)} />}
                 </li>
               );
             })}

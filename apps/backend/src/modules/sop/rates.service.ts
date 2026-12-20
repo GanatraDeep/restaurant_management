@@ -1,6 +1,8 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import {
   ingredientUnit,
+  prepCosts,
+  prepLineRate,
   rateBasis,
   type IngredientRateDto,
   type LText,
@@ -49,7 +51,8 @@ export function scanIngredients(dishes: DishRow[]): ScannedIngredient[] {
     const title = (d.title as LText)?.en ?? '';
     for (const i of (d.ingredients as SopIngredient[]) ?? []) {
       const name = i?.name?.en?.trim();
-      if (!name) continue;
+      // A line made from a prep recipe takes its rate from that recipe.
+      if (!name || i.prepId) continue;
       const key = rateKey(name);
       const e = by.get(key) ?? {
         name,
@@ -108,6 +111,50 @@ export function scanIngredients(dishes: DishRow[]): ScannedIngredient[] {
 export class RatesService {
   constructor(private readonly prisma: PrismaService) {}
 
+  /**
+   * Prep recipes (misos): works out each batch cost from its ingredients and
+   * writes the matching rate (₹ per kg / L / portion) into every line made from
+   * it, so dishes, the costing list and Excel all see the same numbers.
+   * Lines whose units don't meet the batch's get no rate (shown as missing).
+   */
+  async syncPreps(restaurantId: string) {
+    const sops = await this.prisma.sop.findMany({
+      where: { restaurantId, isArchived: false },
+      select: {
+        id: true,
+        isPrep: true,
+        batchQty: true,
+        batchUnit: true,
+        batchPortions: true,
+        ingredients: true,
+        accompaniments: true,
+        packaging: true,
+        costExtras: true,
+      },
+    });
+    if (!sops.some((s) => s.isPrep)) return 0;
+    const costs = prepCosts(sops);
+    let changed = 0;
+    for (const s of sops) {
+      const list = (s.ingredients as SopIngredient[]) ?? [];
+      let dirty = false;
+      const ingredients = list.map((i) => {
+        if (!i?.prepId) return i;
+        const rate = prepLineRate(i, costs.get(i.prepId));
+        if (rate === (i.rate ?? null)) return i;
+        dirty = true;
+        return { ...i, rate };
+      });
+      if (!dirty) continue;
+      changed++;
+      await this.prisma.sop.update({
+        where: { id: s.id },
+        data: { ingredients: ingredients },
+      });
+    }
+    return changed;
+  }
+
   private dishes(restaurantId: string) {
     return this.prisma.sop.findMany({
       where: { restaurantId, isArchived: false },
@@ -127,6 +174,7 @@ export class RatesService {
     byName: string | null,
     note?: string,
   ) {
+    await this.syncPreps(restaurantId);
     const [scanned, book] = await Promise.all([
       this.dishes(restaurantId).then(scanIngredients),
       this.prisma.ingredientRate.findMany({
@@ -250,7 +298,7 @@ export class RatesService {
     const dishes = await this.dishes(restaurantId);
     const using = dishes.filter((d) =>
       ((d.ingredients as SopIngredient[]) ?? []).some(
-        (i) => i?.name?.en && rateKey(i.name.en) === key,
+        (i) => i?.name?.en && !i.prepId && rateKey(i.name.en) === key,
       ),
     );
     if (!using.length)
@@ -280,6 +328,7 @@ export class RatesService {
       // a dish that counts the same ingredient per piece.
       const match = (i: SopIngredient) =>
         !!i?.name?.en &&
+        !i.prepId &&
         rateKey(i.name.en) === key &&
         rateBasis(ingredientUnit(i)) === basis;
       for (const d of using) {

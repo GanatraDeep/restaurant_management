@@ -91,7 +91,7 @@ export function useCostEditor(sopId: string, initial: CostState) {
 const num = (v: string) => (v.trim() === "" ? null : Number(v));
 
 /** Rate / exact amount / cost row under one ingredient (managers). */
-export function IngredientCost({ ing, onChange }: { ing: SopIngredient; onChange: (p: Partial<SopIngredient>) => void }) {
+export function IngredientCost({ ing, onChange, fromPrep }: { ing: SopIngredient; onChange: (p: Partial<SopIngredient>) => void; fromPrep?: boolean }) {
   const parsed = parseCostQty(ing.qty);
   const unit: CostUnit = ing.costUnit ?? parsed?.unit ?? "g";
   const cost = ingredientCost(ing);
@@ -110,6 +110,12 @@ export function IngredientCost({ ing, onChange }: { ing: SopIngredient; onChange
           {COST_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
         </select>
       </div>
+      {fromPrep ? (
+        // The rate of a prep line comes from the prep recipe's batch cost.
+        <div className="flex items-center rounded-lg border border-[#E9D8AE] bg-[#FBF3E3] px-2 font-semibold text-[#7a5410] dark:border-[#5a4517] dark:bg-[#2b2210] dark:text-[#f2cd7a]" title="Worked out from the prep recipe's batch cost">
+          {ing.rate != null ? `${rupee(ing.rate)}/${rateBasis(unit) === "pc" ? "portion" : rateBasis(unit)} · prep` : "unit ≠ batch"}
+        </div>
+      ) : (
       <div className="flex items-center gap-1 rounded-lg border border-[#BFD7F5] bg-[#EAF1FB] px-2 dark:border-[#294a73] dark:bg-[#132233]">
         <span className="whitespace-nowrap font-semibold text-[#2B5FA8] dark:text-[#9fc3f0]">₹/{rateBasis(unit)}</span>
         <Input
@@ -121,6 +127,7 @@ export function IngredientCost({ ing, onChange }: { ing: SopIngredient; onChange
           onChange={(e) => onChange({ rate: num(e.target.value), ...(ing.costUnit ? {} : { costUnit: unit, costQty: ing.costQty ?? parsed?.qty ?? null }) })}
         />
       </div>
+      )}
       <span className={cn("flex min-w-20 items-center justify-center rounded-lg border px-2 font-bold", cost != null ? "border-[#BEE6C9] bg-[#EAF7EE] text-[#1E6B34] dark:border-[#24502f] dark:bg-[#112a18] dark:text-[#8fd49a]" : "border-border bg-secondary text-muted-foreground")}>
         {cost != null ? rupee(cost) : parsed || ing.costQty != null ? "add rate" : "add amount"}
       </span>

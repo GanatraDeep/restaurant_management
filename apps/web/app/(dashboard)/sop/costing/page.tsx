@@ -5,10 +5,11 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useMemo, useState } from "react";
 import { toast } from "sonner";
-import type { SopCostSettingsDto } from "@nodedr-restaurant/types";
+import type { CostUnit, SopCostSettingsDto } from "@nodedr-restaurant/types";
 import { EmptyState, KitchenHeader, useBi } from "@/components/kitchen/kit";
 import { ExcelButton } from "@/components/kitchen/excel-dialog";
 import { MenuEngineering } from "@/components/kitchen/menu-engineering";
+import { batchLabel } from "@/components/kitchen/prep-parts";
 import { RateBook } from "@/components/kitchen/rate-book";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -204,6 +205,40 @@ function CostingView() {
       <p className="text-xs text-muted-foreground">
         Food cost % counts ingredients, accompaniments, packaging and other per-plate costs — not labour, rent or gas bills. The channel columns show menu price minus commission minus cost to make.
       </p>
+      {data && data.preps.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <h2 className="text-base font-bold">Prep recipes (misos) <span className="text-sm font-normal text-muted-foreground">— made in a batch, used inside dishes</span></h2>
+          <div className="overflow-x-auto rounded-xl border border-border bg-card">
+            <table className="w-full min-w-[560px] text-sm">
+              <thead className="bg-secondary/50 text-left text-[11px] uppercase tracking-wide text-muted-foreground">
+                <tr>
+                  <th className="px-3 py-2">Prep recipe</th>
+                  <th className="px-3 py-2">One batch makes</th>
+                  <th className="px-3 py-2 text-right">Batch cost</th>
+                  <th className="px-3 py-2 text-right">Per kg / L</th>
+                  <th className="px-3 py-2 text-right">Per portion</th>
+                  <th className="px-3 py-2 text-right">Used in</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {data.preps.map((p) => (
+                  <tr key={p.id} className="hover:bg-secondary/40">
+                    <td className="px-3 py-2">
+                      <Link href={`/sop/${p.id}`} className="font-semibold hover:underline">{main(p.title)}</Link>
+                      {p.cost && p.cost.missing > 0 && <span className="block text-[11px] text-[#b9643f]">{p.cost.missing} need a rate</span>}
+                    </td>
+                    <td className="px-3 py-2 text-muted-foreground">{batchLabel({ batchQty: p.batchQty, batchUnit: (p.batchUnit as CostUnit | null), batchPortions: p.batchPortions }) || <span className="text-[#b9643f]">not set</span>}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{rupee(p.cost?.batch)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{p.cost?.perUnit != null ? `${rupee(p.cost.perUnit)}/${p.cost.unitBasis}` : "—"}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{rupee(p.cost?.perPortion)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums">{p.usedIn} dish{p.usedIn === 1 ? "" : "es"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
       </>
       )}
       {settingsOpen && data && <SettingsDialog initial={data.settings} onClose={() => setSettingsOpen(false)} />}

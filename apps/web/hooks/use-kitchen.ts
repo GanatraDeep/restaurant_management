@@ -9,6 +9,7 @@ import type {
   KitchenGuideDto,
   KitchenLogDto,
   LText,
+  PrepCost,
   SopCategoryDto,
   SopCostPatchDto,
   SopCostSettingsDto,
@@ -54,6 +55,18 @@ export interface PhotoRow {
 
 export interface CostOverview {
   settings: SopCostSettingsDto;
+  /** Prep recipes (misos): costed per batch / kg / L / portion, not sold. */
+  preps: {
+    id: string;
+    title: LText;
+    categoryId: string | null;
+    batchQty: number | null;
+    batchUnit: string | null;
+    batchPortions: number | null;
+    cost: PrepCost | null;
+    /** Dishes / preps that use it. */
+    usedIn: number;
+  }[];
   dishes: {
     id: string;
     title: LText;

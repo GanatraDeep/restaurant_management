@@ -10,6 +10,7 @@ import { randomBytes } from 'node:crypto';
 import {
   dishCost,
   ltext,
+  prepCosts,
   type ChecklistEntryDto,
   type ChecklistItem,
   type ChecklistTemplateDto,
@@ -18,6 +19,7 @@ import {
   type PlaybookDto,
   type SessionUser,
   type SopDto,
+  type SopIngredient,
   type SopQuizQuestion,
 } from '@nodedr-restaurant/types';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -138,6 +140,10 @@ export class SopService {
       category: dto.category || null,
       categoryId: dto.categoryId || null,
       yieldText: dto.yieldText || null,
+      isPrep: dto.isPrep,
+      batchQty: dto.isPrep ? (dto.batchQty ?? null) : null,
+      batchUnit: dto.isPrep ? (dto.batchUnit ?? null) : null,
+      batchPortions: dto.isPrep ? (dto.batchPortions ?? null) : null,
       prepMinutes: dto.prepMinutes ?? null,
       variants: [...new Set(dto.variants)],
       ingredients: json(dto.ingredients),
@@ -204,6 +210,7 @@ export class SopService {
         menuPrice: true,
         photos: true,
         videoUrl: true,
+        isPrep: true,
         ...(manager
           ? {
               ingredients: true,
@@ -274,8 +281,15 @@ export class SopService {
     ]);
     if (!manager && category && !category.staffVisible)
       throw new NotFoundException('SOP not found');
+    const preps = await this.prepContext(restaurantId, sop, manager);
     if (manager)
-      return { ...sop, myAck, sopCategory: category, cost: dishCost(sop) };
+      return {
+        ...sop,
+        ...preps,
+        myAck,
+        sopCategory: category,
+        cost: dishCost(sop),
+      };
     // Costing is for managers: staff get the recipe without rates and cost lines.
     type Line = Record<string, unknown>;
     const strip = (v: unknown, keys: string[]) =>
@@ -296,8 +310,88 @@ export class SopService {
       packaging: strip(sop.packaging, ['cost']),
       costExtras: [],
       menuPrice: sop.menuPrice,
+      ...preps,
       myAck,
       sopCategory: category,
+    };
+  }
+
+  /**
+   * Prep recipes around one dish: the preps its lines are made from (so the
+   * page can open their ingredients in place) and, for a prep, the dishes that
+   * use it and what a batch costs.
+   */
+  private async prepContext(
+    restaurantId: string,
+    sop: { id: string; isPrep: boolean; ingredients: unknown },
+    manager: boolean,
+  ) {
+    const ids = [
+      ...new Set(
+        ((sop.ingredients as SopIngredient[]) ?? []).flatMap((i) =>
+          i?.prepId ? [i.prepId] : [],
+        ),
+      ),
+    ];
+    const [linked, all] = await Promise.all([
+      this.prisma.sop.findMany({
+        where: { restaurantId, id: { in: ids }, isArchived: false },
+        select: {
+          id: true,
+          title: true,
+          batchQty: true,
+          batchUnit: true,
+          batchPortions: true,
+          ingredients: true,
+        },
+      }),
+      this.prisma.sop.findMany({
+        // Only a prep recipe needs the rest of the menu (who uses it, its cost).
+        where: sop.isPrep
+          ? { restaurantId, isArchived: false }
+          : { id: { in: [] } },
+        select: {
+          id: true,
+          title: true,
+          isPrep: true,
+          batchQty: true,
+          batchUnit: true,
+          batchPortions: true,
+          ingredients: true,
+          accompaniments: true,
+          packaging: true,
+          costExtras: true,
+        },
+      }),
+    ]);
+    const hide = (list: unknown) =>
+      manager
+        ? list
+        : ((list as SopIngredient[]) ?? []).map((i) => ({
+            name: i.name,
+            qty: i.qty,
+            unit: i.unit,
+            only: i.only,
+            variants: i.variants,
+            prepId: i.prepId,
+          }));
+    const usedIn = all
+      .filter((d) =>
+        ((d.ingredients as SopIngredient[]) ?? []).some(
+          (i) => i?.prepId === sop.id,
+        ),
+      )
+      .map((d) => ({ id: d.id, title: d.title, isPrep: d.isPrep }));
+    return {
+      preps: linked.map((p) => ({ ...p, ingredients: hide(p.ingredients) })),
+      ...(sop.isPrep
+        ? {
+            usedIn,
+            ...(manager
+              ? { prepCost: prepCosts(all).get(sop.id) ?? null }
+              : {}),
+          }
+        : {}),
     };
   }
 

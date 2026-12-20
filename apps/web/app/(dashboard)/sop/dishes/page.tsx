@@ -31,7 +31,8 @@ function DishRow({ s, target }: { s: SopSummary; target?: number }) {
       <span className="min-w-0 flex-1">
         <Bi t={s.title} className="block text-sm font-semibold text-foreground" subClassName="text-xs" />
         <span className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-[10.5px] text-muted-foreground">
-          {price != null && <span className="rounded-full bg-secondary px-2 py-0.5 font-semibold">₹{price}</span>}
+          {s.isPrep && <span className="rounded-full bg-[#F4E8D3] px-2 py-0.5 font-bold text-[#7a5410] dark:bg-[#3a2e14] dark:text-[#f2cd7a]">PREP</span>}
+          {price != null && !s.isPrep && <span className="rounded-full bg-secondary px-2 py-0.5 font-semibold">₹{price}</span>}
           {s.variants.map((v) => (
             <span key={v} className={cn("rounded-full px-2 py-0.5 font-semibold", v === "JAIN" ? tone("veg").tile + " " + tone("veg").text : "bg-secondary")}>
               {variantLabel(v).toUpperCase()}

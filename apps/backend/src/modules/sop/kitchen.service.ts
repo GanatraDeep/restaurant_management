@@ -10,6 +10,7 @@ import {
   dishCost,
   ltext,
   playbookSchema,
+  prepCosts,
   sopBundleSchema,
   type KitchenGuideDto,
   type KitchenLogDto,
@@ -19,6 +20,7 @@ import {
   type SopCategoryDto,
   type SopCostPatchDto,
   type SopCostSettingsDto,
+  type SopIngredient,
   type SopPhotoDto,
   type VendorDto,
 } from '@nodedr-restaurant/types';
@@ -179,7 +181,13 @@ export class KitchenService {
     for (const p of dto.ingredients) {
       if (!ingredients[p.index]) continue;
       const next = { ...ingredients[p.index] };
-      for (const k of ['costQty', 'costUnit', 'rate', 'wastePct'] as const) {
+      for (const k of [
+        'costQty',
+        'costUnit',
+        'rate',
+        'wastePct',
+        'prepId',
+      ] as const) {
         if (p[k] !== undefined) next[k] = p[k];
       }
       ingredients[p.index] = next;
@@ -233,43 +241,69 @@ export class KitchenService {
           accompaniments: true,
           packaging: true,
           costExtras: true,
+          isPrep: true,
+          batchQty: true,
+          batchUnit: true,
+          batchPortions: true,
         },
       }),
     ]);
+    const prepCost = prepCosts(sops);
+    const usedBy = (id: string) =>
+      sops.filter((d) =>
+        ((d.ingredients as SopIngredient[]) ?? []).some(
+          (i) => i?.prepId === id,
+        ),
+      ).length;
     return {
       settings,
-      dishes: sops.map((s) => {
-        const price = s.menuPrice === null ? null : Number(s.menuPrice);
-        const variants = ['', ...s.variants];
-        return {
+      // Prep recipes (misos) are costed per batch / kg / portion, not sold.
+      preps: sops
+        .filter((s) => s.isPrep)
+        .map((s) => ({
           id: s.id,
           title: s.title,
           categoryId: s.categoryId,
-          menuPrice: price,
-          soldPerMonth: s.soldPerMonth,
-          variants: variants.map((v) => {
-            const cost = dishCost(s, v);
-            return {
-              variant: v,
-              ...cost,
-              foodCostPct:
-                price && cost.total !== null
-                  ? Math.round((cost.total / price) * 1000) / 10
-                  : null,
-              channels: settings.channels.map((c) => ({
-                name: c.name,
-                contribution:
+          batchQty: s.batchQty,
+          batchUnit: s.batchUnit,
+          batchPortions: s.batchPortions,
+          cost: prepCost.get(s.id) ?? null,
+          usedIn: usedBy(s.id),
+        })),
+      dishes: sops
+        .filter((s) => !s.isPrep)
+        .map((s) => {
+          const price = s.menuPrice === null ? null : Number(s.menuPrice);
+          const variants = ['', ...s.variants];
+          return {
+            id: s.id,
+            title: s.title,
+            categoryId: s.categoryId,
+            menuPrice: price,
+            soldPerMonth: s.soldPerMonth,
+            variants: variants.map((v) => {
+              const cost = dishCost(s, v);
+              return {
+                variant: v,
+                ...cost,
+                foodCostPct:
                   price && cost.total !== null
-                    ? Math.round(
-                        (price * (1 - c.commissionPct / 100) - cost.total) *
-                          100,
-                      ) / 100
+                    ? Math.round((cost.total / price) * 1000) / 10
                     : null,
-              })),
-            };
-          }),
-        };
-      }),
+                channels: settings.channels.map((c) => ({
+                  name: c.name,
+                  contribution:
+                    price && cost.total !== null
+                      ? Math.round(
+                          (price * (1 - c.commissionPct / 100) - cost.total) *
+                            100,
+                        ) / 100
+                      : null,
+                })),
+              };
+            }),
+          };
+        }),
     };
   }
 

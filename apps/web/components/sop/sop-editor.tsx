@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
+  COST_UNITS,
   SOP_VARIANT_PRESETS,
+  type CostUnit,
   type SopLine,
   type SopVariantMedia,
   type SopDto,
@@ -18,7 +20,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useBranch } from "@/hooks/use-branch";
-import { uploadSopAudio, uploadSopPhoto, useSopActions, type SopFull } from "@/hooks/use-sop";
+import { uploadSopAudio, uploadSopPhoto, useSopActions, useSops, type SopFull } from "@/hooks/use-sop";
 import { useSopCategories } from "@/hooks/use-kitchen";
 import { ApiError } from "@/lib/api";
 import { useI18n } from "@/lib/i18n/context";
@@ -32,7 +34,7 @@ const errMsg = (e: unknown) => (e instanceof ApiError ? e.message : "Something w
 type VDraft = { mode: "same" | "omit" | "swap" | "only"; text: LDraft; qty: string };
 /** Fields the editor doesn't show but must keep (costing rates, exact amounts). */
 type Keep = Record<string, unknown>;
-interface IngDraft { name: LDraft; qty: string; unit: string; variants: Record<string, VDraft>; keep: Keep }
+interface IngDraft { name: LDraft; qty: string; unit: string; variants: Record<string, VDraft>; keep: Keep; prepId?: string; wasPrep?: boolean }
 interface StepDraft { text: LDraft; minutes: string; photoUrl: string; critical: boolean; variants: Record<string, VDraft> }
 interface LineDraft { name: LDraft; qty: string; details: LDraft; photos: string[]; keep: Keep; variants: Record<string, VDraft> }
 interface QuizDraft { q: LDraft; options: LDraft[]; answer: number }
@@ -314,13 +316,20 @@ export function SopEditor({ sop, initialCategoryId }: { sop?: SopFull; initialCa
   const [category, setCategory] = useState(sop?.category ?? "");
   const [yieldText, setYieldText] = useState(sop?.yieldText ?? "");
   const [prep, setPrep] = useState(sop?.prepMinutes ? String(sop.prepMinutes) : "");
+  // A prep recipe (miso): a sauce / rice / filling made in a batch, used in dishes.
+  const [isPrep, setIsPrep] = useState(!!sop?.isPrep);
+  const [batchQty, setBatchQty] = useState(sop?.batchQty != null ? String(sop.batchQty) : "");
+  const [batchUnit, setBatchUnit] = useState<CostUnit>(sop?.batchUnit ?? "g");
+  const [batchPortions, setBatchPortions] = useState(sop?.batchPortions != null ? String(sop.batchPortions) : "");
+  const { data: allSops } = useSops();
+  const preps = (allSops ?? []).filter((x) => x.isPrep && x.id !== sop?.id);
   const [coverUrl] = useState(sop?.coverUrl ?? "");
   const [audioUrl, setAudioUrl] = useState(sop?.audioUrl ?? "");
   const [variants, setVariants] = useState<string[]>(sop?.variants ?? []);
   const [customVariant, setCustomVariant] = useState("");
   const [ings, setIngs] = useState<IngDraft[]>(
     sop?.ingredients.map((i) => ({
-      name: i.name, qty: i.qty ?? "", unit: i.unit ?? "", variants: toVDrafts(i.variants, i.only), keep: pick(i, COST_KEYS),
+      name: i.name, qty: i.qty ?? "", unit: i.unit ?? "", variants: toVDrafts(i.variants, i.only), keep: pick(i, COST_KEYS), prepId: i.prepId ?? undefined, wasPrep: !!i.prepId,
     })) ?? [emptyIng()],
   );
   const [steps, setSteps] = useState<StepDraft[]>(
@@ -408,6 +417,10 @@ export function SopEditor({ sop, initialCategoryId }: { sop?: SopFull; initialCa
     return {
       title: tl,
       yieldText: yieldText.trim() || undefined,
+      isPrep,
+      batchQty: isPrep && Number(batchQty) > 0 ? Number(batchQty) : null,
+      batchUnit: isPrep && Number(batchQty) > 0 ? batchUnit : null,
+      batchPortions: isPrep && Number(batchPortions) > 0 ? Number(batchPortions) : null,
       prepMinutes: Number(prep) > 0 ? Math.round(Number(prep)) : undefined,
       variants,
       ingredients: ings.flatMap((i) => {
@@ -421,6 +434,9 @@ export function SopEditor({ sop, initialCategoryId }: { sop?: SopFull; initialCa
           ...(i.unit.trim() ? { unit: i.unit.trim() } : {}),
           ...(v ? { variants: v } : {}),
           ...onlyOf(i.variants, variants),
+          prepId: i.prepId || null,
+          // Unlinking a prep drops the rate it gave the line.
+          ...(!i.prepId && i.wasPrep ? { rate: null } : {}),
         }];
       }),
       steps: stepsOut,
@@ -506,6 +522,32 @@ export function SopEditor({ sop, initialCategoryId }: { sop?: SopFull; initialCa
             <Input id="sop-prep" inputMode="numeric" placeholder="15" value={prep} onChange={(e) => setPrep(e.target.value.replace(/\D/g, ""))} />
           </div>
         </div>
+        <div className="rounded-xl border border-border bg-secondary/40 p-3">
+          <label className="flex items-start gap-2.5 text-sm">
+            <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[#AD4670]" checked={isPrep} onChange={(e) => setIsPrep(e.target.checked)} />
+            <span>
+              <span className="font-semibold">Prep recipe (miso)</span>
+              <span className="block text-xs text-muted-foreground">A sauce, rice, filling or marinade made in a batch and used inside dishes. Dishes that use it get its cost per kg / litre / portion, and cooks can open its ingredients from the dish.</span>
+            </span>
+          </label>
+          {isPrep && (
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="sop-batch">One batch makes</Label>
+                <div className="flex gap-2">
+                  <Input id="sop-batch" inputMode="decimal" placeholder="1800" value={batchQty} onChange={(e) => setBatchQty(e.target.value.replace(/[^\d.]/g, ""))} />
+                  <select aria-label="Batch unit" className={cn(NATIVE_SELECT, "w-24")} value={batchUnit} onChange={(e) => setBatchUnit(e.target.value as CostUnit)}>
+                    {COST_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
+                  </select>
+                </div>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="sop-portions">Portions in one batch</Label>
+                <Input id="sop-portions" inputMode="decimal" placeholder="22" value={batchPortions} onChange={(e) => setBatchPortions(e.target.value.replace(/[^\d.]/g, ""))} />
+              </div>
+            </div>
+          )}
+        </div>
         <div className="grid gap-3 sm:grid-cols-3">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="sop-price">{t("sop.ed.menuPrice")}</Label>
@@ -584,6 +626,24 @@ export function SopEditor({ sop, initialCategoryId }: { sop?: SopFull; initialCa
               </Button>
               </div>
             </div>
+            {preps.length > 0 && (
+              <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                <span className="shrink-0 font-semibold">Made from prep</span>
+                <select
+                  aria-label={`Made from prep ${i + 1}`}
+                  className={cn(NATIVE_SELECT, "h-8 max-w-xs text-xs")}
+                  value={ing.prepId ?? ""}
+                  onChange={(e) => {
+                    const id = e.target.value || undefined;
+                    const p = preps.find((x) => x.id === id);
+                    setIngs((l) => l.map((x, j) => (j === i ? { ...x, prepId: id, name: p && !toLText(x.name) ? p.title : x.name } : x)));
+                  }}
+                >
+                  <option value="">— not a prep —</option>
+                  {preps.map((p) => <option key={p.id} value={p.id}>{p.title.en}</option>)}
+                </select>
+              </label>
+            )}
             <VariantChanges variants={variants} value={ing.variants} lang2={lang2} withQty onChange={(v) => setIngs((l) => l.map((x, j) => (j === i ? { ...x, variants: v } : x)))} />
           </div>
         ))}

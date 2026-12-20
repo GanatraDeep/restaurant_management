@@ -2791,6 +2791,12 @@ model Sop {
   costExtras      Json         @default("[]")
   /// Plates sold in a typical month (entered by managers) — menu engineering.
   soldPerMonth    Int?
+  /// A prep recipe (miso: sauce, rice, filling made in a batch) used inside dishes.
+  isPrep          Boolean      @default(false)
+  /// What one batch makes (batchQty batchUnit, e.g. 1800 g) and in portions.
+  batchQty        Float?
+  batchUnit       String?
+  batchPortions   Float?
   sortOrder       Int          @default(0)
 
   versions SopVersion[]
