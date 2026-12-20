@@ -200,7 +200,7 @@
   "sop.ck.dueBy": "{time} तक",
   "sop.ck.editList": "चेकलिस्ट बदलें",
   "sop.ck.empty": "इस आउटलेट के लिए अभी कोई चेकलिस्ट नहीं",
-  "sop.ck.history": "पिछले 14 दिन",
+  "sop.ck.history": "पुराना रिकॉर्ड",
   "sop.ck.howOften": "कितनी बार",
   "sop.ck.imported": "{count} चेकलिस्ट जोड़ी गईं",
   "sop.ck.item": "आइटम",

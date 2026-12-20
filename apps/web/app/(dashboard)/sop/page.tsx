@@ -139,7 +139,7 @@ function KitchenHome() {
         <>
           {empty && <SetupCard onImport={() => setImportOpen(true)} />}
           <QuickGrid wide>
-            {KITCHEN_SECTIONS.filter((s) => manager || !s.managerOnly).map((s, i) => (
+            {KITCHEN_SECTIONS.filter((s) => (manager || !s.managerOnly) && (!s.ownerOnly || me?.user?.roleName === "OWNER")).map((s, i) => (
               <QuickTab
                 key={s.key}
                 href={s.href}

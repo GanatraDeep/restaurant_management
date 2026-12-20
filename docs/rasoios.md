@@ -42,6 +42,8 @@ floating Back / Top on long pages).
 | Excel | Every screen (managers) has an **Excel** button: blank template with example rows, "Download my data", and upload with a preview of what is added / updated before saving. See below |
 | Import | A RasoiOS bundle (.json: sections, dishes with photos, guides, playbooks, checklists, AMC, vendors) or a Kitchen SOP HTML file (its dishes and sections — data is read, never run). Safe to run twice |
 | Icons | Each section has its own icon and colour: side rail, phone bottom bar, Kitchen tiles and page headers |
+| Community (`/sop/community`, owner only) | First visit asks: *personal / internal use only* or *join the private community*. The circle has the hero note, ground rules, **this week's question** (topics take turns, one per week), 7 Industry Pulse cards, "Unheard voices" topics with the owner's own take on each (6 starter topics), and Members (type, business, city, phone, website, photo, notes, *Member* / *Interested*). "Change my choice" any time. Only the OWNER role sees it — managers get 403. It is the owner's own list of people they know; it does not connect restaurants |
+| Checklist archive | Checklists → **Archive**: the last 14 days, or pick any date to see that day's lists (and that week's weekly lists), however long ago |
 
 ## Excel templates
 
@@ -66,8 +68,6 @@ API: `GET /sop/sheets/template|export?scope=…&branchId=…`, `POST /sop/sheets
 (scopes: all, dishes, costing, cleaning, storage, hygiene, party, delivery, checklists, amc,
 directory). Code: `apps/backend/src/modules/sop/kitchen-sheets.ts` (sheets, read/write, row
 checks) and `kitchen-sheets.service.ts` (compare with the database and save).
-
-Not built from the draft: the Community "black book".
 
 Already in Rasoi OS (not rebuilt): recipes for stock, auto stock deduction, POS,
 aggregator integration, vendor directory (Inventory → Suppliers), multi-outlet.

@@ -92,6 +92,10 @@ model Restaurant {
   sopCategories        SopCategory[]
   kitchenGuides        KitchenGuide[]
   vendors              Vendor[]
+  communityMembers     CommunityMember[]
+  communityTopics      CommunityTopic[]
+  /// Owner's Community choice: null (not chosen yet) | PERSONAL | COMMUNITY.
+  communityMode        String?
   /// RasoiOS costing: food cost target (% of menu price) and sales channels
   /// with their commission [{ name, commissionPct }].
   sopFoodCostTarget    Int                     @default(28)
@@ -2895,6 +2899,46 @@ model Vendor {
 
   @@index([restaurantId, category])
   @@map("vendors")
+}
+
+/// Community (owner only): the founders, chefs and experts the owner personally knows.
+model CommunityMember {
+  id           String     @id @default(cuid())
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  name         String
+  nameHi       String?
+  type         String // FOUNDER | CHEF | CONSULTANT | OPINION | OTHER
+  business     String?
+  city         String?
+  phone        String?
+  website      String?
+  status       String     @default("MEMBER") // MEMBER | INTERESTED
+  notes        String?
+  photoUrl     String?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@index([restaurantId])
+  @@map("community_members")
+}
+
+/// Community topics ("Unheard voices"): one rotates as this week's question.
+model CommunityTopic {
+  id           String     @id @default(cuid())
+  restaurantId String
+  restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  title        String
+  titleHi      String?
+  /// The owner's own take / answer.
+  notes        String?
+  sortOrder    Int        @default(0)
+  starterKey   String?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@index([restaurantId, sortOrder])
+  @@map("community_topics")
 }
 
 model SopVersion {

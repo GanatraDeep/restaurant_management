@@ -287,15 +287,27 @@ function ManageDialog({ onClose }: { onClose: () => void }) {
 function HistoryDialog({ onClose }: { onClose: () => void }) {
   const { t, locale } = useI18n();
   const { branchId } = useBranch();
-  const { data, isLoading } = useChecklistHistory(branchId, true);
+  // Archive: empty = the last 14 days; a date = that day's lists, however long ago.
+  const [date, setDate] = useState("");
+  const today = new Date().toLocaleDateString("en-CA");
+  const { data, isLoading } = useChecklistHistory(branchId, true, date || undefined);
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[88dvh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader><DialogTitle>{t("sop.ck.history")}</DialogTitle></DialogHeader>
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <label htmlFor="ck-archive-date" className="text-muted-foreground">Archive for</label>
+          <Input id="ck-archive-date" type="date" max={today} value={date} onChange={(e) => setDate(e.target.value)} className="h-9 w-auto" />
+          {date ? (
+            <Button variant="ghost" size="sm" onClick={() => setDate("")}>Last 14 days</Button>
+          ) : (
+            <span className="text-xs text-muted-foreground">Showing the last 14 days — pick a date to see any day</span>
+          )}
+        </div>
         {isLoading ? (
           <Skeleton className="h-40" />
         ) : !data?.length ? (
-          <p className="text-sm text-muted-foreground">{t("sop.ck.noHistory")}</p>
+          <p className="text-sm text-muted-foreground">{date ? `No checklists were filled on ${date}.` : t("sop.ck.noHistory")}</p>
         ) : (
           <div className="flex flex-col gap-4">
             {data.map((r) => (

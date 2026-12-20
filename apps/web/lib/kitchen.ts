@@ -39,7 +39,7 @@ export const BACK = "bg-[#D6A916] text-[#2E2100] shadow-[0_2px_8px_rgba(214,169,
 
 export type KitchenSectionKey =
   | "dishes" | "cleaning" | "storage" | "hygiene" | "delivery" | "checklists" | "party"
-  | "amc" | "directory" | "costing" | "photos" | "training";
+  | "amc" | "directory" | "costing" | "photos" | "training" | "community";
 
 export interface KitchenSection {
   key: KitchenSectionKey;
@@ -48,6 +48,8 @@ export interface KitchenSection {
   sub: LText;
   tone: Tone;
   managerOnly?: boolean;
+  /** Only the restaurant's owner sees it. */
+  ownerOnly?: boolean;
 }
 
 export const KITCHEN_SECTIONS: KitchenSection[] = [
@@ -63,6 +65,7 @@ export const KITCHEN_SECTIONS: KitchenSection[] = [
   { key: "costing", href: "/sop/costing", title: { en: "Food Costing", hi: "फूड कॉस्टिंग" }, sub: { en: "Cost to make vs menu price", hi: "लागत बनाम मेन्यू कीमत" }, tone: "deepgold", managerOnly: true },
   { key: "photos", href: "/sop/photos", title: { en: "Photo Log", hi: "फोटो लॉग" }, sub: { en: "Plated photos from chefs", hi: "शेफ की प्लेटिंग फोटो" }, tone: "coral", managerOnly: true },
   { key: "training", href: "/sop/training", title: { en: "Training & Outlets", hi: "ट्रेनिंग और आउटलेट" }, sub: { en: "Who read what, every outlet", hi: "किसने क्या पढ़ा" }, tone: "teal", managerOnly: true },
+  { key: "community", href: "/sop/community", title: { en: "Community", hi: "कम्युनिटी" }, sub: { en: "Your private circle — owner only", hi: "आपका प्राइवेट सर्कल — सिर्फ ओनर" }, tone: "sky", managerOnly: true, ownerOnly: true },
 ];
 
 export const GUIDE_SECTION_META: Record<string, { title: LText; sub: LText; tone: Tone; starterHint: LText }> = {

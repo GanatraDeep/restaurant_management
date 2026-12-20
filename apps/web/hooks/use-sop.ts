@@ -231,10 +231,12 @@ export const useChecklistTemplates = (branchId: string | null, enabled: boolean)
     enabled: !!branchId && enabled,
   });
 
-export const useChecklistHistory = (branchId: string | null, enabled: boolean) =>
+/** Last 14 days, or with `date` (YYYY-MM-DD) that day's archive however long ago. */
+export const useChecklistHistory = (branchId: string | null, enabled: boolean, date?: string) =>
   useQuery({
-    queryKey: ["sop", "checklists", "history", branchId],
-    queryFn: () => api.get<ChecklistHistoryRow[]>(`/sop/checklists/history?${q(branchId)}&days=14`),
+    queryKey: ["sop", "checklists", "history", branchId, date ?? ""],
+    queryFn: () =>
+      api.get<ChecklistHistoryRow[]>(`/sop/checklists/history?${q(branchId)}&${date ? `date=${date}` : "days=14"}`),
     enabled: !!branchId && enabled,
   });
 

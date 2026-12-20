@@ -30,6 +30,8 @@ interface ShellNavItem {
   short: string;
   permission?: string;
   superAdmin?: boolean;
+  /** Only the restaurant's owner sees it (Community). */
+  ownerOnly?: boolean;
   /** Also active on these paths. */
   match?: string[];
 }
@@ -49,6 +51,7 @@ export const SHELL_NAV: ShellNavItem[] = [
   { key: "costing", href: "/sop/costing", label: { en: "Food Costing", hi: "फूड कॉस्टिंग" }, short: "COSTING", permission: "sop.manage" },
   { key: "photos", href: "/sop/photos", label: { en: "Photo Log", hi: "फोटो लॉग" }, short: "PHOTOS", permission: "sop.manage" },
   { key: "training", href: "/sop/training", label: { en: "Training", hi: "ट्रेनिंग" }, short: "TRAINING", permission: "sop.manage" },
+  { key: "community", href: "/sop/community", label: { en: "Community", hi: "कम्युनिटी" }, short: "COMMUNITY", permission: "sop.manage", ownerOnly: true },
   { key: "settings", href: "/settings", label: { en: "Settings", hi: "सेटिंग्स" }, short: "SETTINGS", permission: "settings.manage" },
   { key: "admin", href: "/admin", label: { en: "Admin console", hi: "एडमिन" }, short: "ADMIN", superAdmin: true },
 ];
@@ -120,7 +123,9 @@ export function KitchenShell({ user, children }: { user: SessionUser; children: 
   const { locale } = useI18n();
   const { data: restaurant } = useRestaurantBranding();
   const badges = useBadges(user);
-  const items = SHELL_NAV.filter((n) => (n.superAdmin ? user.isSuperAdmin : !n.permission || hasPermission(user, n.permission)));
+  const items = SHELL_NAV.filter((n) =>
+    n.superAdmin ? user.isSuperAdmin : (!n.ownerOnly || user.roleName === "OWNER") && (!n.permission || hasPermission(user, n.permission)),
+  );
   const manager = hasPermission(user, "sop.manage");
   const role = user.isSuperAdmin && !user.permissions.length ? "Platform admin" : manager ? "Owner / manager" : "Staff";
 

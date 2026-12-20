@@ -7,6 +7,7 @@ import {
   Contact,
   Droplets,
   GraduationCap,
+  HeartHandshake,
   PartyPopper,
   Refrigerator,
   Settings,
@@ -32,6 +33,7 @@ export const SECTION_ICONS: Record<string, LucideIcon> = {
   costing: Calculator,
   photos: Camera,
   training: GraduationCap,
+  community: HeartHandshake,
   settings: Settings,
   admin: Shield,
 };
@@ -51,6 +53,7 @@ export const SECTION_COLOR: Record<string, { text: string; soft: string }> = {
   costing: { text: "text-[#8B6508] dark:text-[#f2cd7a]", soft: "bg-[#FBF0DC] dark:bg-[#3a2e14]" },
   photos: { text: "text-[#a9534b] dark:text-[#f0aaa3]", soft: "bg-[#F8E3E0] dark:bg-[#3a1f1c]" },
   training: { text: "text-[#2f7169] dark:text-[#8fd6cd]", soft: "bg-[#E4F2F0] dark:bg-[#132e2b]" },
+  community: { text: "text-[#3b6a8f] dark:text-[#a5c8e6]", soft: "bg-[#E8F0F6] dark:bg-[#17283a]" },
   settings: { text: "text-muted-foreground", soft: "bg-secondary" },
   admin: { text: "text-muted-foreground", soft: "bg-secondary" },
 };

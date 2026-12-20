@@ -2,6 +2,9 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
+  CommunityMemberDto,
+  CommunityModeDto,
+  CommunityTopicDto,
   KitchenGuideDto,
   KitchenLogDto,
   LText,
@@ -140,5 +143,45 @@ export function useKitchenActions(branchId: string | null) {
     patchCost: useM((v: { id: string; dto: Partial<SopCostPatchDto> }) => api.patch(`/sop/sops/${v.id}/cost`, v.dto)),
     saveCostSettings: useM((dto: SopCostSettingsDto) => api.put<SopCostSettingsDto>("/sop/costing/settings", dto)),
     importFile: useM((file: File) => api.upload<ImportResult>(`/sop/import?${q(branchId)}`, file)),
+  };
+}
+
+// ---------------------------------------------------------------- Community (owner only)
+
+export interface CommunityMemberRow extends Omit<CommunityMemberDto, "photoUrl"> {
+  id: string;
+  photoUrl: string | null;
+  updatedAt: string;
+}
+export interface CommunityTopicRow {
+  id: string;
+  title: string;
+  titleHi: string | null;
+  notes: string | null;
+  sortOrder: number;
+}
+export interface CommunityData {
+  mode: CommunityModeDto["mode"];
+  members: CommunityMemberRow[];
+  topics: CommunityTopicRow[];
+}
+
+export const useCommunity = (enabled: boolean) =>
+  useQuery({ queryKey: ["sop", "community"], queryFn: () => api.get<CommunityData>("/sop/community"), enabled });
+
+export function useCommunityActions() {
+  const qc = useQueryClient();
+  const done = () => qc.invalidateQueries({ queryKey: ["sop", "community"] });
+  const useM = <V, R = unknown>(fn: (v: V) => Promise<R>) => useMutation({ mutationFn: fn, onSuccess: done });
+  return {
+    setMode: useM((mode: CommunityModeDto["mode"]) => api.put<CommunityData>("/sop/community/mode", { mode })),
+    saveMember: useM((v: { id?: string; dto: CommunityMemberDto }) =>
+      v.id ? api.patch(`/sop/community/members/${v.id}`, v.dto) : api.post("/sop/community/members", v.dto),
+    ),
+    deleteMember: useM((id: string) => api.delete(`/sop/community/members/${id}`)),
+    saveTopic: useM((v: { id?: string; dto: CommunityTopicDto }) =>
+      v.id ? api.patch(`/sop/community/topics/${v.id}`, v.dto) : api.post("/sop/community/topics", v.dto),
+    ),
+    deleteTopic: useM((id: string) => api.delete(`/sop/community/topics/${id}`)),
   };
 }

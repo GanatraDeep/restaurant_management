@@ -923,14 +923,25 @@ export class SopService {
     return { ...saved, ...this.summarise(t, saved, now) };
   }
 
-  /** Past runs with every tick — the audit trail. */
-  async history(branchId: string, templateId?: string, days = 14) {
+  /**
+   * Past runs with every tick — the audit trail. With `date` (YYYY-MM-DD) it is
+   * that day's archive, however long ago: that day's daily lists and its
+   * week's weekly lists. Otherwise the last `days` days.
+   */
+  async history(
+    branchId: string,
+    templateId?: string,
+    days = 14,
+    date?: string,
+  ) {
     const since = new Date(Date.now() - Math.min(Math.max(days, 1), 90) * DAY);
     return this.prisma.checklistRun.findMany({
       where: {
         branchId,
         ...(templateId ? { templateId } : {}),
-        createdAt: { gte: since },
+        ...(date
+          ? { periodKey: { in: [date, isoWeekKey(date)] } }
+          : { createdAt: { gte: since } }),
       },
       orderBy: { createdAt: 'desc' },
       take: 200,

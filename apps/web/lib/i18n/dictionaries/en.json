@@ -271,7 +271,7 @@
   "sop.ck.dueBy": "by {time}",
   "sop.ck.editList": "Edit checklist",
   "sop.ck.empty": "No checklists for this outlet yet",
-  "sop.ck.history": "Past 14 days",
+  "sop.ck.history": "Archive",
   "sop.ck.howOften": "How often",
   "sop.ck.imported": "{count} checklists added",
   "sop.ck.item": "Item",

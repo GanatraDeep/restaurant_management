@@ -258,12 +258,17 @@ export class SopController {
     @Query('branchId') branchId: string,
     @Query('templateId') templateId?: string,
     @Query('days') days?: string,
+    @Query('date') date?: string,
   ) {
     await this.branch(u, branchId);
+    if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      throw new BadRequestException('date must be YYYY-MM-DD');
+    }
     return this.sop.history(
       branchId,
       templateId || undefined,
       Number(days) || 14,
+      date || undefined,
     );
   }
 

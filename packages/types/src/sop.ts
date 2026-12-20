@@ -507,6 +507,37 @@ export const vendorSchema = z.object({
 });
 export type VendorDto = z.infer<typeof vendorSchema>;
 
+// ---------------------------------------------------------------- Community (owner only)
+
+/** PERSONAL keeps the app private to this kitchen; COMMUNITY opens the owner's private circle. */
+export const COMMUNITY_MODES = ["PERSONAL", "COMMUNITY"] as const;
+export const COMMUNITY_MEMBER_TYPES = ["FOUNDER", "CHEF", "CONSULTANT", "OPINION", "OTHER"] as const;
+export const COMMUNITY_MEMBER_STATUSES = ["MEMBER", "INTERESTED"] as const;
+
+export const communityModeSchema = z.object({ mode: z.enum(COMMUNITY_MODES).nullable() });
+export type CommunityModeDto = z.infer<typeof communityModeSchema>;
+
+export const communityMemberSchema = z.object({
+  name: s(120).min(1, "Enter a name"),
+  nameHi: s(120).optional(),
+  type: z.enum(COMMUNITY_MEMBER_TYPES),
+  business: s(120).optional(),
+  city: s(80).optional(),
+  phone: s(20).optional(),
+  website: s(200).optional(),
+  status: z.enum(COMMUNITY_MEMBER_STATUSES),
+  notes: s(1000).optional(),
+  photoUrl: s(300).nullable().optional(),
+});
+export type CommunityMemberDto = z.infer<typeof communityMemberSchema>;
+
+export const communityTopicSchema = z.object({
+  title: s(300).min(1, "Enter the topic"),
+  titleHi: s(300).optional(),
+  notes: s(2000).optional(),
+});
+export type CommunityTopicDto = z.infer<typeof communityTopicSchema>;
+
 // ---------------------------------------------------------------- Photo log
 
 export const sopPhotoSchema = z.object({
