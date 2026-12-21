@@ -8,6 +8,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { Prisma } from '@prisma/client';
 import { randomBytes } from 'node:crypto';
 import {
+  cleanChannelPrices,
   dishCost,
   ltext,
   prepCosts,
@@ -155,6 +156,10 @@ export class SopService {
       audioUrl: dto.audioUrl ?? null,
       coverUrl: dto.coverUrl ?? dto.photos[0] ?? null,
       menuPrice: dto.menuPrice ?? null,
+      // Left out (the recipe editor) keeps the prices set on the dish page.
+      ...(dto.channelPrices
+        ? { channelPrices: json(cleanChannelPrices(dto.channelPrices)) }
+        : {}),
       description: lt(dto.description),
       servingFormat: lt(dto.servingFormat),
       photos: json(dto.photos),
@@ -309,6 +314,7 @@ export class SopService {
       accompaniments: strip(sop.accompaniments, ['cost']),
       packaging: strip(sop.packaging, ['cost']),
       costExtras: [],
+      channelPrices: [],
       menuPrice: sop.menuPrice,
       ...preps,
       myAck,

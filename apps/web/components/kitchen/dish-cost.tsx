@@ -8,8 +8,10 @@ import {
   dishCost,
   ingredientCost,
   parseCostQty,
+  priceFor,
   rateBasis,
   type CostUnit,
+  type SopChannelPrice,
   type SopCostPatchDto,
   type SopIngredient,
   type SopLine,
@@ -25,6 +27,8 @@ import { cn } from "@/lib/utils";
 /** The costing bits of a dish the page edits in place. */
 export interface CostState {
   menuPrice: number | null;
+  /** Prices of its own per channel / version (channel "" = the menu price). */
+  channelPrices: SopChannelPrice[];
   ingredients: SopIngredient[];
   accompaniments: SopLine[];
   packaging: SopLine[];
@@ -50,6 +54,7 @@ export function useCostEditor(sopId: string, initial: CostState) {
   const queue = (patch: Partial<SopCostPatchDto>) => {
     const p = pending.current;
     if (patch.menuPrice !== undefined) p.menuPrice = patch.menuPrice;
+    if (patch.channelPrices) p.channelPrices = patch.channelPrices;
     if (patch.costExtras) p.costExtras = patch.costExtras;
     for (const k of ["ingredients", "accompaniments", "packaging"] as const) {
       const add = patch[k] as { index: number }[] | undefined;
@@ -71,6 +76,13 @@ export function useCostEditor(sopId: string, initial: CostState) {
     setPrice: (menuPrice: number | null) => {
       setState((s) => ({ ...s, menuPrice }));
       queue({ menuPrice });
+    },
+    /** One channel's / version's own price; null goes back to the fallback price. */
+    setChannelPrice: (channel: string, variant: string, price: number | null) => {
+      const same = (p: SopChannelPrice) => p.channel.toLowerCase() === channel.toLowerCase() && p.variant === variant;
+      const next = [...state.channelPrices.filter((p) => !same(p)), ...(price != null ? [{ channel, variant, price }] : [])];
+      setState((s) => ({ ...s, channelPrices: next }));
+      queue({ channelPrices: next });
     },
     setIngredient: (index: number, patch: Partial<Pick<SopIngredient, "costQty" | "costUnit" | "rate" | "wastePct">>) => {
       setState((s) => ({ ...s, ingredients: s.ingredients.map((x, i) => (i === index ? { ...x, ...patch } : x)) }));
@@ -135,34 +147,48 @@ export function IngredientCost({ ing, onChange, fromPrep }: { ing: SopIngredient
   );
 }
 
-/** Menu price · cost to make · food cost % against the target, and margin per channel. */
-export function CostSummary({ state, variant, onPrice, onExtras }: { state: CostState; variant: string; onPrice: (n: number | null) => void; onExtras: (e: CostState["costExtras"]) => void }) {
+/** A ₹ box that keeps what is being typed and reports a number (or null when cleared). */
+function PriceInput({ value, placeholder, label, className, onChange }: { value: number | null; placeholder: string; label: string; className?: string; onChange: (n: number | null) => void }) {
+  const [text, setText] = useState(value != null ? String(value) : "");
+  return (
+    <input
+      aria-label={label}
+      inputMode="decimal"
+      className={cn("w-full min-w-0 bg-transparent outline-none placeholder:font-semibold placeholder:text-muted-foreground/70", className)}
+      placeholder={placeholder}
+      value={text}
+      onChange={(e) => {
+        const v = e.target.value.replace(/[^\d.]/g, "");
+        setText(v);
+        onChange(v === "" ? null : Number(v));
+      }}
+    />
+  );
+}
+
+/** Menu price · cost to make · food cost % against the target, and the price and margin per channel. */
+export function CostSummary({ state, variant, onPrice, onChannelPrice, onExtras }: { state: CostState; variant: string; onPrice: (n: number | null) => void; onChannelPrice: (channel: string, variant: string, price: number | null) => void; onExtras: (e: CostState["costExtras"]) => void }) {
   const { data: settings } = useCostSettings(true);
   const target = settings?.foodCostTarget ?? 28;
   const c = dishCost(state, variant);
-  const price = state.menuPrice;
+  // A version (Jain) can have a menu price of its own; blank = the regular price.
+  const own = (channel: string, v: string) => state.channelPrices.find((p) => p.channel.toLowerCase() === channel.toLowerCase() && p.variant === v)?.price ?? null;
+  const price = priceFor(state, "", variant);
   const pct = price && c.total != null ? (c.total / price) * 100 : null;
   const ok = pct != null && pct <= target;
-  const [priceText, setPriceText] = useState(price != null ? String(price) : "");
+  const vName = variant ? variant.charAt(0) + variant.slice(1).toLowerCase() : "";
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-[#E4D9C6] bg-card p-3.5 dark:border-[#4a3d26]">
       <p className="font-mono text-[11px] font-bold tracking-wider text-muted-foreground">GOLD STANDARD COST CALCULATOR · MANAGERS ONLY</p>
       <div className="grid grid-cols-3 gap-2">
         <label className="rounded-lg border border-[#E9D8AE] bg-[#FBF3E3] px-2.5 py-2 dark:border-[#5a4517] dark:bg-[#2b2210]">
-          <span className="block text-[10.5px] font-semibold text-[#8A6D1E] dark:text-[#e3c47f]">MENU PRICE</span>
+          <span className="block text-[10.5px] font-semibold text-[#8A6D1E] dark:text-[#e3c47f]">{variant ? `${variant} MENU PRICE` : "MENU PRICE"}</span>
           <span className="flex items-center text-base font-extrabold text-[#6B4E12] dark:text-[#f2cd7a]">
-            ₹<input
-              aria-label="Menu price"
-              inputMode="decimal"
-              className="w-full min-w-0 bg-transparent outline-none"
-              placeholder="—"
-              value={priceText}
-              onChange={(e) => {
-                const v = e.target.value.replace(/[^\d.]/g, "");
-                setPriceText(v);
-                onPrice(v === "" ? null : Number(v));
-              }}
-            />
+            ₹{variant ? (
+              <PriceInput key={`menu|${variant}`} label={`${vName} menu price`} value={own("", variant)} placeholder={state.menuPrice != null ? String(state.menuPrice) : "—"} onChange={(n) => onChannelPrice("", variant, n)} />
+            ) : (
+              <PriceInput key="menu" label="Menu price" value={state.menuPrice} placeholder="—" onChange={onPrice} />
+            )}
           </span>
         </label>
         <div className="rounded-lg border border-[#F3C3C0] bg-[#FDEBEA] px-2.5 py-2 dark:border-[#5c2a28] dark:bg-[#2e1514]">
@@ -179,16 +205,27 @@ export function CostSummary({ state, variant, onPrice, onExtras }: { state: Cost
         {c.missing > 0 && <> · <b className="text-[#b9643f]">{c.missing} ingredient{c.missing === 1 ? "" : "s"} still need an amount or rate</b></>}
         {price && c.total != null && <> · target ceiling {rupee(price * target / 100)}{pct != null && pct > target ? `, ${rupee(c.total - price * target / 100)} over` : ""}</>}
       </p>
-      {price && c.total != null && settings?.channels.length ? (
-        <div className="flex flex-wrap gap-1.5">
-          {settings.channels.map((ch) => {
-            const left = price * (1 - ch.commissionPct / 100) - c.total!;
-            return (
-              <span key={ch.name} className={cn("rounded-full px-2.5 py-1 text-[11px] font-semibold", left >= 0 ? "bg-secondary text-foreground" : "bg-[#FDEBEA] text-[#A31515] dark:bg-[#2e1514] dark:text-[#f2a19e]")}>
-                {ch.name}{ch.commissionPct ? ` (−${ch.commissionPct}%)` : ""}: {rupee(left)} left
-              </span>
-            );
-          })}
+      {settings?.channels.length ? (
+        <div className="flex flex-col gap-1.5">
+          <p className="text-[11px] font-semibold text-muted-foreground">SELLING PRICE BY CHANNEL{variant ? ` · ${variant}` : ""} — blank sells at the {variant ? `${vName.toLowerCase()} ` : ""}menu price</p>
+          <div className="grid gap-1.5 sm:grid-cols-2">
+            {settings.channels.map((ch) => {
+              const p = priceFor(state, ch.name, variant);
+              const left = p && c.total != null ? p * (1 - ch.commissionPct / 100) - c.total : null;
+              const chPct = p && c.total != null ? (c.total / p) * 100 : null;
+              const fallback = priceFor({ ...state, channelPrices: state.channelPrices.filter((x) => !(x.channel.toLowerCase() === ch.name.toLowerCase() && x.variant === variant)) }, ch.name, variant);
+              return (
+                <div key={ch.name} className={cn("flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs", left != null && left < 0 ? "border-[#F3C3C0] bg-[#FDEBEA] dark:border-[#5c2a28] dark:bg-[#2e1514]" : "border-border bg-secondary/60")}>
+                  <span className="min-w-0 flex-1 truncate font-semibold" title={ch.name}>{ch.name}{ch.commissionPct ? <span className="font-normal text-muted-foreground"> −{ch.commissionPct}%</span> : null}</span>
+                  <span className="flex w-20 items-center rounded-md border border-input bg-background px-1.5 py-1 font-bold">
+                    ₹<PriceInput key={`${ch.name}|${variant}`} label={`${ch.name} price${variant ? ` (${vName})` : ""}`} value={own(ch.name, variant)} placeholder={fallback != null ? String(fallback) : "—"} onChange={(n) => onChannelPrice(ch.name, variant, n)} />
+                  </span>
+                  <span className={cn("w-12 text-right tabular-nums", chPct == null ? "text-muted-foreground" : chPct > target ? "text-[#A31515] dark:text-[#f2a19e]" : "text-[#1E6B34] dark:text-[#8fd49a]")} title="Food cost %">{chPct != null ? `${chPct.toFixed(1)}%` : "—"}</span>
+                  <span className={cn("w-[4.5rem] text-right font-bold tabular-nums", left != null && left < 0 && "text-[#A31515] dark:text-[#f2a19e]")} title="Left after commission and cost">{left != null ? `${rupee(left)} left` : "—"}</span>
+                </div>
+              );
+            })}
+          </div>
         </div>
       ) : null}
       <ExtrasEditor extras={state.costExtras} onChange={onExtras} />

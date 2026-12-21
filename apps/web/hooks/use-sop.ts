@@ -6,6 +6,7 @@ import type {
   PrepCost,
   DishCost,
   SopVariantMedia,
+  SopChannelPrice,
   ChecklistItem,
   ChecklistTemplateDto,
   ComplianceDto,
@@ -59,6 +60,8 @@ export interface SopContent {
   allergenNotes?: Partial<LText> | null;
   variantMedia?: Record<string, SopVariantMedia>;
   costExtras?: { label: string; amount: number }[];
+  /** Managers only: prices per channel / version. */
+  channelPrices?: SopChannelPrice[];
   yieldText: string | null;
   prepMinutes: number | null;
   variants: string[];

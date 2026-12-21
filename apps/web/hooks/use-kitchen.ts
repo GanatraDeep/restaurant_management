@@ -11,6 +11,7 @@ import type {
   LText,
   PrepCost,
   SopCategoryDto,
+  SopChannelPrice,
   SopCostPatchDto,
   SopCostSettingsDto,
   VendorDto,
@@ -72,6 +73,8 @@ export interface CostOverview {
     title: LText;
     categoryId: string | null;
     menuPrice: number | null;
+    /** Prices of its own per channel / version. */
+    channelPrices: SopChannelPrice[];
     soldPerMonth: number | null;
     variants: {
       variant: string;
@@ -82,8 +85,11 @@ export interface CostOverview {
       extras: number;
       priced: number;
       missing: number;
+      /** This version's menu price (the Jain version can have its own). */
+      price: number | null;
       foodCostPct: number | null;
-      channels: { name: string; contribution: number | null }[];
+      /** Per channel: what it sells for there (own = a price of its own), food cost %, ₹ left. */
+      channels: { name: string; price: number | null; own: boolean; foodCostPct: number | null; contribution: number | null }[];
     }[];
   }[];
 }

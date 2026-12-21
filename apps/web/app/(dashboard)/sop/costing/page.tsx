@@ -188,13 +188,17 @@ function CostingView() {
                     <Link href={`/sop/${d.id}`} className="font-semibold hover:underline">{main(d.title)}</Link>
                     {v.missing > 0 && <span className="block text-[11px] text-[#b9643f]">{v.missing} ingredient{v.missing === 1 ? "" : "s"} without amount/rate</span>}
                   </td>
-                  <td className="px-3 py-2 text-right tabular-nums">{d.menuPrice != null ? rupee(d.menuPrice, 0) : "—"}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{v.price != null ? rupee(v.price, 0) : "—"}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{rupee(v.total)}</td>
                   <td className={cn("px-3 py-2 text-right font-bold tabular-nums", v.foodCostPct == null ? "text-muted-foreground" : v.foodCostPct > target ? "text-[#A31515] dark:text-[#f2a19e]" : "text-[#1E6B34] dark:text-[#8fd49a]")}>
                     {v.foodCostPct != null ? `${v.foodCostPct}%` : "—"}
                   </td>
                   {v.channels.map((c) => (
-                    <td key={c.name} className={cn("px-3 py-2 text-right tabular-nums", c.contribution != null && c.contribution < 0 && "text-[#A31515] dark:text-[#f2a19e]")}>{rupee(c.contribution)}</td>
+                    <td key={c.name} className={cn("px-3 py-2 text-right tabular-nums", c.contribution != null && c.contribution < 0 && "text-[#A31515] dark:text-[#f2a19e]")}>
+                      {rupee(c.contribution)}
+                      {/* A price of its own on this channel: show it under the ₹ left. */}
+                      {c.own && c.price != null && <span className="block text-[10.5px] font-semibold text-[#8A6D1E] dark:text-[#e3c47f]" title={`Sells for ${rupee(c.price, 0)} on ${c.name}`}>@ {rupee(c.price, 0)}</span>}
+                    </td>
                   ))}
                 </tr>
               ))}
@@ -203,7 +207,7 @@ function CostingView() {
         </div>
       )}
       <p className="text-xs text-muted-foreground">
-        Food cost % counts ingredients, accompaniments, packaging and other per-plate costs — not labour, rent or gas bills. The channel columns show menu price minus commission minus cost to make.
+        Food cost % counts ingredients, accompaniments, packaging and other per-plate costs — not labour, rent or gas bills. The channel columns show the price on that channel (its own price, marked @, or the menu price) minus commission minus cost to make. Set channel prices on each dish page or with the Channel Prices sheet in Excel.
       </p>
       {data && data.preps.length > 0 && (
         <section className="flex flex-col gap-2">

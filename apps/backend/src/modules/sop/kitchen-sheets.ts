@@ -34,6 +34,7 @@ export const SHEET_IDS = [
   'steps',
   'dodont',
   'sides',
+  'prices',
   'rates',
   'pages',
   'delivery',
@@ -495,6 +496,40 @@ export const SHEETS: SheetDef[] = [
     ],
   },
   {
+    id: 'prices',
+    name: 'Channel Prices',
+    about:
+      'A selling price of its own on a channel (Zomato, Swiggy, walk-in…) or for the Jain version. Leave a dish out to sell it at its menu price everywhere.',
+    cols: [
+      DISH,
+      {
+        key: 'channel',
+        header: 'Channel',
+        width: 18,
+        required: true,
+        help: 'A channel from Costing → Target & channels (e.g. Zomato), or "Menu" for the Jain version\'s own menu price. A new channel name is added with 0% commission.',
+        aliases: ['platform'],
+      },
+      {
+        key: 'version',
+        header: 'Version',
+        width: 11,
+        help: 'Regular (the default) or Jain.',
+        choices: ['Regular', 'Jain'],
+        aliases: ['for', 'variant'],
+      },
+      {
+        key: 'price',
+        header: 'Price ₹',
+        width: 10,
+        required: true,
+        help: 'What the dish sells for there.',
+        aliases: ['price', 'price (₹)', 'rate', 'selling price'],
+        numFmt: '0.00',
+      },
+    ],
+  },
+  {
     id: 'rates',
     name: 'Ingredient Rates',
     about:
@@ -906,8 +941,16 @@ export const SHEET_BY_ID = Object.fromEntries(
 /** Which sheets each screen's Excel button works with. */
 export const SHEET_SCOPES: Record<string, SheetId[]> = {
   all: [...SHEET_IDS],
-  dishes: ['sections', 'dishes', 'ingredients', 'steps', 'dodont', 'sides'],
-  costing: ['dishes', 'ingredients', 'rates', 'sides'],
+  dishes: [
+    'sections',
+    'dishes',
+    'ingredients',
+    'steps',
+    'dodont',
+    'sides',
+    'prices',
+  ],
+  costing: ['dishes', 'ingredients', 'rates', 'sides', 'prices'],
   cleaning: ['pages'],
   storage: ['pages'],
   hygiene: ['pages'],
@@ -1254,6 +1297,13 @@ export interface SideIn {
   details?: LText;
   cost?: number;
 }
+export interface PriceIn {
+  row: number;
+  /** "" = the menu price (of the Jain version). */
+  channel: string;
+  variant: '' | 'JAIN';
+  price: number;
+}
 export interface DishIn {
   row: number;
   title: LText;
@@ -1358,6 +1408,8 @@ export interface KitchenSheetData {
     string,
     { row: number; accompaniments: SideIn[]; packaging: SideIn[] }
   >;
+  /** Channel / Jain prices per dish (replaces that dish's list). */
+  prices: Map<string, { row: number; list: PriceIn[] }>;
   rates: Map<string, { row: number; rate: number; wastePct?: number }>;
   pages: Map<string, PageIn>;
   playbooks: Map<string, PlaybookIn>;
@@ -1383,6 +1435,7 @@ export function readKitchenRows(
     steps: new Map(),
     dodont: new Map(),
     sides: new Map(),
+    prices: new Map(),
     rates: new Map(),
     pages: new Map(),
     playbooks: new Map(),
@@ -1653,6 +1706,39 @@ export function readKitchenRows(
               );
             else list.push(side);
             data.sides.set(k, e);
+          });
+          break;
+        }
+        case 'prices': {
+          const dish = need('dish', 120);
+          if (dish && !data.dishNames.has(nameKey(dish)))
+            data.dishNames.set(nameKey(dish), dish);
+          const ch = need('channel', 30);
+          const channel = /^(menu|menu price|default|all)$/i.test(ch) ? '' : ch;
+          const ver = (r.version ?? '').trim().toLowerCase();
+          const variant: '' | 'JAIN' =
+            ver === 'jain' || ver === 'jain only' ? 'JAIN' : '';
+          if (
+            ver &&
+            !['jain', 'jain only', 'regular', 'regular only', 'all'].includes(
+              ver,
+            )
+          )
+            problems.push('Version must be Regular or Jain');
+          if (ch && !channel && !variant)
+            problems.push(
+              'The regular menu price goes in Menu price on the Dishes sheet',
+            );
+          const price = num('price', { max: 1_000_000 });
+          if (price === undefined && !problems.length)
+            problems.push('Price ₹ is empty');
+          finish(() => {
+            const k = nameKey(dish);
+            const e = data.prices.get(k) ?? { row, list: [] };
+            if (e.list.length >= 80)
+              problems.push(`"${dish}" has more than 80 prices`);
+            else e.list.push({ row, channel, variant, price: price! });
+            data.prices.set(k, e);
           });
           break;
         }

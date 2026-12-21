@@ -7,10 +7,12 @@ import { Prisma } from '@prisma/client';
 import {
   checklistTemplateSchema,
   complianceSchema,
+  cleanChannelPrices,
   dishCost,
   ltext,
   playbookSchema,
   prepCosts,
+  priceFor,
   sopBundleSchema,
   type KitchenGuideDto,
   type KitchenLogDto,
@@ -18,6 +20,7 @@ import {
   type SessionUser,
   type SopBundle,
   type SopCategoryDto,
+  type SopChannelPrice,
   type SopCostPatchDto,
   type SopCostSettingsDto,
   type SopIngredient,
@@ -215,6 +218,9 @@ export class KitchenService {
         packaging: json(packaging),
         costExtras: json(costExtras),
         ...(dto.menuPrice !== undefined ? { menuPrice: dto.menuPrice } : {}),
+        ...(dto.channelPrices !== undefined
+          ? { channelPrices: json(cleanChannelPrices(dto.channelPrices)) }
+          : {}),
         ...(dto.soldPerMonth !== undefined
           ? { soldPerMonth: dto.soldPerMonth }
           : {}),
@@ -236,6 +242,7 @@ export class KitchenService {
           categoryId: true,
           variants: true,
           menuPrice: true,
+          channelPrices: true,
           soldPerMonth: true,
           ingredients: true,
           accompaniments: true,
@@ -275,31 +282,46 @@ export class KitchenService {
         .map((s) => {
           const price = s.menuPrice === null ? null : Number(s.menuPrice);
           const variants = ['', ...s.variants];
+          const own = cleanChannelPrices(
+            (s.channelPrices as SopChannelPrice[]) ?? [],
+          );
+          const pct = (cost: number | null, p: number | null) =>
+            p && cost !== null ? Math.round((cost / p) * 1000) / 10 : null;
           return {
             id: s.id,
             title: s.title,
             categoryId: s.categoryId,
             menuPrice: price,
+            channelPrices: own,
             soldPerMonth: s.soldPerMonth,
             variants: variants.map((v) => {
               const cost = dishCost(s, v);
+              // The version's own menu price (e.g. Jain ₹650 against ₹550).
+              const vPrice = priceFor(s, '', v);
               return {
                 variant: v,
                 ...cost,
-                foodCostPct:
-                  price && cost.total !== null
-                    ? Math.round((cost.total / price) * 1000) / 10
-                    : null,
-                channels: settings.channels.map((c) => ({
-                  name: c.name,
-                  contribution:
-                    price && cost.total !== null
-                      ? Math.round(
-                          (price * (1 - c.commissionPct / 100) - cost.total) *
-                            100,
-                        ) / 100
-                      : null,
-                })),
+                price: vPrice,
+                foodCostPct: pct(cost.total, vPrice),
+                channels: settings.channels.map((c) => {
+                  const p = priceFor(s, c.name, v);
+                  return {
+                    name: c.name,
+                    price: p,
+                    // Whether this channel has a price of its own.
+                    own: own.some(
+                      (x) => x.channel.toLowerCase() === c.name.toLowerCase(),
+                    ),
+                    foodCostPct: pct(cost.total, p),
+                    contribution:
+                      p && cost.total !== null
+                        ? Math.round(
+                            (p * (1 - c.commissionPct / 100) - cost.total) *
+                              100,
+                          ) / 100
+                        : null,
+                  };
+                }),
               };
             }),
           };

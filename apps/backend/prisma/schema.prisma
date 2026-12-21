@@ -2775,6 +2775,8 @@ model Sop {
   categoryId      String?
   sopCategory     SopCategory? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
   menuPrice       Decimal?     @db.Decimal(10, 2)
+  /// Prices of its own per channel / version: [{ channel, variant, price }].
+  channelPrices   Json         @default("[]")
   description     Json?
   servingFormat   Json?
   photos          Json         @default("[]")

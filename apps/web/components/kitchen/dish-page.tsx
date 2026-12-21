@@ -15,7 +15,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import type { LText, SopLang, SopLine, VariantChange } from "@nodedr-restaurant/types";
+import { priceFor, type LText, type SopLang, type SopLine, type VariantChange } from "@nodedr-restaurant/types";
 import { Bi, Carousel, KitchenHeader, ScrollAids, Thumbs, useBi, VegMark } from "@/components/kitchen/kit";
 import { CostSummary, IngredientCost, useCostEditor } from "@/components/kitchen/dish-cost";
 import { PrepLineDetail, PrepPanel } from "@/components/kitchen/prep-parts";
@@ -142,6 +142,7 @@ export function DishPage({ sop, manager }: { sop: SopFull; manager: boolean }) {
   const [sending, setSending] = useState(false);
   const cost = useCostEditor(sop.id, {
     menuPrice: sop.menuPrice != null ? Number(sop.menuPrice) : null,
+    channelPrices: sop.channelPrices ?? [],
     ingredients: sop.ingredients,
     accompaniments: sop.accompaniments,
     packaging: sop.packaging,
@@ -163,7 +164,8 @@ export function DishPage({ sop, manager }: { sop: SopFull; manager: boolean }) {
   const accompaniments = linesFor(cost.state.accompaniments, variant);
   const packaging = linesFor(cost.state.packaging, variant);
   const cat = sop.sopCategory;
-  const price = cost.state.menuPrice;
+  // The version's own menu price (Jain can differ).
+  const price = priceFor(cost.state, "", variant);
 
   const markRead = () => {
     if (sop.quiz.length > 0) return setQuizOpen(true);
@@ -255,7 +257,7 @@ export function DishPage({ sop, manager }: { sop: SopFull; manager: boolean }) {
         {sop.isPrep ? (
           <PrepPanel sop={sop} state={cost.state} manager={manager} />
         ) : manager && (
-          <CostSummary state={cost.state} variant={variant} onPrice={cost.setPrice} onExtras={cost.setExtras} />
+          <CostSummary state={cost.state} variant={variant} onPrice={cost.setPrice} onChannelPrice={cost.setChannelPrice} onExtras={cost.setExtras} />
         )}
 
         {sop.variants.length > 0 && (

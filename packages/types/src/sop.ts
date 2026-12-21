@@ -142,12 +142,63 @@ export const sopVariantMediaSchema = z.object({
 });
 export type SopVariantMedia = z.infer<typeof sopVariantMediaSchema>;
 
+/**
+ * A selling price of its own on one channel (Zomato, walk-in…) and / or for one
+ * version (JAIN). channel "" is the normal menu price, variant "" the regular dish.
+ */
+export const sopChannelPriceSchema = z.object({
+  channel: z.string().trim().max(30).default(""),
+  variant: z.string().trim().max(20).default(""),
+  price: z.number().min(0).max(1_000_000),
+});
+export type SopChannelPrice = z.infer<typeof sopChannelPriceSchema>;
+export const sopChannelPricesSchema = z.array(sopChannelPriceSchema).max(80);
+
+const priceKey = (s: string) => s.trim().toLowerCase();
+/**
+ * What the dish sells for on a channel, for a version: that exact price, else the
+ * channel's price for the regular dish, else the version's menu price, else the
+ * menu price. null when nothing is set.
+ */
+export function priceFor(
+  dish: { menuPrice?: unknown; channelPrices?: unknown },
+  channel = "",
+  variant = "",
+): number | null {
+  const list = (Array.isArray(dish.channelPrices) ? dish.channelPrices : []) as SopChannelPrice[];
+  const find = (c: string, v: string) =>
+    list.find((p) => p && priceKey(p.channel ?? "") === priceKey(c) && priceKey(p.variant ?? "") === priceKey(v))?.price;
+  const menu = dish.menuPrice == null || dish.menuPrice === "" ? null : Number(dish.menuPrice);
+  const tries = [
+    channel && variant ? find(channel, variant) : undefined,
+    channel ? find(channel, "") : undefined,
+    variant ? find("", variant) : undefined,
+  ];
+  for (const t of tries) if (t != null && Number.isFinite(t)) return t;
+  return menu != null && Number.isFinite(menu) ? menu : null;
+}
+
+/** Drops blank rows and keeps one price per channel + version (the last one typed). */
+export function cleanChannelPrices(list: SopChannelPrice[] | undefined): SopChannelPrice[] {
+  const out = new Map<string, SopChannelPrice>();
+  for (const p of list ?? []) {
+    if (!p || p.price == null || !Number.isFinite(p.price)) continue;
+    const channel = (p.channel ?? "").trim();
+    const variant = (p.variant ?? "").trim().toUpperCase();
+    if (!channel && !variant) continue; // that is just the menu price
+    out.set(`${priceKey(channel)}|${variant}`, { channel, variant, price: Math.round(p.price * 100) / 100 });
+  }
+  return [...out.values()];
+}
+
 export const sopSchema = z.object({
   title: ltextSchema,
   category: s(60).optional(),
   categoryId: s(40).nullable().optional(),
   /** Menu price (₹) — the cost calculator compares the cost to make with it. */
   menuPrice: z.number().min(0).max(1_000_000).nullable().optional(),
+  /** Prices of its own per channel / version (managers only); left out = unchanged. */
+  channelPrices: sopChannelPricesSchema.optional(),
   description: ltextOptionalSchema.optional(),
   /** "Served in a 200 g glass jar". */
   servingFormat: ltextOptionalSchema.optional(),
@@ -333,6 +384,7 @@ export type SopCostSettingsDto = z.infer<typeof sopCostSettingsSchema>;
 /** Patch only the costing bits of a dish (rates, exact amounts, extra costs). */
 export const sopCostPatchSchema = z.object({
   menuPrice: z.number().min(0).max(1_000_000).nullable().optional(),
+  channelPrices: sopChannelPricesSchema.optional(),
   /** Plates sold in a typical month — for menu engineering (popularity). */
   soldPerMonth: z.number().int().min(0).max(1_000_000).nullable().optional(),
   ingredients: z

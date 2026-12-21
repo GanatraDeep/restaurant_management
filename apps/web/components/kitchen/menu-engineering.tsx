@@ -55,13 +55,14 @@ export function MenuEngineering({ data }: { data: CostOverview }) {
         dishes.map((d) => ({
           id: d.id,
           name: main(d.title),
-          menuPrice: d.menuPrice,
+          // The price on the chosen channel (Zomato can sell higher than walk-in).
+          menuPrice: (d.variants.find((v) => v.variant === "") ?? d.variants[0])?.channels[channel]?.price ?? d.menuPrice,
           cost: (d.variants.find((v) => v.variant === "") ?? d.variants[0])?.total ?? null,
           soldPerMonth: d.soldPerMonth,
         })),
         pct,
       ),
-    [dishes, pct, main],
+    [dishes, pct, main, channel],
   );
   const byId = new Map(e.dishes.map((d) => [d.id, d]));
   const groups = (["STAR", "PLOWHORSE", "PUZZLE", "DOG"] as MenuClass[]).map((k) => [k, e.dishes.filter((d) => d.klass === k)] as const);

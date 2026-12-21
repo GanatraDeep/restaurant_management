@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
   checklistTemplateSchema,
+  cleanChannelPrices,
   complianceSchema,
   kitchenGuideSchema,
   parseCostQty,
@@ -14,6 +15,7 @@ import {
   type LText,
   type PlaybookDto,
   type SessionUser,
+  type SopChannelPrice,
   type SopDto,
   type SopIngredient,
   type SopLine,
@@ -138,6 +140,7 @@ function recipeOf(d: SopDto) {
   const rest: Record<string, unknown> = { ...d };
   delete rest.changeNote;
   delete rest.menuPrice;
+  delete rest.channelPrices;
   delete rest.costExtras;
   return stable({
     ...rest,
@@ -259,6 +262,7 @@ export class KitchenSheetsService {
       'steps',
       'dodont',
       'sides',
+      'prices',
       'rates',
     ];
 
@@ -430,6 +434,17 @@ export class KitchenSheetsService {
             ...((s.packaging as SopLine[]) ?? []).map(line('Packaging')),
           ];
         });
+      if (want('prices'))
+        out.prices = sops.flatMap((s) =>
+          cleanChannelPrices((s.channelPrices as SopChannelPrice[]) ?? []).map(
+            (p) => ({
+              dish: enOf(s.title as LText),
+              channel: p.channel || 'Menu',
+              version: p.variant === 'JAIN' ? 'Jain' : p.variant || 'Regular',
+              price: p.price,
+            }),
+          ),
+        );
     }
 
     if (want('pages')) {
@@ -673,9 +688,13 @@ export class KitchenSheetsService {
       has('steps') ||
       has('dodont') ||
       has('sides') ||
+      has('prices') ||
       has('rates')
-    )
+    ) {
+      if (has('prices'))
+        await this.saveChannels(restaurantId, d, apply, counter, err);
       await this.saveDishes(restaurantId, user, d, apply, counter, err);
+    }
     if (has('pages'))
       await this.savePages(
         restaurantId,
@@ -739,6 +758,48 @@ export class KitchenSheetsService {
   }
 
   // ---------------------------------------------------------- Dishes & co.
+
+  /**
+   * Channel names on the Channel Prices sheet that aren't set up yet are added
+   * to Costing → Target & channels with 0% commission (up to 8 channels).
+   */
+  private async saveChannels(
+    restaurantId: string,
+    d: KitchenSheetData,
+    apply: boolean,
+    counter: (key: string, label: string) => Counter,
+    err: (sheet: SheetId, row: number, message: string) => void,
+  ) {
+    const settings = await this.kitchen.costSettings(restaurantId);
+    const have = new Set(settings.channels.map((c) => nameKey(c.name)));
+    const fresh = new Map<string, { name: string; row: number }>();
+    for (const { list } of d.prices.values())
+      for (const p of list)
+        if (p.channel && !have.has(nameKey(p.channel)))
+          if (!fresh.has(nameKey(p.channel)))
+            fresh.set(nameKey(p.channel), { name: p.channel, row: p.row });
+    if (!fresh.size) return;
+    const room = 8 - settings.channels.length;
+    const add = [...fresh.values()];
+    for (const x of add.slice(Math.max(0, room)))
+      err(
+        'prices',
+        x.row,
+        `"${x.name}" isn't a channel yet and there is room for only 8 — add it under Costing → Target & channels`,
+      );
+    const ok = add.slice(0, Math.max(0, room));
+    if (!ok.length) return;
+    const c = counter('channels', 'Sales channels');
+    for (const x of ok) c.add(`${x.name} (0% commission)`);
+    if (apply)
+      await this.kitchen.saveCostSettings(restaurantId, {
+        foodCostTarget: settings.foodCostTarget,
+        channels: [
+          ...settings.channels,
+          ...ok.map((x) => ({ name: x.name, commissionPct: 0 })),
+        ],
+      });
+  }
 
   private async saveDishes(
     restaurantId: string,
@@ -817,9 +878,15 @@ export class KitchenSheetsService {
     }
 
     const dishSheets = d.present.some((id) =>
-      ['dishes', 'ingredients', 'steps', 'dodont', 'sides', 'rates'].includes(
-        id,
-      ),
+      [
+        'dishes',
+        'ingredients',
+        'steps',
+        'dodont',
+        'sides',
+        'prices',
+        'rates',
+      ].includes(id),
     );
     if (!dishSheets) return;
     const dc = counter('dishes', 'Dishes');
@@ -836,6 +903,7 @@ export class KitchenSheetsService {
       ...d.steps.keys(),
       ...d.dodont.keys(),
       ...d.sides.keys(),
+      ...d.prices.keys(),
     ]);
     // Ingredient rates reach every dish that uses them.
     if (d.rates.size)
@@ -857,7 +925,8 @@ export class KitchenSheetsService {
             (['ingredients', d.ingredients.get(k)![0].row] as const)) ||
           (d.steps.get(k) && (['steps', d.steps.get(k)![0].row] as const)) ||
           (d.dodont.get(k) && (['dodont', d.dodont.get(k)!.row] as const)) ||
-          (d.sides.get(k) && (['sides', d.sides.get(k)!.row] as const));
+          (d.sides.get(k) && (['sides', d.sides.get(k)!.row] as const)) ||
+          (d.prices.get(k) && (['prices', d.prices.get(k)!.row] as const));
         if (first)
           err(
             first[0],
@@ -1003,6 +1072,14 @@ export class KitchenSheetsService {
         next.packaging = lines(base.packaging, sides.packaging);
       }
 
+      const prices = d.prices.get(k);
+      if (prices)
+        next.channelPrices = prices.list.map((p) => ({
+          channel: p.channel,
+          variant: p.variant,
+          price: p.price,
+        }));
+
       // Jain version: as the Dishes sheet says, or on when lines are marked Jain / Regular only.
       const jainLines =
         next.ingredients.some(
@@ -1057,6 +1134,7 @@ export class KitchenSheetsService {
               accompaniments: json(dto.accompaniments),
               packaging: json(dto.packaging),
               menuPrice: dto.menuPrice ?? null,
+              channelPrices: json(cleanChannelPrices(dto.channelPrices ?? [])),
             },
           });
         dc.update(`${dto.title.en} (cost)`);
@@ -1578,6 +1656,7 @@ const GROUP_KEY: Partial<
   steps: (r) => nameKey(r.dish ?? ''),
   dodont: (r) => nameKey(r.dish ?? ''),
   sides: (r) => nameKey(r.dish ?? ''),
+  prices: (r) => nameKey(r.dish ?? ''),
   pages: (r) => `${nameKey(r.section ?? '')}:${nameKey(r.page ?? '')}`,
   delivery: (r) => nameKey(r.channel ?? ''),
   vehicles: (r) => nameKey(r.channel ?? ''),
@@ -1590,6 +1669,7 @@ export function storedSop(s: {
   category: string | null;
   categoryId: string | null;
   menuPrice: unknown;
+  channelPrices?: unknown;
   description: unknown;
   servingFormat: unknown;
   photos: unknown;
@@ -1624,6 +1704,7 @@ export function storedSop(s: {
     category: opt(s.category),
     categoryId: s.categoryId,
     menuPrice: s.menuPrice == null ? null : Number(s.menuPrice),
+    channelPrices: Array.isArray(s.channelPrices) ? s.channelPrices : [],
     description: opt(s.description),
     servingFormat: opt(s.servingFormat),
     photos: s.photos ?? [],
@@ -1877,6 +1958,15 @@ export function exampleRows(pageSection?: string): SheetRows {
         qty: '1',
         cost: 9,
       },
+    ],
+    prices: [
+      {
+        dish: 'Paneer Tikka',
+        channel: 'Zomato',
+        version: 'Regular',
+        price: 349,
+      },
+      { dish: 'Paneer Tikka', channel: 'Menu', version: 'Jain', price: 309 },
     ],
     rates: [
       { name: 'Paneer', rate: 360, per: 'kg' },
