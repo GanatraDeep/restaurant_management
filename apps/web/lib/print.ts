@@ -1,4 +1,5 @@
 import { api } from "@/lib/api";
+import { toast } from "sonner";
 
 // Ported from nodedr-pos's frontend/lib/print.ts: loads the backend's
 // self-printing receipt HTML into a hidden same-page iframe rather than a
@@ -219,6 +220,11 @@ export function isIosBrowser(): boolean {
   return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
 }
 
+function printFailed(kind: PrintKind) {
+  const what = kind === "kot" ? "KOT" : kind === "bill" ? "bill / counter slip" : "page";
+  toast.error(`The ${what} did not reach the printer. Check the printer, then print it again.`, { duration: 15000 });
+}
+
 function printPage(src: string, kind: PrintKind, printer?: string | null): Promise<void> {
   const paper = getPaperWidth() === 58 ? "&paper=58" : "";
   const url = `${src}${src.includes("?") ? "&" : "?"}t=${Date.now()}${paper}`;
@@ -228,10 +234,14 @@ function printPage(src: string, kind: PrintKind, printer?: string | null): Promi
     // 1.3 also takes a printer by name (a station's own printer) and falls
     // back to the kind's printer when this computer doesn't have it.
     const opts = printer && hasStationPrinters() ? { kind, printer } : { kind };
+    // The app answers false when the page didn't load or the printer didn't
+    // take the job. Say so, instead of a KOT that silently never comes out.
     return bridge
       .printUrl(new URL(url, window.location.origin).href, opts)
-      .then(() => undefined)
-      .catch(() => undefined);
+      .then((ok) => {
+        if (ok === false) printFailed(kind);
+      })
+      .catch(() => printFailed(kind));
   }
   if (typeof bridge?.print === "function") return printInAppPopup(url);
   if (isIosBrowser()) {
@@ -269,7 +279,7 @@ function printPage(src: string, kind: PrintKind, printer?: string | null): Promi
 
 /** Browser print of the bill (open order) or receipt (paid order). Read-only. */
 export function openReceiptPrint(orderId: string, branchId: string, adj: BillQuery = {}) {
-  printPage(`/api/v1/orders/${orderId}/receipt?branchId=${branchId}${billQueryString(adj)}`, "bill");
+  return printPage(`/api/v1/orders/${orderId}/receipt?branchId=${branchId}${billQueryString(adj)}`, "bill");
 }
 
 /**
