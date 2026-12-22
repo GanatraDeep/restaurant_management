@@ -1,6 +1,6 @@
 "use client";
 
-import { Flame, Minus, Plus, Search, Star, X } from "lucide-react";
+import { Flame, Minus, Plus, Search, Star, Utensils, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { formatCurrency } from "@/lib/format";
@@ -11,6 +11,9 @@ import type { PublicMenuCategory, PublicMenuItem } from "./guest-types";
 import { useI18n } from "@/lib/i18n/context";
 
 type DietFilter = "all" | "veg" | "nonveg";
+
+// Height of the sticky search / filter bar above a category heading.
+const STICKY_OFFSET = 128;
 
 /**
  * Whether a line-clamped paragraph is actually cut off. Measured, not guessed
@@ -175,11 +178,14 @@ export function GuestMenu({
   quantityOf,
   onAdd,
   onRemove,
+  raised = false,
 }: {
   categories: PublicMenuCategory[];
   quantityOf: (itemId: string) => number;
   onAdd: (item: PublicMenuItem) => void;
   onRemove: (item: PublicMenuItem) => void;
+  /** The cart bar is showing at the bottom: the Menu button sits above it. */
+  raised?: boolean;
 }) {
   const { t } = useI18n();
   const [query, setQuery] = useState("");
@@ -204,12 +210,51 @@ export function GuestMenu({
       .filter((c) => c.items.length > 0 && !(q && c.id === "favourites"));
   }, [categories, query, diet]);
 
+  // The Menu button: a list of the categories with their item counts, the one
+  // being read highlighted. Replaces the row of category chips, which on a
+  // phone only showed two or three categories at a time.
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [current, setCurrent] = useState<string | null>(null);
+
   const jumpTo = (id: string) => {
+    setMenuOpen(false);
     const el = sectionRefs.current.get(id);
     if (!el) return;
-    // Leave room for the sticky filter bar.
-    window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 128, behavior: "smooth" });
+    // Leave room for the sticky search bar.
+    window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - STICKY_OFFSET + 8, behavior: "smooth" });
   };
+
+  // Which category is being read: the last one whose heading has scrolled up
+  // to the sticky bar.
+  useEffect(() => {
+    let frame = 0;
+    const onScroll = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        let id: string | null = visible[0]?.id ?? null;
+        for (const c of visible) {
+          const el = sectionRefs.current.get(c.id);
+          if (el && el.getBoundingClientRect().top <= STICKY_OFFSET + 16) id = c.id;
+        }
+        setCurrent(id);
+      });
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, [visible]);
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menuOpen]);
 
   return (
     <div>
@@ -229,9 +274,8 @@ export function GuestMenu({
             </button>
           )}
         </div>
-        <div className="-mx-4 mt-3 flex gap-2 overflow-x-auto px-4 pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {hasVeg && hasNonVeg && (
-            <>
+        {hasVeg && hasNonVeg && (
+          <div className="mt-3 flex gap-2">
               {(["veg", "nonveg"] as const).map((d) => (
                 <button
                   key={d}
@@ -247,21 +291,8 @@ export function GuestMenu({
                   {d === "veg" ? t("order.veg") : t("order.nonVeg")}
                 </button>
               ))}
-              <span aria-hidden className="my-1.5 w-px shrink-0 bg-border" />
-            </>
-          )}
-          {visible.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              onClick={() => jumpTo(c.id)}
-              className="h-9 shrink-0 rounded-full border border-border bg-background px-3 text-sm text-foreground hover:bg-secondary"
-            >
-              {c.id === "favourites" && <Star className="mr-1 inline h-3.5 w-3.5 -translate-y-px fill-warning text-warning" aria-hidden />}
-              {c.name}
-            </button>
-          ))}
-        </div>
+          </div>
+        )}
       </div>
 
       {visible.length === 0 ? (
@@ -307,6 +338,60 @@ export function GuestMenu({
             </div>
           </section>
         ))
+      )}
+
+      {visible.length > 1 && (
+        <>
+          {menuOpen && (
+            <button
+              type="button"
+              aria-label={t("order.close")}
+              tabIndex={-1}
+              className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm"
+              onClick={() => setMenuOpen(false)}
+            />
+          )}
+          <div className={cn("pointer-events-none fixed inset-x-0 z-40", raised ? "bottom-22" : "bottom-5")}>
+            <div className="mx-auto flex max-w-2xl flex-col items-end gap-3 px-4">
+              {menuOpen && (
+                <nav
+                  id="guest-menu-categories"
+                  aria-label={t("order.menu")}
+                  className="pointer-events-auto max-h-[60dvh] w-full max-w-xs overflow-y-auto overscroll-contain rounded-2xl border border-border bg-popover py-2 text-popover-foreground shadow-2xl"
+                >
+                  {visible.map((c) => (
+                    <button
+                      key={c.id}
+                      type="button"
+                      aria-current={current === c.id ? "true" : undefined}
+                      onClick={() => jumpTo(c.id)}
+                      className={cn(
+                        "flex min-h-12 w-full items-center justify-between gap-4 px-5 py-2.5 text-left text-base hover:bg-secondary",
+                        current === c.id ? "font-semibold text-primary" : "text-foreground",
+                      )}
+                    >
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        {c.id === "favourites" && <Star className="h-4 w-4 shrink-0 fill-warning text-warning" aria-hidden />}
+                        <span className="truncate">{c.name}</span>
+                      </span>
+                      <span className="shrink-0 tabular-nums">{c.items.length}</span>
+                    </button>
+                  ))}
+                </nav>
+              )}
+              <button
+                type="button"
+                aria-expanded={menuOpen}
+                aria-controls="guest-menu-categories"
+                onClick={() => setMenuOpen((o) => !o)}
+                className="pointer-events-auto flex h-12 items-center gap-2 rounded-full bg-foreground px-5 text-base font-semibold text-background shadow-xl active:translate-y-px"
+              >
+                {menuOpen ? <X className="h-5 w-5" aria-hidden /> : <Utensils className="h-5 w-5" aria-hidden />}
+                {menuOpen ? t("order.close") : t("order.menu")}
+              </button>
+            </div>
+          </div>
+        </>
       )}
     </div>
   );
