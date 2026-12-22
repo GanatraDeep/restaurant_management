@@ -118,6 +118,8 @@
   "order.customisable": "बदल सकते हैं",
   "order.nothingMatches": "कुछ नहीं मिला",
   "order.clearFilters": "फ़िल्टर हटाएं",
+  "order.menu": "मेनू",
+  "order.close": "बंद करें",
   "order.callWaiter": "वेटर बुलाएं",
   "order.waiterComing": "वेटर आ रहा है",
   "order.requestBill": "बिल मंगाएं",

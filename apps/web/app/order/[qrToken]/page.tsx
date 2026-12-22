@@ -323,7 +323,7 @@ export default function PublicMenuPage({ params }: { params: Promise<{ qrToken: 
           </div>
         )}
 
-        <GuestMenu categories={data.categories} quantityOf={quantityOf} onAdd={handleAdd} onRemove={removeOne} />
+        <GuestMenu categories={data.categories} quantityOf={quantityOf} onAdd={handleAdd} onRemove={removeOne} raised={cartCount > 0} />
 
         {data.mode !== "TAKEAWAY" && (
         <section className="mt-8 flex gap-3">

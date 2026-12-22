@@ -189,6 +189,8 @@
   "order.customisable": "Customisable",
   "order.nothingMatches": "Nothing matches",
   "order.clearFilters": "Clear filters",
+  "order.menu": "Menu",
+  "order.close": "Close",
   "order.callWaiter": "Call waiter",
   "order.waiterComing": "Waiter is coming",
   "order.requestBill": "Request bill",
