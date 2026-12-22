@@ -431,6 +431,32 @@ function PosPageInner() {
     if (orderType !== "DINE_IN") setOrderType("DINE_IN");
   };
 
+  // "All tables" on a new takeaway / delivery order (nothing saved yet): its
+  // cart has no table to wait on, so it is cleared (with Undo) rather than
+  // carried onto the next table picked.
+  const leaveNewOrder = () => {
+    const kept = { lines, orderType, guest, delivery, scheduledFor };
+    goToTables();
+    if (kept.orderType === "DINE_IN" || kept.lines.length === 0) return;
+    setLines([]);
+    setGuest({ phone: "", name: "" });
+    setDelivery({ address: "", pincode: "", phone: "" });
+    setScheduledFor("");
+    const what = kept.orderType === "DELIVERY" ? "Delivery" : "Takeaway";
+    toast.info(`${what} order not saved — its items were cleared`, {
+      action: {
+        label: "Undo",
+        onClick: () => {
+          setOrderType(kept.orderType);
+          setLines(kept.lines);
+          setGuest(kept.guest);
+          setDelivery(kept.delivery);
+          setScheduledFor(kept.scheduledFor);
+        },
+      },
+    });
+  };
+
   const handleTablePick = (table: RestaurantTable) => setTableId(table.id);
 
   // Payment screen's Back: to the order (items, add more, print bill), not
@@ -667,7 +693,7 @@ function PosPageInner() {
                 onSubmit={handleSubmit}
                 isSubmitting={createOrder.isPending || addOrderItems.isPending}
                 submittingPrint={submittingPrint}
-                onBackToTables={() => goToTables()}
+                onBackToTables={() => (orderType !== "DINE_IN" && !existingOrder ? leaveNewOrder() : goToTables())}
                 existingOrder={existingOrder}
                 onPayExisting={viewExistingOrder}
                 onPrintKot={() => existingOrder && branchId && void openOrderTicketsPrint(existingOrder.id, branchId)}

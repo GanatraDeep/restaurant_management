@@ -220,7 +220,7 @@ export function CartPanel({
         </TabsList>
       </Tabs>
 
-      {onBackToTables && ((orderType === "DINE_IN" && tableId) || (orderType !== "DINE_IN" && existingOrder)) ? (
+      {onBackToTables && ((orderType === "DINE_IN" && tableId) || orderType !== "DINE_IN") ? (
         <div className="flex items-center gap-2">
           <Button type="button" variant="outline" size="sm" className="h-9 gap-1 pl-2" onClick={onBackToTables}>
             <ChevronLeft className="h-4 w-4" /> {t("pos.allTables")}
