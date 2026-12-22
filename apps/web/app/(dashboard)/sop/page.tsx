@@ -13,7 +13,17 @@ import { hasPermission, useCurrentUser } from "@/hooks/use-auth";
 import { useBranch } from "@/hooks/use-branch";
 import { useGuides, useSopCategories } from "@/hooks/use-kitchen";
 import { useChecklistsToday, useCompliance, useSops } from "@/hooks/use-sop";
-import { GUIDE_SECTION_META, KITCHEN_SECTIONS } from "@/lib/kitchen";
+import { GUIDE_SECTION_META, KITCHEN_SECTIONS, type Tone } from "@/lib/kitchen";
+
+/** The POS on the Kitchen home: the screens a shift opens most. */
+const POS_TILES: { key: string; href: string; title: { en: string; hi: string }; sub: string; tone: Tone; permission: string }[] = [
+  { key: "pos", href: "/pos", title: { en: "Billing (POS)", hi: "बिलिंग" }, sub: "Dine-in, takeaway, delivery", tone: "maroon", permission: "orders.create" },
+  { key: "orders", href: "/orders", title: { en: "Orders", hi: "ऑर्डर" }, sub: "Open, paid, online", tone: "peach", permission: "orders.create" },
+  { key: "tables", href: "/tables", title: { en: "Tables", hi: "टेबल" }, sub: "Live floor", tone: "mint", permission: "tables.view" },
+  { key: "kds", href: "/kds", title: { en: "Kitchen Display", hi: "किचन डिस्प्ले" }, sub: "KOTs by station", tone: "ice", permission: "kds.manage" },
+  { key: "menu", href: "/menu", title: { en: "Menu & Add-ons", hi: "मेनू और ऐड-ऑन" }, sub: "Items, prices, add-ons", tone: "maroon", permission: "menu.view" },
+  { key: "riders", href: "/delivery", title: { en: "Home Delivery", hi: "होम डिलीवरी" }, sub: "Riders and zones", tone: "peach", permission: "delivery.manage" },
+];
 
 /** Old ?tab= links (notifications, bookmarks) → the new section pages. */
 const LEGACY_TABS: Record<string, string> = {
@@ -84,6 +94,7 @@ function KitchenHome() {
   };
 
   const empty = manager && sops?.length === 0 && guides?.length === 0;
+  const posTiles = POS_TILES.filter((t) => hasPermission(me?.user, t.permission));
 
   return (
     <div className="flex flex-col gap-5">
@@ -138,6 +149,17 @@ function KitchenHome() {
       ) : (
         <>
           {empty && <SetupCard onImport={() => setImportOpen(true)} />}
+          {posTiles.length > 0 && (
+            <section aria-label="POS" className="flex flex-col gap-2">
+              <p className="font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">POS · बिलिंग</p>
+              <QuickGrid wide>
+                {posTiles.map((t) => (
+                  <QuickTab key={t.key} href={t.href} title={t.title} meta={t.sub} toneKey={t.tone} icon={t.key} />
+                ))}
+              </QuickGrid>
+              <p className="mt-2 font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Kitchen · किचन</p>
+            </section>
+          )}
           <QuickGrid wide>
             {KITCHEN_SECTIONS.filter((s) => (manager || !s.managerOnly) && (!s.ownerOnly || me?.user?.roleName === "OWNER")).map((s, i) => (
               <QuickTab

@@ -8,15 +8,13 @@ import type { NextConfig } from "next";
 // from a build ARG, not a runtime env var (see nodedr-pos memory).
 const BACKEND_URL = process.env.BACKEND_URL ?? "http://localhost:4001";
 
-// Rasoi OS is the kitchen-SOP product only: the restaurant POS screens built
-// into this codebase are switched off by sending their routes elsewhere
-// (the code stays, the product doesn't show it).
-const POS_SCREENS = [
-  "dashboard", "pos", "orders", "tables", "reservations", "menu", "kds", "customers",
-  "inventory", "delivery", "team", "accounting", "reports", "marketing", "operations", "attendance",
-];
-const POS_SETTINGS = ["webhooks", "aggregators", "whatsapp", "sync", "api-keys", "backup", "verifactu"];
-const POS_PUBLIC = ["order", "kiosk", "customer-display", "docs", "pricing"];
+// Rasoi OS: the kitchen SOPs plus the POS (billing, orders, tables, menu,
+// kitchen display, delivery, customers, reports, stock). The back-office
+// screens below are not part of it yet: their routes go to the kitchen (the
+// code stays).
+const POS_SCREENS = ["team", "accounting", "marketing", "operations", "attendance"];
+const POS_SETTINGS: string[] = [];
+const POS_PUBLIC = ["docs", "pricing"];
 
 const nextConfig: NextConfig = {
   output: "standalone",

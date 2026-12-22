@@ -1,5 +1,6 @@
 "use client";
 
+import { PosTitle } from "@/components/kitchen/pos-title";
 import { AlertTriangle, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useState } from "react";
@@ -48,10 +49,7 @@ export default function InventoryPage() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-[32px] font-semibold tracking-tight text-foreground">Inventory</h1>
-          <p className="text-sm text-muted-foreground">
-            Ingredients, recipe costing, purchase orders, and waste
-          </p>
+          <PosTitle section="stock" sub={<>Ingredients, recipe costing, purchase orders, and waste</>} />
         </div>
         <div className="flex flex-wrap gap-2">
           {branchId && <InventoryTransferMenu branchId={branchId} />}

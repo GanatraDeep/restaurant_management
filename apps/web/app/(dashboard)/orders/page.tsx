@@ -1,5 +1,6 @@
 "use client";
 
+import { PosTitle } from "@/components/kitchen/pos-title";
 import { Clock, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { ScanOrderInput } from "@/components/orders/scan-order-input";
@@ -99,10 +100,7 @@ export default function OrdersPage() {
   return (
     <div className="flex flex-col gap-5">
       <div>
-        <h1 className="text-[32px] font-semibold tracking-tight text-foreground">{tr("nav.orders")}</h1>
-        <p className="text-sm text-muted-foreground">
-          {tr("orders.subtitle")}
-        </p>
+        <PosTitle section="orders" sub={<>{tr("orders.subtitle")}</>} />
       </div>
 
       <ScanOrderInput branchId={branchId} />

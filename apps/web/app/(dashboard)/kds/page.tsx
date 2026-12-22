@@ -1,5 +1,6 @@
 "use client";
 
+import { PosTitle } from "@/components/kitchen/pos-title";
 import type { KotStatusDto } from "@nodedr-restaurant/types";
 import { useEffect } from "react";
 import { BranchNotice } from "@/components/layout/branch-notice";
@@ -53,9 +54,7 @@ export default function KdsPage() {
     <div className="flex min-h-[calc(100dvh-10rem)] flex-col gap-4 xl:h-[calc(100dvh-8rem)]">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-semibold sm:text-[32px] tracking-tight text-foreground">
-            {t("nav.kds")}
-          </h1>
+          <PosTitle section="kds" />
           <PerformanceWidget branchId={branchId} />
         </div>
         {/* The sound button disappears on the first tap anywhere (it unlocks

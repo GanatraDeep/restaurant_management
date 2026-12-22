@@ -1,5 +1,6 @@
 "use client";
 
+import { PosTitle } from "@/components/kitchen/pos-title";
 import { cn } from "@/lib/utils";
 import { Check, Pencil, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -21,12 +22,10 @@ import { TableRequestsBar } from "@/components/tables/table-requests-bar";
 import { hasPermission, useCurrentUser } from "@/hooks/use-auth";
 import { useBranch } from "@/hooks/use-branch";
 import { useFloors, type RestaurantTable } from "@/hooks/use-tables";
-import { useI18n } from "@/lib/i18n/context";
 
 const ALL = "all";
 
 export default function TablesPage() {
-  const { t } = useI18n();
   const { branchId } = useBranch();
   const { data: me } = useCurrentUser();
   // tables.view is read-only (status updates stay available); layout edits need tables.manage.
@@ -100,12 +99,9 @@ export default function TablesPage() {
       <TableRequestsBar branchId={branchId} />
       <div className="flex items-start justify-between gap-3 sm:gap-4">
         <div>
-          <h1 className="text-[32px] font-semibold tracking-tight text-foreground">{t("nav.tables")}</h1>
-          <p className="text-sm text-muted-foreground">
-            {editMode
+          <PosTitle section="tables" sub={<>{editMode
               ? "Drag tables to match your floor — changes save automatically"
-              : "Live floor status — tap a table to update it"}
-          </p>
+              : "Live floor status — tap a table to update it"}</>} />
         </div>
         {canManage && floors && floors.length > 0 && (
           <div className="flex shrink-0 gap-2">

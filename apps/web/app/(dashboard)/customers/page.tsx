@@ -1,5 +1,6 @@
 "use client";
 
+import { PosTitle } from "@/components/kitchen/pos-title";
 import { FileDown, Gift, Pencil, Star, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -51,8 +52,7 @@ export default function CustomersPage() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-[32px] font-semibold tracking-tight text-foreground">Customers</h1>
-          <p className="text-sm text-muted-foreground">Profiles, loyalty, and order history</p>
+          <PosTitle section="customers" sub={<>Profiles, loyalty, and order history</>} />
         </div>
         <div className="flex flex-wrap gap-2">
           {canExport && branchId && (

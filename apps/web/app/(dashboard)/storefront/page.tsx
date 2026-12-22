@@ -1,5 +1,6 @@
 "use client";
 
+import { PosTitle } from "@/components/kitchen/pos-title";
 import { Copy, ExternalLink, QrCode } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { useState, useSyncExternalStore } from "react";
@@ -53,13 +54,8 @@ export default function StorefrontPage() {
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold sm:text-[32px] tracking-tight text-foreground">
-            Online store
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Your own ordering website for delivery and takeaway — no commission,
-            your customers, your brand
-          </p>
+          <PosTitle section="storefront" sub={<>Your own ordering website for delivery and takeaway — no commission,
+            your customers, your brand</>} />
         </div>
         <label className="flex items-center gap-2 self-start rounded-lg border border-border px-3 py-2 text-sm sm:self-auto">
           <Switch

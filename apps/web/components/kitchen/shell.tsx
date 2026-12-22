@@ -1,7 +1,7 @@
 "use client";
 
 import type { SessionUser } from "@nodedr-restaurant/types";
-import { Search } from "lucide-react";
+import { ArrowLeftRight, Search } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
@@ -17,13 +17,18 @@ import { hasPermission } from "@/hooks/use-auth";
 import { useBranch } from "@/hooks/use-branch";
 import { useRestaurantBranding } from "@/hooks/use-settings";
 import { useChecklistsToday, useCompliance } from "@/hooks/use-sop";
+import { useNavBadges } from "@/hooks/use-nav-badges";
 import { BRAND } from "@/lib/brand";
 import { useI18n } from "@/lib/i18n/context";
 import { ltext } from "@/lib/sop";
 import { cn } from "@/lib/utils";
 
+type NavGroup = "kitchen" | "pos" | "app";
+
 interface ShellNavItem {
   key: string;
+  /** Kitchen SOPs, the POS, or both (settings / admin). */
+  group: NavGroup;
   href: string;
   label: LText;
   /** Short label for the phone bottom bar. */
@@ -36,25 +41,43 @@ interface ShellNavItem {
   match?: string[];
 }
 
-/** The Kitchen SOP app's sections, in its order (rail on desktop, bottom bar on phones). */
+/** Rasoi OS's sections, in order: the kitchen, then the POS (rail on desktop, bottom bar on phones). */
 export const SHELL_NAV: ShellNavItem[] = [
-  { key: "home", href: "/sop", label: { en: "Kitchen", hi: "किचन" }, short: "KITCHEN", permission: "sop.view" },
-  { key: "dishes", href: "/sop/dishes", label: { en: "Dish Library", hi: "डिश लाइब्रेरी" }, short: "DISHES", permission: "sop.view", match: ["/sop/new"] },
-  { key: "cleaning", href: "/sop/guides/cleaning", label: { en: "Cleaning & Washing", hi: "सफाई और धुलाई" }, short: "CLEANING", permission: "sop.view" },
-  { key: "storage", href: "/sop/guides/storage", label: { en: "Storage", hi: "स्टोरेज" }, short: "STORAGE", permission: "sop.view" },
-  { key: "hygiene", href: "/sop/guides/hygiene", label: { en: "Hygiene Tips", hi: "हाइजीन टिप्स" }, short: "HYGIENE", permission: "sop.view" },
-  { key: "delivery", href: "/sop/delivery", label: { en: "Delivery & Online", hi: "डिलीवरी और ऑनलाइन" }, short: "DELIVERY", permission: "sop.view" },
-  { key: "checklists", href: "/sop/checklists", label: { en: "Checklist", hi: "चेकलिस्ट" }, short: "CHECKLIST", permission: "sop.view" },
-  { key: "party", href: "/sop/guides/party", label: { en: "Party List", hi: "पार्टी लिस्ट" }, short: "PARTY", permission: "sop.view" },
-  { key: "directory", href: "/sop/directory", label: { en: "Directory", hi: "डायरेक्टरी" }, short: "DIRECTORY", permission: "sop.view" },
-  { key: "amc", href: "/sop/amc", label: { en: "AMC & Maintenance", hi: "AMC और मेंटेनेंस" }, short: "AMC", permission: "sop.manage" },
-  { key: "costing", href: "/sop/costing", label: { en: "Food Costing", hi: "फूड कॉस्टिंग" }, short: "COSTING", permission: "sop.manage" },
-  { key: "photos", href: "/sop/photos", label: { en: "Photo Log", hi: "फोटो लॉग" }, short: "PHOTOS", permission: "sop.manage" },
-  { key: "training", href: "/sop/training", label: { en: "Training", hi: "ट्रेनिंग" }, short: "TRAINING", permission: "sop.manage" },
-  { key: "community", href: "/sop/community", label: { en: "Community", hi: "कम्युनिटी" }, short: "COMMUNITY", permission: "sop.manage", ownerOnly: true },
-  { key: "settings", href: "/settings", label: { en: "Settings", hi: "सेटिंग्स" }, short: "SETTINGS", permission: "settings.manage" },
-  { key: "admin", href: "/admin", label: { en: "Admin console", hi: "एडमिन" }, short: "ADMIN", superAdmin: true },
+  { key: "home", group: "kitchen", href: "/sop", label: { en: "Kitchen", hi: "किचन" }, short: "KITCHEN", permission: "sop.view" },
+  { key: "dishes", group: "kitchen", href: "/sop/dishes", label: { en: "Dish Library", hi: "डिश लाइब्रेरी" }, short: "DISHES", permission: "sop.view", match: ["/sop/new"] },
+  { key: "cleaning", group: "kitchen", href: "/sop/guides/cleaning", label: { en: "Cleaning & Washing", hi: "सफाई और धुलाई" }, short: "CLEANING", permission: "sop.view" },
+  { key: "storage", group: "kitchen", href: "/sop/guides/storage", label: { en: "Storage", hi: "स्टोरेज" }, short: "STORAGE", permission: "sop.view" },
+  { key: "hygiene", group: "kitchen", href: "/sop/guides/hygiene", label: { en: "Hygiene Tips", hi: "हाइजीन टिप्स" }, short: "HYGIENE", permission: "sop.view" },
+  { key: "delivery", group: "kitchen", href: "/sop/delivery", label: { en: "Delivery & Online", hi: "डिलीवरी और ऑनलाइन" }, short: "PLAYBOOKS", permission: "sop.view" },
+  { key: "checklists", group: "kitchen", href: "/sop/checklists", label: { en: "Checklist", hi: "चेकलिस्ट" }, short: "CHECKLIST", permission: "sop.view" },
+  { key: "party", group: "kitchen", href: "/sop/guides/party", label: { en: "Party List", hi: "पार्टी लिस्ट" }, short: "PARTY", permission: "sop.view" },
+  { key: "directory", group: "kitchen", href: "/sop/directory", label: { en: "Directory", hi: "डायरेक्टरी" }, short: "DIRECTORY", permission: "sop.view" },
+  { key: "amc", group: "kitchen", href: "/sop/amc", label: { en: "AMC & Maintenance", hi: "AMC और मेंटेनेंस" }, short: "AMC", permission: "sop.manage" },
+  { key: "costing", group: "kitchen", href: "/sop/costing", label: { en: "Food Costing", hi: "फूड कॉस्टिंग" }, short: "COSTING", permission: "sop.manage" },
+  { key: "photos", group: "kitchen", href: "/sop/photos", label: { en: "Photo Log", hi: "फोटो लॉग" }, short: "PHOTOS", permission: "sop.manage" },
+  { key: "training", group: "kitchen", href: "/sop/training", label: { en: "Training", hi: "ट्रेनिंग" }, short: "TRAINING", permission: "sop.manage" },
+  { key: "community", group: "kitchen", href: "/sop/community", label: { en: "Community", hi: "कम्युनिटी" }, short: "COMMUNITY", permission: "sop.manage", ownerOnly: true },
+  { key: "pos", group: "pos", href: "/pos", label: { en: "Billing (POS)", hi: "बिलिंग" }, short: "POS", permission: "orders.create" },
+  { key: "orders", group: "pos", href: "/orders", label: { en: "Orders", hi: "ऑर्डर" }, short: "ORDERS", permission: "orders.create" },
+  { key: "tables", group: "pos", href: "/tables", label: { en: "Tables", hi: "टेबल" }, short: "TABLES", permission: "tables.view" },
+  { key: "kds", group: "pos", href: "/kds", label: { en: "Kitchen Display", hi: "किचन डिस्प्ले" }, short: "KDS", permission: "kds.manage" },
+  { key: "menu", group: "pos", href: "/menu", label: { en: "Menu & Add-ons", hi: "मेनू और ऐड-ऑन" }, short: "MENU", permission: "menu.view" },
+  { key: "riders", group: "pos", href: "/delivery", label: { en: "Home Delivery", hi: "होम डिलीवरी" }, short: "RIDERS", permission: "delivery.manage" },
+  { key: "storefront", group: "pos", href: "/storefront", label: { en: "Online Store", hi: "ऑनलाइन स्टोर" }, short: "STORE", permission: "settings.manage" },
+  { key: "reservations", group: "pos", href: "/reservations", label: { en: "Reservations", hi: "बुकिंग" }, short: "BOOKINGS", permission: "reservations.manage" },
+  { key: "customers", group: "pos", href: "/customers", label: { en: "Customers", hi: "ग्राहक" }, short: "CUSTOMERS", permission: "customers.manage" },
+  { key: "loyalty", group: "pos", href: "/loyalty", label: { en: "Loyalty", hi: "लॉयल्टी" }, short: "LOYALTY", permission: "customers.manage" },
+  { key: "stock", group: "pos", href: "/inventory", label: { en: "Stock", hi: "स्टॉक" }, short: "STOCK", permission: "inventory.manage" },
+  { key: "sales", group: "pos", href: "/dashboard", label: { en: "Sales Dashboard", hi: "सेल्स डैशबोर्ड" }, short: "SALES", permission: "dashboard.sales.view" },
+  { key: "reports", group: "pos", href: "/reports", label: { en: "Reports", hi: "रिपोर्ट" }, short: "REPORTS", permission: "reports.access" },
+  { key: "settings", group: "app", href: "/settings", label: { en: "Settings", hi: "सेटिंग्स" }, short: "SETTINGS", permission: "settings.manage" },
+  { key: "admin", group: "app", href: "/admin", label: { en: "Admin console", hi: "एडमिन" }, short: "ADMIN", superAdmin: true },
 ];
+
+const GROUP_LABEL: Record<Exclude<NavGroup, "app">, LText> = {
+  kitchen: { en: "Kitchen", hi: "किचन" },
+  pos: { en: "POS & Sales", hi: "बिलिंग और बिक्री" },
+};
 
 /** Routes the shell lets people open, with the permission each needs (route guard). */
 export const SHELL_ROUTES = SHELL_NAV.filter((n) => !n.superAdmin).map((n) => ({ href: n.href, permission: n.permission }));
@@ -86,6 +109,12 @@ function useBadges(user?: SessionUser) {
     checklists: today?.checklists.filter((c) => c.overdue).length ?? 0,
     amc: amc?.filter((c) => c.overdue || c.dueSoon).length ?? 0,
   } as Record<string, number>;
+}
+
+/** POS sections with something new (an order, a reservation, low stock): a dot. */
+function usePosDots() {
+  const { nav } = useNavBadges();
+  return (href: string) => !!nav[href];
 }
 
 function TopSearch() {
@@ -126,8 +155,46 @@ export function KitchenShell({ user, children }: { user: SessionUser; children: 
   const items = SHELL_NAV.filter((n) =>
     n.superAdmin ? user.isSuperAdmin : (!n.ownerOnly || user.roleName === "OWNER") && (!n.permission || hasPermission(user, n.permission)),
   );
+  const dot = usePosDots();
   const manager = hasPermission(user, "sop.manage");
   const role = user.isSuperAdmin && !user.permissions.length ? "Platform admin" : manager ? "Owner / manager" : "Staff";
+  // The open section's group: the POS gets the full width (billing, tables,
+  // kitchen display) and the phone bar shows that group's sections.
+  const activeItem = items.find((n) => isActive(n, pathname));
+  const kitchenItems = items.filter((n) => n.group === "kitchen");
+  const posItems = items.filter((n) => n.group === "pos");
+  const appItems = items.filter((n) => n.group === "app");
+  const group: Exclude<NavGroup, "app"> =
+    activeItem?.group === "pos" || (activeItem?.group === "app" && !kitchenItems.length) || (!activeItem && !kitchenItems.length) ? "pos" : "kitchen";
+  const wide = activeItem?.group === "pos";
+  const other = group === "pos" ? kitchenItems[0] : posItems[0];
+  const phoneItems = [...(group === "pos" ? posItems : kitchenItems), ...appItems];
+
+  const railLink = (n: ShellNavItem) => {
+    const active = isActive(n, pathname);
+    const badge = badges[n.key];
+    return (
+      <Link
+        key={n.key}
+        href={n.href}
+        aria-current={active ? "page" : undefined}
+        className={cn(
+          "flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-[13.5px] font-semibold transition-colors",
+          active ? cn(SECTION_COLOR[n.key]?.soft ?? "bg-secondary", "text-foreground") : "text-muted-foreground hover:bg-secondary/60",
+        )}
+      >
+        <NavIcon k={n.key} active={active} />
+        <span className="min-w-0 flex-1 truncate">{ltext(n.label, locale)}</span>
+        {badge ? <span className="rounded-full bg-[#C9524F] px-1.5 font-mono text-[10px] font-bold text-white">{badge}</span> : null}
+        {!badge && dot(n.href) ? <span aria-label="New" className="h-2 w-2 rounded-full bg-[#C9524F]" /> : null}
+      </Link>
+    );
+  };
+  const groupHead = (g: Exclude<NavGroup, "app">) => (
+    <p className="mb-1 mt-4 px-3 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground/80">
+      {ltext(GROUP_LABEL[g], locale)}
+    </p>
+  );
 
   return (
     <div className="flex min-h-screen flex-col bg-background print:block">
@@ -159,28 +226,21 @@ export function KitchenShell({ user, children }: { user: SessionUser; children: 
         </div>
       </header>
 
-      <div className="mx-auto flex w-full max-w-[1180px] flex-1">
+      <div className={cn("mx-auto flex w-full flex-1", wide ? "max-w-none" : "max-w-[1180px]")}>
         <nav aria-label="Sections" className="hidden w-[220px] shrink-0 flex-col gap-0.5 border-r border-border px-2.5 py-4 lg:flex print:hidden">
           <div className="mb-3 px-1"><BranchSwitcher /></div>
-          {items.map((n) => {
-            const active = isActive(n, pathname);
-            const badge = badges[n.key];
-            return (
-              <Link
-                key={n.key}
-                href={n.href}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-[13.5px] font-semibold transition-colors",
-                  active ? cn(SECTION_COLOR[n.key]?.soft ?? "bg-secondary", "text-foreground") : "text-muted-foreground hover:bg-secondary/60",
-                )}
-              >
-                <NavIcon k={n.key} active={active} />
-                <span className="min-w-0 flex-1 truncate">{ltext(n.label, locale)}</span>
-                {badge ? <span className="rounded-full bg-[#C9524F] px-1.5 font-mono text-[10px] font-bold text-white">{badge}</span> : null}
-              </Link>
-            );
+          {/* The open group first, so the POS isn't below fourteen kitchen sections while billing. */}
+          {(group === "pos" ? (["pos", "kitchen"] as const) : (["kitchen", "pos"] as const)).map((g) => {
+            const list = g === "pos" ? posItems : kitchenItems;
+            return list.length ? (
+              <div key={g} className="flex flex-col gap-0.5">
+                {kitchenItems.length > 0 && posItems.length > 0 && groupHead(g)}
+                {list.map(railLink)}
+              </div>
+            ) : null;
           })}
+          {appItems.length > 0 && <div className="my-2 border-t border-border" />}
+          {appItems.map(railLink)}
         </nav>
         <main className="min-w-0 flex-1 p-4 pb-28 sm:p-6 sm:pb-28 lg:px-7 lg:pb-10 print:p-0">
           <div className="mb-4 lg:hidden"><BranchSwitcher /></div>
@@ -190,7 +250,16 @@ export function KitchenShell({ user, children }: { user: SessionUser; children: 
       <EntityDialogHost />
 
       <nav aria-label="Sections" className="fixed inset-x-0 bottom-0 z-40 flex justify-start gap-0.5 overflow-x-auto border-t border-border bg-background/[0.98] px-1 pb-[calc(0.6rem+env(safe-area-inset-bottom))] pt-2 backdrop-blur lg:hidden print:hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {items.map((n) => {
+        {other && (
+          <Link
+            href={other.href}
+            className="flex min-w-[64px] shrink-0 flex-col items-center gap-1 border-r border-border px-1.5 py-1 font-mono text-[9.5px] font-bold tracking-wide text-primary"
+          >
+            <ArrowLeftRight className="h-5 w-5" aria-hidden />
+            {group === "pos" ? "KITCHEN" : "POS"}
+          </Link>
+        )}
+        {phoneItems.map((n) => {
           const active = isActive(n, pathname);
           const badge = badges[n.key];
           return (
@@ -199,6 +268,7 @@ export function KitchenShell({ user, children }: { user: SessionUser; children: 
               <NavIcon k={n.key} active={active} phone />
               {n.short}
               {badge ? <span className="absolute right-1 top-0 rounded-full bg-[#C9524F] px-1 text-[9px] font-bold text-white">{badge}</span> : null}
+              {!badge && dot(n.href) ? <span aria-label="New" className="absolute right-3 top-0.5 h-2 w-2 rounded-full bg-[#C9524F]" /> : null}
             </Link>
           );
         })}

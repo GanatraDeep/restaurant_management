@@ -1,5 +1,6 @@
 "use client";
 
+import { PosTitle } from "@/components/kitchen/pos-title";
 import { EyeOff, Layers, Leaf, Pencil, Star, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -115,8 +116,7 @@ export default function MenuPage() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-[32px] font-semibold tracking-tight text-foreground">Menu</h1>
-          <p className="text-sm text-muted-foreground">{canManage ? "Categories, items, and pricing" : "Categories, items, and pricing (view only)"}</p>
+          <PosTitle section="menu" sub={<>{canManage ? "Categories, items, and pricing" : "Categories, items, and pricing (view only)"}</>} />
         </div>
         <div className="flex flex-wrap gap-2">
           {branchId && canManage && <AddOnsDialog branchId={branchId} />}

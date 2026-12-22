@@ -1,5 +1,6 @@
 "use client";
 
+import { PosTitle } from "@/components/kitchen/pos-title";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -193,8 +194,7 @@ export default function DeliveryPage() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-[32px] font-semibold tracking-tight text-foreground">Delivery</h1>
-        <p className="text-sm text-muted-foreground">Assign drivers, track deliveries, and manage zones</p>
+        <PosTitle section="riders" sub={<>Assign drivers, track deliveries, and manage zones</>} />
       </div>
       <div className="flex gap-2">
         {(["active", "history", "zones"] as const).map((t) => (

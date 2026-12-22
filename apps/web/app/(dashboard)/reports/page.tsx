@@ -1,5 +1,6 @@
 "use client";
 
+import { PosTitle } from "@/components/kitchen/pos-title";
 import { useQuery } from "@tanstack/react-query";
 import { Download, Printer } from "lucide-react";
 import { useState } from "react";
@@ -112,8 +113,7 @@ export default function ReportsPage() {
   return (
     <div className="flex flex-col gap-6">
       <div className="print:hidden">
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-[32px]">Reports</h1>
-        <p className="text-sm text-muted-foreground">Filter by date, print, export to Excel, PDF or CSV, or email on a schedule</p>
+        <PosTitle section="reports" sub={<>Filter by date, print, export to Excel, PDF or CSV, or email on a schedule</>} />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[220px_1fr] print:block">

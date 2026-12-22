@@ -1,5 +1,6 @@
 "use client";
 
+import { PosTitle } from "@/components/kitchen/pos-title";
 import { useMemo } from "react";
 import { LoyaltyActivity, LoyaltyRewards, LoyaltyTiers } from "@/components/loyalty/loyalty-catalog";
 import { LoyaltyMembers } from "@/components/loyalty/loyalty-members";
@@ -30,10 +31,7 @@ export default function LoyaltyPage() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-[32px] font-semibold tracking-tight text-foreground">Loyalty</h1>
-        <p className="text-sm text-muted-foreground">
-          {data?.program.name ?? "Rewards"} for this branch: points or cashback, tiers, bonuses and referrals
-        </p>
+        <PosTitle section="loyalty" sub={<>{data?.program.name ?? "Rewards"} for this branch: points or cashback, tiers, bonuses and referrals</>} />
       </div>
 
       <Tabs defaultValue="overview">

@@ -49,6 +49,29 @@ floating Back / Top on long pages).
 | Community (`/sop/community`, owner only) | First visit asks: *personal / internal use only* or *join the private community*. The circle has the hero note, ground rules, **this week's question** (topics take turns, one per week), 7 Industry Pulse cards, "Unheard voices" topics with the owner's own take on each (6 starter topics), and Members (type, business, city, phone, website, photo, notes, *Member* / *Interested*). "Change my choice" any time. Only the OWNER role sees it — managers get 403. It is the owner's own list of people they know; it does not connect restaurants |
 | Checklist archive | Checklists → **Archive**: the last 14 days, or pick any date to see that day's lists (and that week's weekly lists), however long ago |
 
+## POS (billing and sales)
+
+Rasoi OS also has the full POS, the same one as F Cartel, in Rasoi OS's look. The side rail
+has two groups, **Kitchen** and **POS & Sales**. The group you're in is listed first, and POS
+pages use the full width. On phones the bottom bar shows the current group, with a
+**POS / KITCHEN** switch first. The Kitchen home has a POS row of tiles. Each POS page has the
+Rasoi heading: the section's icon on its pastel tile, a "POS · बिलिंग" eyebrow and the title
+in English and Hindi.
+
+| Section | What it does |
+|---|---|
+| Billing (POS) `/pos` | Dine-in by table, takeaway and delivery (address, pincode, schedule for later); add-ons and half / full; notes; Save, Save & Print KOT, payment (cash / UPI / card, part payment), receipt |
+| Orders `/orders` | New online orders to accept, in progress, history; filter by online / takeaway / delivery / dine-in |
+| Tables `/tables` | Live floor, table QR ordering, waiter / bill requests |
+| Kitchen Display `/kds` | KOTs by station, auto-print KOT on the printer PC |
+| Menu & Add-ons `/menu` | Categories, items, prices, tax, add-on groups, kitchen stations, Excel import / export |
+| Home Delivery `/delivery` | Riders, tracking, zones |
+| Online Store `/storefront` | Own ordering website for delivery / takeaway |
+| Reservations, Customers, Loyalty, Stock, Sales Dashboard, Reports | As in F Cartel |
+| Settings | Online orders, QR geofence, business day, takeaway charge, kiosk, token, printing, apps, UPI, loyalty; tabs for Zomato & Swiggy, WhatsApp, webhooks, API keys, sync, backup |
+
+Not switched on (routes go to the kitchen): Team, Accounting, Marketing, Operations, Attendance.
+
 ## Excel templates
 
 One workbook layout, one sheet per kind of content: **Sections, Dishes, Ingredients, Steps,
@@ -73,8 +96,8 @@ API: `GET /sop/sheets/template|export?scope=…&branchId=…`, `POST /sop/sheets
 directory). Code: `apps/backend/src/modules/sop/kitchen-sheets.ts` (sheets, read/write, row
 checks) and `kitchen-sheets.service.ts` (compare with the database and save).
 
-Already in Rasoi OS (not rebuilt): recipes for stock, auto stock deduction, POS,
-aggregator integration, vendor directory (Inventory → Suppliers), multi-outlet.
+Also in Rasoi OS (from the POS): recipes for stock, auto stock deduction, aggregator
+integration, vendor directory (Inventory → Suppliers), multi-outlet.
 
 Not built: AI photo-to-SOP (needs an AI provider key), full offline mode.
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { PosTitle } from "@/components/kitchen/pos-title";
 import type { ReservationStatusDto } from "@nodedr-restaurant/types";
 import { Check, X, Users } from "lucide-react";
 import { useState } from "react";
@@ -52,10 +53,7 @@ export default function ReservationsPage() {
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-[32px] font-semibold tracking-tight text-foreground">
-            Reservations
-          </h1>
-          <p className="text-sm text-muted-foreground">Upcoming bookings across all floors</p>
+          <PosTitle section="reservations" sub={<>Upcoming bookings across all floors</>} />
         </div>
         <AddReservationDialog branchId={branchId} tables={tables} />
       </div>

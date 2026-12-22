@@ -1,5 +1,6 @@
 "use client";
 
+import { PosTitle } from "@/components/kitchen/pos-title";
 import { BranchNotice } from "@/components/layout/branch-notice";
 import {
   ChefHat,
@@ -63,12 +64,7 @@ export default function DashboardPage() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-[32px] font-semibold tracking-tight text-foreground">
-          Dashboard
-        </h1>
-        <p className="text-sm text-muted-foreground">
-          Sales, money and what needs attention right now
-        </p>
+        <PosTitle section="sales" sub={<>Sales, money and what needs attention right now</>} />
       </div>
 
       <OrderDetailDialog
