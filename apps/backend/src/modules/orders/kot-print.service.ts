@@ -4,6 +4,7 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RealtimeGateway } from '../../realtime/realtime.gateway';
 import { buildKotEscPosJob, resolveProfile } from './escpos-receipt';
@@ -28,6 +29,20 @@ export interface KotPrintResult {
 // stamped "*** REPRINT #n ***" on paper.
 @Injectable()
 export class KotPrintService {
+  /** Auto-print devices poll every ~8 s; silent for 30 s = offline. */
+  static readonly AUTO_PRINT_ONLINE_MS = 30_000;
+  /**
+   * Auto-print only takes tickets / bills this recent. Switching auto-print
+   * on, or shipping a change to what it picks up, must never print a backlog
+   * (an update once printed every old unprinted KOT); older ones stay on the
+   * KDS / bill screens for a manual print.
+   */
+  static readonly AUTO_PRINT_MAX_AGE_MS = 30 * 60_000;
+  static readonly BILL_PRINT_MAX_AGE_MS = 10 * 60_000;
+  // Last poll from an auto-print device, per branch (in memory: a restart
+  // forgets it for one poll at most).
+  private readonly autoPrintSeen = new Map<string, number>();
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly realtime: RealtimeGateway,
@@ -152,6 +167,27 @@ export class KotPrintService {
     return stationPages(kots, slip, !!station);
   }
 
+  /** The correction slip for one of this branch's orders (see correctionKotHtml). */
+  async correctionHtml(
+    branchId: string,
+    orderId: string,
+    c: Parameters<typeof correctionKotHtml>[1],
+  ) {
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, branchId },
+      select: {
+        orderNumber: true,
+        type: true,
+        table: { select: { name: true, number: true } },
+        branch: {
+          select: { name: true, restaurant: { select: { timezone: true } } },
+        },
+      },
+    });
+    if (!order) throw new NotFoundException('Order not found');
+    return correctionKotHtml(order, c);
+  }
+
   /**
    * Which station slips "Print KOT" would print right now (same choice as
    * orderKotHtml) and each station's printer, so the desktop app can send
@@ -176,6 +212,34 @@ export class KotPrintService {
       }
     }
     return { stations: [...seen.values()] };
+  }
+
+  /**
+   * How many items a counter slip would print — read-only, nothing is
+   * claimed. The POS asks first so an empty slip is never sent to a printer
+   * (some printer apps print the "nothing here" page anyway).
+   */
+  async counterSlipCount(branchId: string, orderId: string, onlyNew: boolean) {
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, branchId },
+      select: { status: true, acceptance: true },
+    });
+    if (!order) throw new NotFoundException('Order not found');
+    if (
+      order.status === 'CANCELLED' ||
+      ['PENDING', 'REJECTED'].includes(order.acceptance)
+    ) {
+      return { items: 0 };
+    }
+    const items = await this.prisma.orderItem.count({
+      where: {
+        orderId,
+        status: { not: 'CANCELLED' },
+        menuItem: { sendToKitchen: false, counterSlip: true },
+        ...(onlyNew ? { counterPrintedAt: null } : {}),
+      },
+    });
+    return { items };
   }
 
   /**
@@ -273,11 +337,12 @@ export class KotPrintService {
    * since the device switched auto-print on.
    */
   async pendingCounterAutoPrint(branchId: string, since: Date) {
+    this.autoPrintSeen.set(branchId, Date.now());
     const rows = await this.prisma.orderItem.findMany({
       where: {
         counterPrintedAt: null,
         status: { not: 'CANCELLED' },
-        createdAt: { gte: since },
+        createdAt: { gte: this.notBefore(since) },
         menuItem: { sendToKitchen: false, counterSlip: true },
         order: {
           branchId,
@@ -297,13 +362,24 @@ export class KotPrintService {
    * switched auto-print on (so turning it on doesn't print the backlog).
    */
   pendingAutoPrint(branchId: string, since: Date) {
+    this.autoPrintSeen.set(branchId, Date.now());
     return this.prisma.kot
       .findMany({
         where: {
-          order: { branchId },
-          status: { in: ['ACCEPTED', 'PREPARING', 'READY'] },
+          // Every live ticket: a staff / QR order's tickets start out NEW
+          // (nobody has to accept them in the kitchen), and an online order
+          // only gets tickets once it is accepted.
+          order: {
+            branchId,
+            status: { not: 'CANCELLED' },
+            acceptance: { in: ['NOT_REQUIRED', 'ACCEPTED'] },
+          },
+          status: { in: ['NEW', 'ACCEPTED', 'PREPARING', 'READY'] },
           printedCount: 0,
-          OR: [{ acceptedAt: { gte: since } }, { createdAt: { gte: since } }],
+          OR: [
+            { acceptedAt: { gte: this.notBefore(since) } },
+            { createdAt: { gte: this.notBefore(since) } },
+          ],
         },
         select: { id: true, station: { select: { printerName: true } } },
         orderBy: { createdAt: 'asc' },
@@ -316,6 +392,91 @@ export class KotPrintService {
           printerName: r.station?.printerName ?? null,
         })),
       );
+  }
+
+  /** The later of the device's switch-on time and the max-age floor. */
+  private notBefore(
+    since: Date,
+    maxAgeMs = KotPrintService.AUTO_PRINT_MAX_AGE_MS,
+  ) {
+    const floor = new Date(Date.now() - maxAgeMs);
+    return since > floor ? since : floor;
+  }
+
+  /**
+   * A bill asked for on a phone / tablet: queued for the auto-print PC when
+   * one is online. Returns queued: false when nobody would print it, so the
+   * device prints it itself.
+   */
+  async requestBillPrint(
+    branchId: string,
+    orderId: string,
+    userId: string,
+    adjustments: Record<string, unknown>,
+  ) {
+    if (!this.autoPrintStatus(branchId).printerOnline) return { queued: false };
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, branchId, status: { not: 'CANCELLED' } },
+      select: { id: true },
+    });
+    if (!order) throw new NotFoundException('Order not found');
+    const row = await this.prisma.billPrintRequest.create({
+      data: {
+        branchId,
+        orderId,
+        requestedById: userId,
+        adjustments: Object.keys(adjustments).length
+          ? (adjustments as Prisma.InputJsonObject)
+          : undefined,
+      },
+      select: { id: true },
+    });
+    this.realtime.emitToBranch(branchId, 'kot.created', { billPrint: row.id });
+    return { queued: true, id: row.id };
+  }
+
+  /**
+   * Bills waiting for the auto-print PC: asked for since it switched auto-print
+   * on, and in the last few minutes only (never a backlog).
+   */
+  pendingBillPrints(branchId: string, since: Date) {
+    this.autoPrintSeen.set(branchId, Date.now());
+    return this.prisma.billPrintRequest.findMany({
+      where: {
+        branchId,
+        printedAt: null,
+        createdAt: {
+          gte: this.notBefore(since, KotPrintService.BILL_PRINT_MAX_AGE_MS),
+        },
+      },
+      select: { id: true, orderId: true, adjustments: true },
+      orderBy: { createdAt: 'asc' },
+      take: 10,
+    });
+  }
+
+  /** One device takes a queued bill; a second claim gets claimed: false. */
+  async claimBillPrint(branchId: string, id: string) {
+    const claimed = await this.prisma.billPrintRequest.updateMany({
+      where: { id, branchId, printedAt: null },
+      data: { printedAt: new Date() },
+    });
+    return { claimed: claimed.count > 0 };
+  }
+
+  /**
+   * Is a device with auto-print on polling for this branch right now? Phones
+   * and tablets then leave the first print of a ticket to it (the PC with the
+   * printer) instead of printing on themselves.
+   */
+  autoPrintStatus(branchId: string) {
+    const seen = this.autoPrintSeen.get(branchId) ?? null;
+    return {
+      printerOnline:
+        seen != null &&
+        Date.now() - seen < KotPrintService.AUTO_PRINT_ONLINE_MS,
+      lastSeenAt: seen ? new Date(seen).toISOString() : null,
+    };
   }
 
   /**
@@ -586,3 +747,61 @@ export const NO_KOT_PAGE = `<!doctype html><html><head><meta charset="utf-8"><me
 
 /** Counter slip with nothing on it: the browser / desktop app skip printing. */
 export const NO_COUNTER_PAGE = `<!doctype html><html><head><meta charset="utf-8"><meta name="fc-noprint" content="1"><title>No counter items</title></head><body data-noprint="1"><p>Nothing on this order is served from the counter.</p></body></html>`;
+
+/** A saved line the kitchen already has on a printed KOT, after − or remove. */
+export interface KitchenCorrection {
+  itemName: string;
+  /** Add-ons and kitchen note, as on the KOT. */
+  note: string | null;
+  from: number;
+  to: number;
+  kotNo: number | null;
+  stationId: string | null;
+  stationName: string | null;
+  printerName: string | null;
+}
+
+/**
+ * The correction slip: the KOT layout with a CORRECTION heading, the dish,
+ * "was 2, now 1" and the change as a negative quantity. Never printed on its
+ * own; staff choose to print it from the POS.
+ */
+export function correctionKotHtml(
+  order: {
+    orderNumber: string;
+    type: string;
+    table: { name: string | null; number: string } | null;
+    branch: { name: string; restaurant: { timezone: string } };
+  },
+  c: Pick<
+    KitchenCorrection,
+    'itemName' | 'note' | 'from' | 'to' | 'kotNo' | 'stationName'
+  >,
+  now: Date = new Date(),
+): string {
+  const change =
+    c.to === 0 ? `CANCEL (was ${c.from})` : `Was ${c.from}, now ${c.to}`;
+  return buildKotHtml({
+    branchName: order.branch.name,
+    timeZone: order.branch.restaurant.timezone,
+    heading: `CORRECTION${c.kotNo ? ` · KOT - ${c.kotNo}` : ''}`,
+    ticket: c.stationName
+      ? { number: '', station: c.stationName, reprint: 0, kotNo: null }
+      : undefined,
+    order: {
+      orderNumber: order.orderNumber,
+      type: order.type,
+      createdAt: now,
+      table: order.table ? { label: tableLabel(order.table) } : null,
+      customer: null,
+      items: [
+        {
+          nameSnapshot: c.itemName,
+          quantity: c.to - c.from,
+          kitchenNote: [c.note, change].filter(Boolean).join(' · '),
+          modifiers: [],
+        },
+      ],
+    },
+  });
+}

@@ -7,6 +7,7 @@ import {
   Param,
   Patch,
   Post,
+  Put,
   Query,
   UsePipes,
 } from '@nestjs/common';
@@ -15,9 +16,11 @@ import { Throttle } from '@nestjs/throttler';
 import {
   campaignSchema,
   couponSchema,
+  discountRuleSchema,
   promotionSchema,
   type CampaignDto,
   type CouponDto,
+  type DiscountRuleDto,
   type PromotionDto,
   type SessionUser,
 } from '@nodedr-restaurant/types';
@@ -89,6 +92,79 @@ export class MarketingController {
   ) {
     await this.access(u, branchId);
     return this.marketing.deleteCoupon(branchId, id);
+  }
+
+  // --- Discount engine ---------------------------------------------------
+
+  @Auth('marketing.manage')
+  @Get('discount-rules')
+  async discountRules(
+    @CurrentUser() u: SessionUser,
+    @Query('branchId') branchId: string,
+  ) {
+    await this.access(u, branchId);
+    return this.marketing.listRules(branchId);
+  }
+
+  /** Categories, items, tiers (and chosen customers) for the rule form. */
+  @Auth('marketing.manage')
+  @Get('discount-rules/options')
+  async discountRuleOptions(
+    @CurrentUser() u: SessionUser,
+    @Query('branchId') branchId: string,
+  ) {
+    await this.access(u, branchId);
+    return this.marketing.ruleOptions(branchId);
+  }
+
+  @Auth('marketing.manage')
+  @AuditAction('discount_rule.created', 'DiscountRule')
+  @Post('discount-rules')
+  async createDiscountRule(
+    @CurrentUser() u: SessionUser,
+    @Query('branchId') branchId: string,
+    @Body(new ZodValidationPipe(discountRuleSchema)) body: DiscountRuleDto,
+  ) {
+    await this.access(u, branchId);
+    return this.marketing.saveRule(branchId, null, body);
+  }
+
+  @Auth('marketing.manage')
+  @AuditAction('discount_rule.updated', 'DiscountRule')
+  @Put('discount-rules/:id')
+  async updateDiscountRule(
+    @CurrentUser() u: SessionUser,
+    @Query('branchId') branchId: string,
+    @Param('id') id: string,
+    @Body(new ZodValidationPipe(discountRuleSchema)) body: DiscountRuleDto,
+  ) {
+    await this.access(u, branchId);
+    return this.marketing.saveRule(branchId, id, body);
+  }
+
+  @Auth('marketing.manage')
+  @AuditAction('discount_rule.toggled', 'DiscountRule')
+  @Patch('discount-rules/:id/active')
+  async discountRuleActive(
+    @CurrentUser() u: SessionUser,
+    @Query('branchId') branchId: string,
+    @Param('id') id: string,
+    @Body() body: { isActive: boolean },
+  ) {
+    await this.access(u, branchId);
+    return this.marketing.setRuleActive(branchId, id, !!body.isActive);
+  }
+
+  @Auth('marketing.manage')
+  @AuditAction('discount_rule.deleted', 'DiscountRule')
+  @Delete('discount-rules/:id')
+  async deleteDiscountRule(
+    @CurrentUser() u: SessionUser,
+    @Query('branchId') branchId: string,
+    @Param('id') id: string,
+  ) {
+    await this.access(u, branchId);
+    return this.marketing.deleteRule(branchId, id);
   }
 
   @Auth('marketing.manage')

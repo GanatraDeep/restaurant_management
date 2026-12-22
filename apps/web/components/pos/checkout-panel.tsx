@@ -1,7 +1,7 @@
 "use client";
 
 import { kitchenProgress, type PaymentMethodDto } from "@nodedr-restaurant/types";
-import { ArrowLeft, CheckCircle2, ChefHat, Pencil, Printer } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ChefHat, Gift, Pencil, Printer, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { StatusNote, useNoteToast } from "@/components/ui/status-note";
@@ -27,17 +27,23 @@ import {
 } from "@/hooks/use-orders";
 import { useSettings } from "@/hooks/use-settings";
 import { api, ApiError } from "@/lib/api";
-import { discountSummary, parseMoney, planPayment } from "@/lib/bill";
+import { discountSummary, parseMoney, paymentMethodLabel, planPayment, planSplit } from "@/lib/bill";
+import { PaymentDetailsList } from "@/components/orders/payment-details";
+import { usePaymentSound } from "@/hooks/use-payment-sound";
+import { useBillPrint } from "@/hooks/use-kot-auto-print";
 import { formatCurrency } from "@/lib/format";
+import { groupOrderItems } from "@/lib/order-lines";
 import { publishDisplay } from "@/lib/customer-display";
 import { playPaymentReceived } from "@/lib/celebrate";
 import { buildUpiUri } from "@/lib/upi";
 import { QRCodeSVG } from "qrcode.react";
-import { openOrderTicketsPrint, openReceiptPrint } from "@/lib/print";
+import { openOrderTicketsPrint } from "@/lib/print";
 import { round2 } from "@/lib/pricing-preview";
+import { useLoyaltyMember } from "@/hooks/use-loyalty";
 import { useI18n } from "@/lib/i18n/context";
 
 const METHODS: PaymentMethodDto[] = ["CASH", "CARD", "UPI", "OTHER"];
+const PART_METHODS: PaymentMethodDto[] = ["CASH", "UPI", "CARD", "OTHER"];
 
 const KITCHEN_LABEL: Record<string, string> = {
   NEW: "Waiting for the kitchen",
@@ -93,10 +99,19 @@ export function CheckoutPanel({
   const [discountPercent, setDiscountPercent] = useState("0");
   const [tipAmount, setTipAmount] = useState("0");
   const [pointsToRedeem, setPointsToRedeem] = useState("0");
+  // A reward from the loyalty catalogue (e.g. "Free coffee") instead of plain points.
+  const [rewardId, setRewardId] = useState<string | null>(null);
   const [giftCardCode, setGiftCardCode] = useState("");
   const [giftCardBalance, setGiftCardBalance] = useState<number | null>(null);
   const [checkingGiftCard, setCheckingGiftCard] = useState(false);
   const [splitCount, setSplitCount] = useState("1");
+  // Several methods on one bill (e.g. ₹100 UPI + ₹50 cash), recorded together.
+  const [multiPay, setMultiPay] = useState(false);
+  // Part payment: one fixed row per method, like the counter's paper slip.
+  const [payLines, setPayLines] = useState<{ method: PaymentMethodDto; text: string }[]>(
+    PART_METHODS.map((m) => ({ method: m, text: "" })),
+  );
+  const [soundOn, setSoundOn] = usePaymentSound();
   const [customer, setCustomer] = useState<Customer | null>(initialCustomer);
   const [couponInput, setCouponInput] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState("");
@@ -110,6 +125,26 @@ export function CheckoutPanel({
   const [editOpen, setEditOpen] = useState(false);
   const [completed, setCompleted] = useState<CheckoutResult | null>(null);
   const { data: settings } = useSettings(branchId);
+  const { data: member } = useLoyaltyMember(branchId, customer?.id ?? null);
+
+  // An online-store order carries what the guest picked at checkout (points,
+  // a reward, a coupon) and its customer: apply them once, the cashier can
+  // still change them.
+  const prefilled = useRef(false);
+  useEffect(() => {
+    if (prefilled.current || !live) return;
+    prefilled.current = true;
+    if (!live.fromStorefront || live.payments.length > 0) return;
+    /* eslint-disable react-hooks/set-state-in-effect -- one-time prefill from the loaded order */
+    if (!customer && live.customer) setCustomer(live.customer);
+    if (live.loyaltyRewardId) setRewardId(live.loyaltyRewardId);
+    else if ((live.loyaltyPointsRequested ?? 0) > 0) setPointsToRedeem(String(live.loyaltyPointsRequested));
+    if (live.couponCode) {
+      setCouponInput(live.couponCode);
+      setAppliedCoupon(live.couponCode);
+    }
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [live, customer]);
 
   // What the guest has typed in, as numbers. Once a payment has been taken the
   // server locks the figures, so these stop mattering (and are not sent).
@@ -117,10 +152,11 @@ export function CheckoutPanel({
     () => ({
       discountPercent: Number(discountPercent) || 0,
       tipAmount: Number(tipAmount) || 0,
-      loyaltyPointsToRedeem: Math.max(0, Math.floor(Number(pointsToRedeem) || 0)),
+      loyaltyPointsToRedeem: rewardId ? 0 : Math.max(0, Math.floor(Number(pointsToRedeem) || 0)),
+      loyaltyRewardId: rewardId || undefined,
       couponCode: appliedCoupon || undefined,
     }),
-    [discountPercent, tipAmount, pointsToRedeem, appliedCoupon],
+    [discountPercent, tipAmount, pointsToRedeem, rewardId, appliedCoupon],
   );
   const settled = useDebounced(adjustments);
   // Once any payment is on the bill the server fixes its figures and refuses
@@ -159,7 +195,21 @@ export function CheckoutPanel({
   const fullAmount = remainingDue > 0 ? String(Number.isInteger(remainingDue) ? remainingDue : remainingDue.toFixed(2)) : "";
   const shownAmount = amountEdited ? amountText : fullAmount;
   const entered = parseMoney(shownAmount);
-  const plan = planPayment({ remaining: remainingDue, entered, method });
+  const single = planPayment({ remaining: remainingDue, entered, method });
+  const multi = planSplit({
+    remaining: remainingDue,
+    lines: payLines.map((l) => ({ method: l.method, entered: parseMoney(l.text) ?? 0 })),
+  });
+  // One shape for the button and checkout, whichever way the bill is paid.
+  const plan = multiPay
+    ? { valid: multi.valid, applied: multi.applied, change: multi.change, partial: multi.partial, balanceAfter: multi.balanceAfter }
+    : single;
+  const payments: { method: PaymentMethodDto; amount: number; tendered?: number }[] = multiPay
+    ? multi.payments.map((p) => ({ ...p, method: p.method as PaymentMethodDto }))
+    : single.applied > 0
+      ? [{ method, amount: single.applied, ...(single.tendered ? { tendered: single.tendered } : {}) }]
+      : [];
+  const qrMethod = multiPay ? payLines.some((l) => l.method === "UPI") : method === "UPI";
   const split = Math.max(1, Math.floor(Number(splitCount) || 1));
 
   const checkGiftCard = async () => {
@@ -179,11 +229,15 @@ export function CheckoutPanel({
   };
 
   // What the QR asks the guest to pay: the amount being recorded now.
-  const upiAmount = plan.valid ? plan.applied : remainingDue;
+  const upiAmount = multiPay
+    ? round2(multi.payments.filter((p) => p.method === "UPI").reduce((n, p) => n + p.amount, 0))
+    : single.valid
+      ? single.applied
+      : remainingDue;
   const upiVpa = settings?.restaurant.upiVpa;
   const upiName = settings?.restaurant.upiPayeeName || settings?.restaurant.name;
   const upiUri =
-    method !== "UPI" || !upiVpa || !(upiAmount > 0)
+    !qrMethod || !upiVpa || !(upiAmount > 0)
       ? null
       : buildUpiUri({
           vpa: upiVpa,
@@ -215,16 +269,6 @@ export function CheckoutPanel({
 
   const handleCheckout = () => {
     if (!bill || repricing) return;
-    const payments =
-      plan.applied > 0
-        ? [
-            {
-              method,
-              amount: plan.applied,
-              ...(plan.tendered ? { tendered: plan.tendered } : {}),
-            },
-          ]
-        : [];
     const dto = {
       customerId: customer?.id,
       ...(locked ? {} : settled),
@@ -239,10 +283,11 @@ export function CheckoutPanel({
           attempt.current = null;
           setAmountText("");
           setAmountEdited(false);
+          setPayLines((ls) => ls.map((l) => ({ ...l, text: "" })));
           if (result.settlement.fullyPaid) {
             setCompleted(result);
-            publishDisplay({ kind: "paid", total: Number(result.totalAmount), method });
-            playPaymentReceived(formatCurrency(result.totalAmount));
+            publishDisplay({ kind: "paid", total: Number(result.totalAmount), method: multiPay ? "SPLIT" : method });
+            if (soundOn) playPaymentReceived(formatCurrency(result.totalAmount));
             toast.success("Payment recorded");
           } else {
             toast.success(
@@ -256,7 +301,8 @@ export function CheckoutPanel({
     );
   };
 
-  const printBill = () => branchId && openReceiptPrint(order.id, branchId, locked ? {} : settled);
+  const sendBill = useBillPrint(branchId);
+  const printBill = () => void sendBill(order.id, locked ? {} : settled);
 
   if (completed) {
     const { settlement } = completed;
@@ -284,7 +330,7 @@ export function CheckoutPanel({
           <Button
             variant="outline"
             className="h-11"
-            onClick={() => branchId && openReceiptPrint(completed.id, branchId)}
+            onClick={() => void sendBill(completed.id)}
           >
             <Printer className="h-4 w-4" />
             Print receipt
@@ -402,31 +448,22 @@ export function CheckoutPanel({
             {t("pos.itemsCount", { count: live!.items.filter((i) => i.status !== "CANCELLED").reduce((n, i) => n + i.quantity, 0) })}
           </summary>
           <ul className="mt-1.5 flex flex-col gap-1 text-sm">
-            {live!.items
-              .filter((i) => i.status !== "CANCELLED")
-              .map((i) => (
-                <li key={i.id} className="flex justify-between gap-3">
-                  <span className="min-w-0 text-foreground">
-                    {i.quantity} × {i.nameSnapshot}
-                  </span>
-                  <span className="shrink-0 tabular-nums text-muted-foreground">{formatCurrency(i.lineTotal)}</span>
-                </li>
-              ))}
+            {groupOrderItems(live!.items.filter((i) => i.status !== "CANCELLED")).map((g) => (
+              <li key={g.key} className="flex justify-between gap-3">
+                <span className="min-w-0 text-foreground">
+                  {g.quantity} × {g.nameSnapshot}
+                </span>
+                <span className="shrink-0 tabular-nums text-muted-foreground">{formatCurrency(g.lineTotal)}</span>
+              </li>
+            ))}
           </ul>
         </details>
       )}
 
-      {paidSoFar.length > 0 && (
+      {paidSoFar.length > 0 && live && (
         <div className="rounded-xl border border-border px-3 py-2">
-          <p className="text-xs font-medium text-muted-foreground">Payments so far</p>
-          <ul className="mt-1 flex flex-col gap-0.5 text-sm">
-            {paidSoFar.map((p) => (
-              <li key={p.id} className="flex justify-between tabular-nums">
-                <span>{p.method}</span>
-                <span>{formatCurrency(p.amount)}</span>
-              </li>
-            ))}
-          </ul>
+          <p className="text-xs font-medium text-muted-foreground">Part payment details</p>
+          <PaymentDetailsList payments={paidSoFar} total={live.totalAmount} />
           <p className="mt-1 text-xs text-muted-foreground">
             Discount, tip and points are locked until this bill is settled.
           </p>
@@ -466,7 +503,43 @@ export function CheckoutPanel({
         </div>
       </div>
 
-      {customer && customer.loyaltyPoints > 0 && !locked && (
+      {customer && member && !locked && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg bg-muted/60 px-3 py-2 text-sm">
+          {member.tier && (
+            <span className="rounded-full border border-border bg-background px-2 py-0.5 text-xs font-medium">
+              {member.tier.name}
+            </span>
+          )}
+          <span className="text-muted-foreground">
+            {member.program.mode === "CASHBACK"
+              ? `Wallet ${formatCurrency(member.customer.wallet)}`
+              : `${member.customer.points} pts (${formatCurrency(member.pointsWorth)})`}
+            {" · "}
+            {member.customer.visitCount} {member.customer.visitCount === 1 ? "visit" : "visits"}
+          </span>
+          {member.rewards.some((r) => r.affordable) && (
+            <div className="flex w-full flex-wrap gap-1.5 pt-1">
+              {member.rewards
+                .filter((r) => r.affordable)
+                .map((r) => (
+                  <button
+                    key={r.id}
+                    type="button"
+                    onClick={() => setRewardId(rewardId === r.id ? null : r.id)}
+                    className={`rounded-full border px-2.5 py-1 text-xs ${
+                      rewardId === r.id ? "border-primary bg-primary/10 font-medium text-foreground" : "border-border bg-background text-muted-foreground"
+                    }`}
+                  >
+                    <Gift className="mr-1 inline h-3.5 w-3.5 align-[-2px]" />
+                    {r.name} · {r.pointsCost} pts
+                  </button>
+                ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {customer && customer.loyaltyPoints > 0 && !locked && !rewardId && (
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between">
             <Label htmlFor="points">Redeem loyalty points</Label>
@@ -558,13 +631,102 @@ export function CheckoutPanel({
       ) : (
         <>
           {remainingDue > 0 && (
-            <div className="flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
               <Label>Payment method</Label>
-              <PaymentMethodButtons methods={METHODS} value={method} onChange={setMethod} />
+              <div className="flex items-center gap-1">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 gap-1.5 text-xs"
+                  onClick={() => setMultiPay((v) => !v)}
+                  aria-pressed={multiPay}
+                >
+                  {multiPay ? "One method" : "Part payment (UPI + cash…)"}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="h-8 w-8"
+                  onClick={() => setSoundOn(!soundOn)}
+                  aria-pressed={soundOn}
+                  aria-label={soundOn ? "Turn off payment received sound" : "Turn on payment received sound"}
+                  title={soundOn ? "Payment received sound is on" : "Payment received sound is off"}
+                >
+                  {soundOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4 text-muted-foreground" />}
+                </Button>
+              </div>
             </div>
           )}
 
-          {remainingDue > 0 && (
+          {remainingDue > 0 && multiPay && (
+            <div className="flex flex-col gap-2 rounded-xl border border-border p-3">
+              <div className="flex items-baseline justify-between">
+                <span className="text-sm text-muted-foreground">Payable amount</span>
+                <span className="text-lg font-semibold tabular-nums">{formatCurrency(remainingDue)}</span>
+              </div>
+              {payLines.map((line, i) => {
+                const own = parseMoney(line.text);
+                const fill = round2(multi.rest + (own && own > 0 ? own : 0));
+                return (
+                  <div key={line.method} className="flex items-center gap-2">
+                    <Label htmlFor={`part-${line.method}`} className="w-16 shrink-0 text-sm">
+                      {paymentMethodLabel(line.method)}
+                    </Label>
+                    <Input
+                      id={`part-${line.method}`}
+                      type="number"
+                      inputMode="decimal"
+                      min="0"
+                      step="0.01"
+                      className="h-11 flex-1 text-base tabular-nums"
+                      value={line.text}
+                      placeholder="0"
+                      onFocus={(e) => e.target.select()}
+                      onChange={(e) => setPayLines((ls) => ls.map((l, k) => (k === i ? { ...l, text: e.target.value } : l)))}
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-11 shrink-0 px-2 text-xs"
+                      disabled={!(fill > 0)}
+                      aria-label={`Put the rest on ${paymentMethodLabel(line.method)}`}
+                      onClick={() => setPayLines((ls) => ls.map((l, k) => (k === i ? { ...l, text: String(fill) } : l)))}
+                    >
+                      Rest
+                    </Button>
+                  </div>
+                );
+              })}
+              <div className="flex items-baseline justify-between border-t border-border pt-2 text-sm">
+                <span className={multi.rest > 0 ? "font-medium text-warning" : "text-muted-foreground"}>Not paid (stays due)</span>
+                <span className={multi.rest > 0 ? "font-medium tabular-nums text-warning" : "tabular-nums"}>
+                  {formatCurrency(multi.rest)}
+                </span>
+              </div>
+              {!multi.valid && multi.error && (
+                <p className="text-xs text-destructive" role="alert">{multi.error}</p>
+              )}
+              {multi.valid && multi.change > 0 && (
+                <p className="rounded-lg bg-success/10 px-3 py-2 text-base font-semibold tabular-nums text-success" role="status">
+                  Change due {formatCurrency(multi.change)}
+                </p>
+              )}
+              {multi.valid && multi.partial && (
+                <p className="rounded-lg bg-warning/10 px-3 py-2 text-sm text-warning" role="status">
+                  {formatCurrency(multi.balanceAfter)} will stay due and the order stays open.
+                </p>
+              )}
+            </div>
+          )}
+
+          {remainingDue > 0 && !multiPay && (
+            <PaymentMethodButtons methods={METHODS} value={method} onChange={setMethod} />
+          )}
+
+          {remainingDue > 0 && !multiPay && (
             <div className="flex flex-col gap-2">
               <Label htmlFor="amount">{method === "CASH" ? "Cash received" : "Amount to pay now"}</Label>
               <Input
@@ -582,17 +744,17 @@ export function CheckoutPanel({
                   setAmountText(e.target.value);
                 }}
               />
-              {plan.valid && plan.change > 0 && (
+              {single.valid && single.change > 0 && (
                 <p className="rounded-lg bg-success/10 px-3 py-2 text-base font-semibold tabular-nums text-success" role="status">
-                  Change due {formatCurrency(plan.change)}
+                  Change due {formatCurrency(single.change)}
                 </p>
               )}
-              {plan.valid && plan.partial && (
+              {single.valid && single.partial && (
                 <p className="rounded-lg bg-warning/10 px-3 py-2 text-sm text-warning" role="status">
-                  Part payment — {formatCurrency(plan.balanceAfter)} will stay due and the table stays open.
+                  Part payment — {formatCurrency(single.balanceAfter)} will stay due and the table stays open.
                 </p>
               )}
-              {plan.clamped && (
+              {single.clamped && (
                 <p className="text-xs text-muted-foreground" role="status">
                   {method} can only pay the balance ({formatCurrency(remainingDue)}); only that will be charged.
                 </p>
@@ -600,7 +762,7 @@ export function CheckoutPanel({
             </div>
           )}
 
-          {method === "UPI" && remainingDue > 0 && (
+          {qrMethod && remainingDue > 0 && (
             <div className="flex flex-col items-center gap-2 rounded-xl border border-border bg-white p-4">
               {upiUri ? (
                 <>
@@ -709,10 +871,15 @@ function BillSummary({
             accent
           />
         )}
+        {bill.discountAmount > 0 &&
+          (bill.discountBreakdown?.length ?? 0) > 1 &&
+          bill.discountBreakdown!.map((d) => (
+            <Row key={d.label} label={`· ${d.label}`} value={`− ${formatCurrency(d.amount)}`} muted />
+          ))}
         <Row label="Tax (included)" value={formatCurrency(bill.taxAmount)} muted />
         {bill.loyaltyDiscountAmount > 0 && (
           <Row
-            label={`Loyalty (${bill.loyaltyPointsRedeemed} pts)`}
+            label={bill.loyaltyRewardName ? `Reward: ${bill.loyaltyRewardName}` : `Loyalty (${bill.loyaltyPointsRedeemed} pts)`}
             value={`− ${formatCurrency(bill.loyaltyDiscountAmount)}`}
             accent
           />

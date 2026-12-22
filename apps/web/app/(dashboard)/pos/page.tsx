@@ -6,15 +6,21 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { StatusNote, useNoteToast } from "@/components/ui/status-note";
 import { publishDisplay } from "@/lib/customer-display";
 import { BranchNotice } from "@/components/layout/branch-notice";
-import { CartPanel, type DeliveryDetails, type PosOrderType } from "@/components/pos/cart-panel";
+import { CartPanel, type DeliveryDetails, type GuestDetails, type PosOrderType } from "@/components/pos/cart-panel";
 import { cartLineKey, portionText, type CartLine, type Portion } from "@/components/pos/cart-line";
 import { clearDraft, switchTableDraft, type Drafts } from "@/lib/pos-drafts";
 import { CheckoutPanel } from "@/components/pos/checkout-panel";
 import { EditBillDialog } from "@/components/orders/edit-bill-dialog";
+import { AutoKotChip } from "@/components/pos/auto-kot-chip";
+import { useAutoPrintStatus, useBillPrint, useKotAutoPrintSetting } from "@/hooks/use-kot-auto-print";
 import { KitchenProgressWidget } from "@/components/pos/kitchen-progress-widget";
 import { ModifierPickerDialog } from "@/components/pos/modifier-picker-dialog";
 import { PosTablePicker } from "@/components/pos/pos-table-picker";
 import { RunningOrders } from "@/components/pos/running-orders";
+import { RemoveItemDialog } from "@/components/pos/remove-item-dialog";
+import { OrderDetailDialog } from "@/components/orders/order-detail-dialog";
+import { hasPermission, useCurrentUser } from "@/hooks/use-auth";
+import { CancelOrderDialog, useCanCancelOrders } from "@/components/orders/cancel-order-dialog";
 import { ProductGrid } from "@/components/pos/product-grid";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -26,14 +32,18 @@ import {
   useCreateOrder,
   useOpenOrdersForTable,
   useOpenOrdersWithoutTable,
+  useAcceptOrder,
   useOrder,
+  useUpdateOrderItem,
+  useRemoveOrderItem,
   type CreatedOrder,
   type OpenOrder,
 } from "@/hooks/use-orders";
 import { useFloors, type RestaurantTable } from "@/hooks/use-tables";
 import { api, ApiError } from "@/lib/api";
-import { openOrderTicketsPrint, openReceiptPrint } from "@/lib/print";
+import { correctionMessage, openCorrectionKotPrint, openOrderTicketsPrint, type KitchenCorrection } from "@/lib/print";
 import { formatCurrency } from "@/lib/format";
+import { repeatSavedLine } from "@/lib/order-lines";
 import { cn } from "@/lib/utils";
 import { tokenOf } from "@/lib/token";
 import { useBranchFeatures } from "@/hooks/use-settings";
@@ -62,6 +72,8 @@ function PosPageInner() {
   const [lines, setLines] = useState<CartLine[]>([]);
   const [orderType, setOrderType] = useState<PosOrderType>("DINE_IN");
   const [delivery, setDelivery] = useState<DeliveryDetails>({ address: "", pincode: "", phone: "" });
+  // Takeaway / delivery: the guest's number and name, taken with the order.
+  const [guest, setGuest] = useState<GuestDetails>({ phone: "", name: "" });
   const [scheduledFor, setScheduledFor] = useState("");
   const [tableId, setTableIdRaw] = useState(preselectedTableId);
   // Unsent cart per table, so switching tables never moves or loses items.
@@ -130,6 +142,17 @@ function PosPageInner() {
       ? (existingOrders?.find((o) => o.id === selectedBillId) ?? existingOrders?.[0])
       : heldOrder;
   const [editBillOpen, setEditBillOpen] = useState(false);
+  // The saved order being cancelled from the POS (open bill or a running card).
+  const [cancelTarget, setCancelTarget] = useState<{ id: string; orderNumber: string } | null>(null);
+  const canCancel = useCanCancelOrders();
+  const { data: me } = useCurrentUser();
+  const canEditBill = hasPermission(me?.user, "orders.edit");
+  const canAccept = hasPermission(me?.user, "orders.accept");
+  const acceptOrder = useAcceptOrder(branchId);
+  // A pending online order opened for a look before accepting / rejecting.
+  const [viewOrderId, setViewOrderId] = useState<string | null>(null);
+  // A saved line being taken off the open bill (guest changed their mind).
+  const [removeItem, setRemoveItem] = useState<{ id: string; nameSnapshot: string; quantity: number } | null>(null);
 
   const addLine = (
     menuItemId: string,
@@ -140,6 +163,7 @@ function PosPageInner() {
     portion?: Portion,
     toKitchen = true,
     counterSlip = true,
+    note?: string,
   ) => {
     const key = cartLineKey(menuItemId, modifierIds, portion);
     setLines((prev) => {
@@ -147,8 +171,65 @@ function PosPageInner() {
       if (existing) {
         return prev.map((l) => (l.key === key ? { ...l, quantity: l.quantity + 1 } : l));
       }
-      return [...prev, { key, menuItemId, name, unitPrice, quantity: 1, modifierIds, modifierLabel, portion, toKitchen, counterSlip }];
+      return [
+        ...prev,
+        { key, menuItemId, name, unitPrice, quantity: 1, modifierIds, modifierLabel, portion, toKitchen, counterSlip, ...(note ? { note } : {}) },
+      ];
     });
+  };
+
+  // "+" on a saved line: one more of exactly that line, as a new round, so
+  // the kitchen gets a ticket for just the extra one when it's saved.
+  const repeatSaved = (item: NonNullable<OpenOrder["items"]>[number]) => {
+    const menu = menuItems?.find((m) => m.id === item.menuItemId);
+    const line = repeatSavedLine(item, menu);
+    if (line && menu) {
+      addLine(
+        line.menuItemId,
+        line.name,
+        line.unitPrice,
+        line.modifierIds,
+        line.modifierLabel,
+        line.portion,
+        menu.sendToKitchen !== false,
+        menu.counterSlip !== false,
+        line.note,
+      );
+    } else if (menu) {
+      // Couldn't tell which option it was: let staff pick it again.
+      setPickerItem(menu);
+    } else {
+      toast.error(`${item.nameSnapshot} is not on the menu any more`);
+    }
+  };
+
+  // "−" on a saved line: one fewer on that round; the last one goes through
+  // the remove dialog (with a reason), as the bin does.
+  const updateOrderItem = useUpdateOrderItem(branchId);
+  const removeOrderItem = useRemoveOrderItem(branchId);
+  const lessSaved = (item: NonNullable<OpenOrder["items"]>[number]) => {
+    if (!existingOrder) return;
+    // − is just a quantity change: it never asks for a reason (only the bin does). The button is
+    // disabled when one is left, so a round of 1 here means other rounds of the dish remain.
+    const done = {
+      onSuccess: (res: { kitchenCorrection?: KitchenCorrection | null }) => {
+          const c = res.kitchenCorrection;
+          if (c && branchId) {
+            // The kitchen's paper KOT is now wrong: offer a correction slip, never print it unasked.
+            toast.info(correctionMessage(c), {
+              action: { label: "Print correction KOT", onClick: () => void openCorrectionKotPrint(existingOrder.id, branchId, c) },
+            });
+          } else {
+            toast.success(`One less ${item.nameSnapshot}`);
+          }
+      },
+      onError: (err: unknown) => toast.error(err instanceof ApiError ? err.message : "Could not change the quantity"),
+    };
+    if (item.quantity <= 1) {
+      removeOrderItem.mutate({ orderId: existingOrder.id, itemId: item.id }, done);
+    } else {
+      updateOrderItem.mutate({ orderId: existingOrder.id, itemId: item.id, quantity: item.quantity - 1 }, done);
+    }
   };
 
   const handleSelect = (item: MenuItem) => {
@@ -191,6 +272,8 @@ function PosPageInner() {
   };
 
   const removeLine = (key: string) => setLines((prev) => prev.filter((l) => l.key !== key));
+  const setLineNote = (key: string, note: string) =>
+    setLines((prev) => prev.map((l) => (l.key === key ? { ...l, note } : l)));
 
   const [submittingPrint, setSubmittingPrint] = useState(false);
   const { data: features } = useBranchFeatures(branchId);
@@ -216,6 +299,15 @@ function PosPageInner() {
     const t = features?.tokenEnabled ? tokenOf(o.orderNumber) : null;
     return t ? ` · Token ${t}` : "";
   };
+  // When a device has auto-print on (the PC with the KOT printer), every new
+  // ticket prints there by itself, so saving here doesn't print as well: a
+  // phone printing would mark the ticket printed (the PC would skip it), and
+  // on the PC itself it would race its own auto-print into a double KOT.
+  const { enabled: autoPrintHere } = useKotAutoPrintSetting(branchId);
+  const { data: printerStatus } = useAutoPrintStatus(branchId);
+  const printBill = useBillPrint(branchId);
+  const printerPcOnline = !autoPrintHere && !!printerStatus?.printerOnline;
+  const autoKot = autoPrintHere || printerPcOnline;
   const handleSubmit = (print: boolean) => {
     if (checkingTable) return;
     setSubmittingPrint(print);
@@ -226,21 +318,23 @@ function PosPageInner() {
     // table goes back to the table grid; takeaway / delivery go on to payment.
     const afterSave = (order: CreatedOrder, verb: string) => {
       setDrafts((d) => clearDraft(d, sentTableId));
-      if (print && branchId) {
+      if (print && branchId && !autoKot) {
         // Kitchen items → KOT on the kitchen printer; counter items (water,
         // soft drinks) → a counter slip on the counter printer.
         void openOrderTicketsPrint(order.id, branchId, { onlyNew: true, kitchen: kitchenItems, counter: counterItems });
       }
+      const sentToPc = printerPcOnline && (kitchenItems || counterItems) ? " · KOT printing on the counter PC" : "";
       if (orderType === "DINE_IN") {
         const t = tables.find((x) => x.id === sentTableId);
-        toast.success(`${verb} #${order.orderNumber}${t ? ` · ${t.name ?? `T${t.number}`}` : ""}${tokenText(order)}`);
+        toast.success(`${verb} #${order.orderNumber}${t ? ` · ${t.name ?? `T${t.number}`}` : ""}${tokenText(order)}${sentToPc}`);
         goToTables(true);
         return;
       }
-      toast.success(`${verb} #${order.orderNumber}${tokenText(order)}`);
+      toast.success(`${verb} #${order.orderNumber}${tokenText(order)}${sentToPc}`);
       // Sent: the cart is empty again (it would otherwise go out twice).
       setLines([]);
-      setActiveCustomer(null);
+      setActiveCustomer(order.customer ?? null);
+      setGuest({ phone: "", name: "" });
       setActiveOrder(order);
       setCartOpen(true);
     };
@@ -248,6 +342,7 @@ function PosPageInner() {
       menuItemId: l.menuItemId,
       quantity: l.quantity,
       modifierIds: l.modifierIds,
+      ...(l.note?.trim() ? { kitchenNote: l.note.trim() } : {}),
       ...(l.portion?.kind === "VARIANT"
         ? { variant: l.portion.customLabel, customPrice: l.portion.customPrice }
         : l.portion
@@ -274,7 +369,17 @@ function PosPageInner() {
       {
         type: orderType,
         tableId: orderType === "DINE_IN" ? tableId : undefined,
-        ...(orderType === "DELIVERY" ? { delivery } : {}),
+        ...(orderType === "DELIVERY" ? { delivery: { ...delivery, phone: guest.phone.trim() } } : {}),
+        ...(orderType !== "DINE_IN" && guest.phone.replace(/\D/g, "").length >= 6
+          ? {
+              customer: {
+                phone: guest.phone.trim(),
+                ...(guest.name.trim() ? { name: guest.name.trim() } : {}),
+                ...(orderType === "DELIVERY" && delivery.address.trim() ? { address: delivery.address.trim() } : {}),
+              },
+            }
+          : {}),
+        ...(orderType !== "DINE_IN" && guest.name.trim() ? { guestName: guest.name.trim() } : {}),
         ...(orderType !== "DINE_IN" && scheduledFor
           ? { scheduledFor: new Date(scheduledFor).toISOString() }
           : {}),
@@ -305,6 +410,7 @@ function PosPageInner() {
     setTableIdRaw("");
     setActiveCustomer(null);
     setDelivery({ address: "", pincode: "", phone: "" });
+    setGuest({ phone: "", name: "" });
     setScheduledFor("");
   };
 
@@ -412,6 +518,7 @@ function PosPageInner() {
         <div className="min-w-0 flex-1">
           <KitchenProgressWidget branchId={branchId} />
         </div>
+        <AutoKotChip branchId={branchId} />
         <a
           href="/customer-display"
           target="_blank"
@@ -425,6 +532,38 @@ function PosPageInner() {
       </div>
 
       <BranchNotice />
+      <OrderDetailDialog
+        branchId={branchId}
+        orderId={viewOrderId}
+        open={!!viewOrderId}
+        onOpenChange={(o) => !o && setViewOrderId(null)}
+      />
+      {existingOrder && (
+        <RemoveItemDialog
+          branchId={branchId}
+          orderId={existingOrder.id}
+          item={removeItem}
+          onlyItem={(existingOrder.items ?? []).filter((i) => i.status !== "CANCELLED").length <= 1}
+          onOpenChange={(o) => !o && setRemoveItem(null)}
+        />
+      )}
+      {cancelTarget && (
+        <CancelOrderDialog
+          branchId={branchId}
+          orderId={cancelTarget.id}
+          orderNumber={cancelTarget.orderNumber}
+          open
+          onOpenChange={(o) => !o && setCancelTarget(null)}
+          onCancelled={() => {
+            toast.success(`Order #${cancelTarget.orderNumber} cancelled`);
+            if (existingOrder?.id === cancelTarget.id) {
+              if (orderType === "DINE_IN") goToTables(true);
+              else resetForNewOrder();
+            }
+            setCancelTarget(null);
+          }}
+        />
+      )}
 
       {showTablePicker ? (
         <Card className="flex flex-col gap-3 p-5 max-lg:overflow-visible max-lg:rounded-none max-lg:border-0 max-lg:bg-transparent max-lg:p-0 max-lg:shadow-none max-lg:ring-0 lg:flex-1 lg:overflow-hidden">
@@ -440,9 +579,21 @@ function PosPageInner() {
           <RunningOrders
             orders={runningQuery.data ?? []}
             showToken={!!features?.tokenEnabled}
-            onPrintBill={(o) => branchId && openReceiptPrint(o.id, branchId)}
+            onPrintBill={(o) => void printBill(o.id)}
             onPay={openForPayment}
             onOpen={openHeld}
+            onCancel={canCancel ? (o) => setCancelTarget({ id: o.id, orderNumber: o.orderNumber }) : undefined}
+            onView={(o) => setViewOrderId(o.id)}
+            accepting={acceptOrder.isPending ? acceptOrder.variables : null}
+            onAccept={
+              canAccept
+                ? (o) =>
+                    acceptOrder.mutate(o.id, {
+                      onSuccess: () => toast.success(`Order #${o.orderNumber} accepted — sent to the kitchen`),
+                      onError: (err) => toast.error(err instanceof Error ? err.message : "Could not accept the order"),
+                    })
+                : undefined
+            }
           />
           <div className="lg:min-h-0 lg:flex-1">
           <PosTablePicker
@@ -509,6 +660,10 @@ function PosPageInner() {
                 onIncrement={(key) => updateQuantity(key, 1)}
                 onDecrement={(key) => updateQuantity(key, -1)}
                 onRemove={removeLine}
+                onNoteChange={setLineNote}
+                branchId={branchId}
+                guest={guest}
+                onGuestChange={setGuest}
                 onSubmit={handleSubmit}
                 isSubmitting={createOrder.isPending || addOrderItems.isPending}
                 submittingPrint={submittingPrint}
@@ -516,7 +671,7 @@ function PosPageInner() {
                 existingOrder={existingOrder}
                 onPayExisting={viewExistingOrder}
                 onPrintKot={() => existingOrder && branchId && void openOrderTicketsPrint(existingOrder.id, branchId)}
-                onPrintBill={() => existingOrder && branchId && openReceiptPrint(existingOrder.id, branchId)}
+                onPrintBill={() => existingOrder && void printBill(existingOrder.id)}
                 openBills={existingOrders?.map((o) => ({ id: o.id, orderNumber: o.orderNumber }))}
                 selectedBillId={existingOrder?.id ?? null}
                 onSelectBill={setSelectedBillId}
@@ -526,6 +681,14 @@ function PosPageInner() {
                 scheduledFor={scheduledFor}
                 onScheduledForChange={setScheduledFor}
                 onEditBill={existingOrder ? () => setEditBillOpen(true) : undefined}
+                onRemoveItem={existingOrder && canEditBill && !(existingOrder.payments?.length) ? setRemoveItem : undefined}
+                onLessItem={existingOrder && canEditBill && !(existingOrder.payments?.length) ? lessSaved : undefined}
+                onRepeatItem={existingOrder ? repeatSaved : undefined}
+                onCancelOrder={
+                  existingOrder && canCancel && !(existingOrder.payments?.length)
+                    ? () => setCancelTarget({ id: existingOrder.id, orderNumber: existingOrder.orderNumber })
+                    : undefined
+                }
               />
             )}
             </div>

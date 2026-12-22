@@ -2,6 +2,9 @@
 
 import type {
   BranchSettingsDto,
+  DayHours,
+  DayHoursOverride,
+  GeofenceScope,
   RestaurantSettingsDto,
   TaxMode,
   TaxRegime,
@@ -51,6 +54,16 @@ export interface BranchSettings {
   printerConnection: "USB" | "NETWORK";
   printerHost: string | null;
   printerPort: number;
+  /** Business day ends (reports cut) at this time, "HH:MM". */
+  dayEndTime: string;
+  /** Sun..Sat opening hours. */
+  weeklyHours: DayHours[] | null;
+  hoursOverrides: DayHoursOverride[] | null;
+  geoFenceEnabled: boolean;
+  geoLat: number | null;
+  geoLng: number | null;
+  geoRadiusM: number;
+  geoFenceScope: GeofenceScope;
 }
 
 export function useSettings(branchId: string | null) {

@@ -30,15 +30,70 @@ interface ReportResult {
 // "yesterday" until 05:30, hiding today's sales from the default range).
 const iso = (d: Date) => d.toLocaleDateString("en-CA");
 
+/** Quick ranges; the date boxes stay for any custom period. */
+const PRESETS: { id: string; label: string; range: () => { from: string; to: string } }[] = [
+  { id: "today", label: "Today", range: () => ({ from: iso(new Date()), to: iso(new Date()) }) },
+  {
+    id: "yesterday",
+    label: "Yesterday",
+    range: () => {
+      const d = new Date(Date.now() - 86_400_000);
+      return { from: iso(d), to: iso(d) };
+    },
+  },
+  { id: "7d", label: "Last 7 days", range: () => ({ from: iso(new Date(Date.now() - 6 * 86_400_000)), to: iso(new Date()) }) },
+  { id: "30d", label: "Last 30 days", range: () => ({ from: iso(new Date(Date.now() - 29 * 86_400_000)), to: iso(new Date()) }) },
+  {
+    id: "month",
+    label: "This month",
+    range: () => {
+      const n = new Date();
+      return { from: iso(new Date(n.getFullYear(), n.getMonth(), 1)), to: iso(n) };
+    },
+  },
+  {
+    id: "lastMonth",
+    label: "Last month",
+    range: () => {
+      const n = new Date();
+      return { from: iso(new Date(n.getFullYear(), n.getMonth() - 1, 1)), to: iso(new Date(n.getFullYear(), n.getMonth(), 0)) };
+    },
+  },
+  {
+    id: "3m",
+    label: "Last 3 months",
+    range: () => {
+      const n = new Date();
+      return { from: iso(new Date(n.getFullYear(), n.getMonth() - 2, 1)), to: iso(n) };
+    },
+  },
+  {
+    id: "12m",
+    label: "Last 12 months",
+    range: () => {
+      const n = new Date();
+      return { from: iso(new Date(n.getFullYear(), n.getMonth() - 11, 1)), to: iso(n) };
+    },
+  },
+];
+
 export default function ReportsPage() {
   const { branchId } = useBranch();
   const { data: me } = useCurrentUser();
   const canExport = hasPermission(me?.user, "data.export");
-  const [key, setKey] = useState("sales-daily");
-  const [range, setRange] = useState(() => ({
-    from: iso(new Date(Date.now() - 29 * 86_400_000)),
-    to: iso(new Date()),
-  }));
+  const [key, setKeyRaw] = useState("sales-daily");
+  const [range, setRange] = useState(() => PRESETS.find((p) => p.id === "30d")!.range());
+  const preset = PRESETS.find((p) => {
+    const r = p.range();
+    return r.from === range.from && r.to === range.to;
+  })?.id;
+  // Monthly sales over a few weeks is a row or two: open it on the last 12 months.
+  const setKey = (k: string) => {
+    setKeyRaw(k);
+    if (k === "sales-monthly" && Date.parse(range.to) - Date.parse(range.from) < 60 * 86_400_000) {
+      setRange(PRESETS.find((p) => p.id === "12m")!.range());
+    }
+  };
 
   const { data: catalog } = useQuery({
     queryKey: ["reports", "catalog"],
@@ -109,8 +164,45 @@ export default function ReportsPage() {
         </nav>
 
         <div className="flex min-w-0 flex-col gap-4">
+          <div className="flex flex-wrap gap-1.5 print:hidden" role="group" aria-label="Period">
+            {PRESETS.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                aria-pressed={preset === p.id}
+                onClick={() => setRange(p.range())}
+                className={cn(
+                  "h-8 rounded-full border px-3 text-xs font-medium transition-colors",
+                  preset === p.id
+                    ? "border-primary bg-primary text-primary-foreground"
+                    : "border-border text-muted-foreground hover:bg-secondary hover:text-foreground",
+                )}
+              >
+                {p.label}
+              </button>
+            ))}
+            <button
+              type="button"
+              aria-pressed={!preset}
+              onClick={() => {
+                const el = document.getElementById("report-from") as HTMLInputElement | null;
+                el?.focus();
+                try {
+                  el?.showPicker?.();
+                } catch {
+                  /* some browsers only focus the box */
+                }
+              }}
+              className={cn(
+                "h-8 rounded-full border px-3 text-xs font-medium transition-colors",
+                preset ? "border-dashed border-border text-muted-foreground hover:bg-secondary" : "border-primary bg-primary text-primary-foreground",
+              )}
+            >
+              Custom
+            </button>
+          </div>
           <div className="flex flex-wrap items-center gap-2 print:hidden">
-            <Input type="date" className="w-[calc(50%-0.25rem)] sm:w-40" aria-label="From" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} />
+            <Input id="report-from" type="date" className="w-[calc(50%-0.25rem)] sm:w-40" aria-label="From" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} />
             <Input type="date" className="w-[calc(50%-0.25rem)] sm:w-40" aria-label="To" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} />
             <Button variant="outline" size="sm" onClick={() => window.print()}>
               <Printer className="mr-2 h-4 w-4" /> Print

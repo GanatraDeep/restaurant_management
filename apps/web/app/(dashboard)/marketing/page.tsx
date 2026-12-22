@@ -3,6 +3,7 @@
 import { Download } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { DiscountRules } from "@/components/discounts/discount-rules";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -21,7 +22,7 @@ import { cn } from "@/lib/utils";
 
 const errMsg = (e: unknown) => (e instanceof ApiError ? e.message : "Something went wrong");
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const TABS = ["coupons", "happy hour", "campaigns"] as const;
+const TABS = ["offers", "coupons", "happy hour", "campaigns"] as const;
 type Tab = (typeof TABS)[number];
 const discountText = (kind: string, value: string) => (kind === "PERCENT" ? `${Number(value)}% off` : `${formatCurrency(value)} off`);
 
@@ -264,12 +265,12 @@ function Campaigns({ branchId }: { branchId: string | null }) {
 
 export default function MarketingPage() {
   const { branchId } = useBranch();
-  const [tab, setTab] = useState<Tab>("coupons");
+  const [tab, setTab] = useState<Tab>("offers");
   return (
     <div className="flex flex-col gap-6">
       <div>
         <h1 className="text-[32px] font-semibold tracking-tight text-foreground">Marketing</h1>
-        <p className="text-sm text-muted-foreground">Coupons, happy hours and customer campaigns</p>
+        <p className="text-sm text-muted-foreground">Offers, coupons, happy hours and customer campaigns</p>
       </div>
       <div className="flex gap-2">
         {TABS.map((t) => (
@@ -278,6 +279,7 @@ export default function MarketingPage() {
           </button>
         ))}
       </div>
+      {tab === "offers" && <DiscountRules branchId={branchId} />}
       {tab === "coupons" && <Coupons branchId={branchId} />}
       {tab === "happy hour" && <HappyHour branchId={branchId} />}
       {tab === "campaigns" && <Campaigns branchId={branchId} />}

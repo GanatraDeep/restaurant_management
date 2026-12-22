@@ -4,6 +4,7 @@ import {
   Body,
   Controller,
   ForbiddenException,
+  BadRequestException,
   NotFoundException,
   Get,
   Param,
@@ -65,6 +66,7 @@ import {
 import { OrdersService } from './orders.service';
 import { buildKotHtml } from './kot.html';
 import { buildReceiptHtml } from './receipt.html';
+import { mergeBillLines } from './bill-lines';
 import { buildInvoicePageHtml } from './invoice-page.html';
 import { randomBytes } from 'node:crypto';
 import { VerifactuService } from '../verifactu/verifactu.service';
@@ -123,17 +125,20 @@ function toEscposOrder(
     loyaltyDiscountAmount: Number(order.loyaltyDiscountAmount),
     totalAmount: Number(order.totalAmount),
     ...overrides,
-    items: order.items.map((item) => ({
-      nameSnapshot: item.nameSnapshot,
-      quantity: item.quantity,
-      unitPriceSnapshot: Number(item.unitPriceSnapshot),
-      lineTotal: Number(item.lineTotal),
-      taxRateSnapshot: Number(item.taxRateSnapshot),
-      modifiers: item.modifiers.map((m) => ({
-        nameSnapshot: m.nameSnapshot,
-        priceAdjSnapshot: Number(m.priceAdjSnapshot),
+    // The same dish ordered in another round reads as one line on the bill.
+    items: mergeBillLines(
+      order.items.map((item) => ({
+        nameSnapshot: item.nameSnapshot,
+        quantity: item.quantity,
+        unitPriceSnapshot: Number(item.unitPriceSnapshot),
+        lineTotal: Number(item.lineTotal),
+        taxRateSnapshot: Number(item.taxRateSnapshot),
+        modifiers: item.modifiers.map((m) => ({
+          nameSnapshot: m.nameSnapshot,
+          priceAdjSnapshot: Number(m.priceAdjSnapshot),
+        })),
       })),
-    })),
+    ),
     payments: order.payments.map((p) => ({
       method: p.method,
       amount: Number(p.amount),
@@ -145,7 +150,7 @@ function toEscposOrder(
 
 // Typing a discount or coupon onto a bill needs discounts.apply, whether it is
 // being previewed, printed or charged.
-function assertMayAdjust(user: SessionUser, adj: BillPreviewDto) {
+export function assertMayAdjust(user: SessionUser, adj: BillPreviewDto) {
   if (
     ((adj.discountPercent ?? 0) > 0 ||
       (adj.discountFlat ?? 0) > 0 ||
@@ -194,6 +199,21 @@ export class OrdersController {
       channel,
       type,
     });
+  }
+
+  // POS takeaway / delivery: the number typed for the order fills in a
+  // returning guest's name (and address). Only what the order needs.
+  @Auth('orders.create')
+  @Get('customer-lookup')
+  async customerLookup(
+    @CurrentUser() user: SessionUser,
+    @Query('branchId') branchId: string,
+    @Query('phone') phone: string,
+  ) {
+    await this.branchAccess.assertAccess(user.restaurantId, branchId);
+    return {
+      customer: await this.ordersService.lookupCustomer(branchId, phone ?? ''),
+    };
   }
 
   @Auth('orders.create')
@@ -335,6 +355,7 @@ export class OrdersController {
       itemId,
       user.id,
       (body as RemoveOrderItemDto).reason,
+      (body as RemoveOrderItemDto).keepOpen,
     );
   }
 
@@ -558,6 +579,19 @@ export class OrdersController {
   }
 
   @Auth('orders.create')
+  // Read-only: how many items the counter slip would print (0 = don't print).
+  @Get(':id/counter-plan')
+  async counterPlan(
+    @CurrentUser() user: SessionUser,
+    @Query('branchId') branchId: string,
+    @Param('id') id: string,
+    @Query('new') onlyNew: string | undefined,
+  ) {
+    await this.branchAccess.assertAccess(user.restaurantId, branchId);
+    return this.kotPrint.counterSlipCount(branchId, id, onlyNew === '1');
+  }
+
+  @Auth('orders.create')
   @Get(':id/kot-plan')
   async kotPlan(
     @CurrentUser() user: SessionUser,
@@ -592,6 +626,46 @@ export class OrdersController {
       // ?paper=58 from the device's printing setting.
       fitPaper(html, paperOf(res.req.query.paper)),
     );
+  }
+
+  // Correction slip after − / remove on a dish the kitchen already has on a
+  // printed KOT. Only printed when staff tap "Print correction KOT"; the POS
+  // passes what the change response said.
+  @Auth('orders.create')
+  @Get(':id/kot-correction')
+  async kotCorrection(
+    @CurrentUser() user: SessionUser,
+    @Query('branchId') branchId: string,
+    @Param('id') id: string,
+    @Query('item') item: string,
+    @Query('from') from: string,
+    @Query('to') to: string,
+    @Res() res: Response,
+    @Query('note') note?: string,
+    @Query('kot') kot?: string,
+    @Query('station') station?: string,
+  ) {
+    await this.branchAccess.assertAccess(user.restaurantId, branchId);
+    const count = (v: string | undefined) => {
+      const n = Number(v);
+      return Number.isInteger(n) && n >= 0 && n <= 999 ? n : null;
+    };
+    const [a, b] = [count(from), count(to)];
+    const name = String(item ?? '')
+      .trim()
+      .slice(0, 120);
+    if (!name || a === null || b === null || b >= a) {
+      throw new BadRequestException('Nothing to correct');
+    }
+    const html = await this.kotPrint.correctionHtml(branchId, id, {
+      itemName: name,
+      note: note ? String(note).slice(0, 200) : null,
+      from: a,
+      to: b,
+      kotNo: count(kot) || null,
+      stationName: station ? String(station).slice(0, 60) : null,
+    });
+    res.type('html').send(fitPaper(html, paperOf(res.req.query.paper)));
   }
 
   // --- Direct-USB thermal printing (ESC/POS) ---------------------------------

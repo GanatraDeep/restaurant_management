@@ -11,6 +11,9 @@ import { EditItemDialog } from "@/components/menu/edit-item-dialog";
 import { MenuTransferMenu } from "@/components/menu/menu-transfer";
 import { StationsDialog } from "@/components/menu/stations-dialog";
 import { AddOnsDialog } from "@/components/menu/add-ons-dialog";
+import { DeleteCategoryDialog } from "@/components/menu/delete-category-dialog";
+import { JainBadge } from "@/components/menu/jain-badge";
+import { jainAvailable } from "@nodedr-restaurant/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ResponsiveTabs } from "@/components/ui/nav-picker";
@@ -29,7 +32,6 @@ import { hasPermission, useCurrentUser } from "@/hooks/use-auth";
 import { useBranch } from "@/hooks/use-branch";
 import {
   useCategories,
-  useDeleteCategory,
   useDeleteMenuItem,
   useMenuItems,
   useUpdateMenuItem,
@@ -50,7 +52,6 @@ export default function MenuPage() {
   const { data: items, isLoading: itemsLoading } = useMenuItems(branchId, selectedCategoryId);
   const { data: allItems } = useMenuItems(branchId);
   const deleteItem = useDeleteMenuItem(branchId);
-  const deleteCategory = useDeleteCategory(branchId);
   const updateItem = useUpdateMenuItem(branchId);
   // Quick on/off for an item (sold out today, seasonal): off hides it from the
   // QR menu and blocks it on the POS until it's switched back on.
@@ -107,19 +108,8 @@ export default function MenuPage() {
 
   const selectedCategory = categories?.find((c) => c.id === selectedCategoryId);
 
-  const onDeleteCategory = (category: MenuCategory) => {
-    if (!confirm(`Delete the "${category.name}" category? This cannot be undone.`)) return;
-    deleteCategory.mutate(category.id, {
-      onSuccess: () => {
-        toast.success(`"${category.name}" deleted`);
-        if (selectedCategoryId === category.id) setSelectedCategoryId(undefined);
-      },
-      onError: (err) =>
-        toast.error(
-          err instanceof ApiError ? err.message : "Could not delete category — remove its items first",
-        ),
-    });
-  };
+  const [deletingCategory, setDeletingCategory] = useState<MenuCategory | null>(null);
+  const onDeleteCategory = (category: MenuCategory) => setDeletingCategory(category);
 
   return (
     <div className="flex flex-col gap-6">
@@ -279,6 +269,7 @@ export default function MenuPage() {
                       <p className="flex items-center gap-1.5 text-sm font-medium text-foreground">
                         {item.isVeg && <Leaf className="h-3.5 w-3.5 shrink-0 text-success" />}
                         <span className="min-w-0 break-words">{item.name}</span>
+                        {jainAvailable(item) && <JainBadge />}
                         {favouriteButton(item)}
                         {item.sendToKitchen === false && (
                           <Badge
@@ -362,6 +353,7 @@ export default function MenuPage() {
                         )}
                         {item.isVeg && <Leaf className="h-3.5 w-3.5 shrink-0 text-success" />}
                         {item.name}
+                        {jainAvailable(item) && <JainBadge />}
                         {favouriteButton(item)}
                         {item.sendToKitchen === false && (
                           <Badge
@@ -475,6 +467,19 @@ export default function MenuPage() {
           branchId={branchId}
           category={editingCategory}
           onClose={() => setEditingCategory(null)}
+        />
+      )}
+
+      {deletingCategory && (
+        <DeleteCategoryDialog
+          key={deletingCategory.id}
+          branchId={branchId}
+          category={deletingCategory}
+          categories={categories ?? []}
+          onClose={() => setDeletingCategory(null)}
+          onDeleted={() => {
+            if (selectedCategoryId === deletingCategory.id) setSelectedCategoryId(undefined);
+          }}
         />
       )}
 

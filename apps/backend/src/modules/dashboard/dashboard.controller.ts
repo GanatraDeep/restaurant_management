@@ -33,4 +33,17 @@ export class DashboardController {
     await this.branchAccess.assertAccess(user.restaurantId, branchId);
     return this.dashboardService.getTrends(branchId);
   }
+
+  @Auth('dashboard.sales.view')
+  @Get('sales')
+  async getSales(
+    @CurrentUser() user: SessionUser,
+    @Query('branchId') branchId: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('period') period?: string,
+  ) {
+    await this.branchAccess.assertAccess(user.restaurantId, branchId);
+    return this.dashboardService.getSales(branchId, from, to, period);
+  }
 }

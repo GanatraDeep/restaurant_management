@@ -169,9 +169,14 @@ export class MenuController {
     @CurrentUser() user: SessionUser,
     @Query('branchId') branchId: string,
     @Param('id') id: string,
+    @Query('moveTo') moveTo?: string,
+    @Query('deleteItems') deleteItems?: string,
   ) {
     await this.branchAccess.assertAccess(user.restaurantId, branchId);
-    return this.menuService.deleteCategory(branchId, id);
+    return this.menuService.deleteCategory(branchId, id, {
+      moveTo: moveTo || undefined,
+      deleteItems: deleteItems === '1' || deleteItems === 'true',
+    });
   }
 
   // --- Kitchen stations -----------------------------------------------------

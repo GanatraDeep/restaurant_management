@@ -2,6 +2,8 @@
 
 import { ImageIcon, Search, Star } from "lucide-react";
 import { useMemo, useState } from "react";
+import { jainAvailable } from "@nodedr-restaurant/types";
+import { JainBadge } from "@/components/menu/jain-badge";
 import { QueryError } from "@/components/ui/query-error";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useCategories, useMenuItems, type MenuItem } from "@/hooks/use-menu";
@@ -169,13 +171,17 @@ export function ProductGrid({
                       className={cn("absolute left-1.5 top-1.5 h-3 w-3 rounded-sm border-2 border-white shadow", item.isVeg ? "bg-success" : "bg-destructive")}
                       aria-hidden
                     />
+                    {jainAvailable(item) && <JainBadge size="xs" className="absolute left-6 top-1.5 shadow" />}
                     <span className="absolute bottom-1.5 left-1.5 rounded-md bg-black/65 px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-white">
                       {formatCurrency(item.price)}
                     </span>
                   </>
                 ) : (
                 <>
-                <span className="line-clamp-2 pr-4 text-[13px] font-medium leading-tight text-foreground">{item.name}</span>
+                <span className="line-clamp-2 pr-4 text-[13px] font-medium leading-tight text-foreground">
+                  {item.name}
+                  {jainAvailable(item) && <JainBadge size="xs" className="ml-1 align-middle" />}
+                </span>
                 <span className="flex items-baseline justify-between gap-1">
                   <span className="text-xs font-semibold tabular-nums text-muted-foreground">{formatCurrency(item.price)}</span>
                   {item.variants?.length > 0 ? (

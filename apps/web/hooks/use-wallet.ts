@@ -20,6 +20,8 @@ export interface WalletSummary {
   messagePriceMinor: number;
   minTopUpMinor: number;
   trialCreditMinor: number;
+  /** Price of a table-booking confirmation message. */
+  bookingPriceMinor: number;
   messagesLeft: number | null;
   /** WhatsApp is set up on the server. */
   available: boolean;

@@ -23,6 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
+import { JainBadge } from "@/components/menu/jain-badge";
 import { ItemAddOnsField } from "@/components/menu/add-ons-dialog";
 import { routeFields, TicketRouteField, type TicketRoute } from "@/components/menu/ticket-route";
 import { draftsToVariants, VariantsEditor, type VariantDraft } from "@/components/menu/variants-editor";
@@ -54,6 +55,7 @@ export function AddItemDialog({
   const [variants, setVariants] = useState<VariantDraft[]>([]);
   const hasVariants = variants.length > 0;
   const [taxRatePercent, setTaxRatePercent] = useState("5");
+  const [isJain, setIsJain] = useState(false);
   const [isVeg, setIsVeg] = useState(true);
   const [ticketRoute, setTicketRoute] = useState<TicketRoute>("KITCHEN");
   const [imageUrl, setImageUrl] = useState<string | undefined>(undefined);
@@ -121,7 +123,7 @@ export function AddItemDialog({
         taxRatePercent: Number(taxRatePercent),
         isVeg,
         isVegan: false,
-        isJain: false,
+        isJain,
         isHalal: false,
         isGlutenFree: false,
         spiceLevel: "NONE",
@@ -344,6 +346,14 @@ export function AddItemDialog({
               Vegetarian
             </Label>
             <Switch id="is-veg" checked={isVeg} onCheckedChange={setIsVeg} />
+          </div>
+
+          <div className="flex items-center justify-between rounded-lg border border-border px-3 py-2.5">
+            <Label htmlFor="is-jain" className="flex cursor-pointer flex-col items-start gap-0.5">
+              <span className="flex items-center gap-1.5">Jain available <JainBadge /></span>
+              <span className="text-xs font-normal text-muted-foreground">Shows a Jain badge on the POS and the QR menu. Variants or add-on options named &ldquo;Jain&rdquo; show it automatically.</span>
+            </Label>
+            <Switch id="is-jain" checked={isJain} onCheckedChange={setIsJain} />
           </div>
 
           <TicketRouteField idPrefix="add" value={ticketRoute} onChange={setTicketRoute} />

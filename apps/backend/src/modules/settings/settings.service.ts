@@ -1,4 +1,5 @@
 import { randomBytes } from 'crypto';
+import { Prisma } from '@prisma/client';
 import {
   BadRequestException,
   Injectable,
@@ -138,10 +139,36 @@ export class SettingsService {
     // own default (INDIA_GST/EU_VAT/ES_IVA -> inclusive, US_SALES_TAX ->
     // exclusive) — a picker that silently kept the old mode across a
     // regime switch would quietly mis-price every item on that branch.
-    const data =
+    if (dto.geoFenceEnabled) {
+      const current = await this.prisma.branch.findUnique({
+        where: { id: branchId },
+        select: { geoLat: true, geoLng: true },
+      });
+      const lat = dto.geoLat !== undefined ? dto.geoLat : current?.geoLat;
+      const lng = dto.geoLng !== undefined ? dto.geoLng : current?.geoLng;
+      if (lat == null || lng == null) {
+        throw new BadRequestException(
+          "Set the restaurant's location first — orders are checked against it",
+        );
+      }
+    }
+    const { weeklyHours, hoursOverrides, ...rest } = dto;
+    const base =
       dto.taxRegime && dto.taxMode === undefined
-        ? { ...dto, taxMode: TAX_REGIME_PRESETS[dto.taxRegime].defaultMode }
-        : dto;
+        ? { ...rest, taxMode: TAX_REGIME_PRESETS[dto.taxRegime].defaultMode }
+        : rest;
+    // Json columns: null clears them (Prisma wants DbNull for that).
+    const data = {
+      ...base,
+      ...(weeklyHours !== undefined && {
+        weeklyHours: weeklyHours ?? Prisma.DbNull,
+      }),
+      ...(hoursOverrides !== undefined && {
+        hoursOverrides: hoursOverrides
+          ? [...hoursOverrides].sort((a, b) => a.date.localeCompare(b.date))
+          : Prisma.DbNull,
+      }),
+    };
     const updated = await this.prisma.branch.update({
       where: { id: branchId },
       data,

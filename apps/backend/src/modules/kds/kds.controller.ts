@@ -14,6 +14,8 @@ import {
 import { ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 import {
+  billPreviewSchema,
+  billPrintRequestSchema,
   kotItemStatusUpdateSchema,
   rejectKotSchema,
   rejectOrderSchema,
@@ -25,6 +27,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import { BranchAccessService } from '../../common/services/branch-access.service';
 import { KdsService } from './kds.service';
+import { assertMayAdjust } from '../orders/orders.controller';
 
 @ApiTags('kds')
 @Controller('v1/kds')
@@ -236,6 +239,59 @@ export class KdsController {
       throw new BadRequestException('since must be a date');
     }
     return this.kdsService.pendingCounterAutoPrint(branchId, from);
+  }
+
+  /** Is a device with auto-print on (the PC with the printer) online? */
+  @Auth('orders.create')
+  @Get('auto-print/status')
+  async autoPrintStatus(
+    @CurrentUser() user: SessionUser,
+    @Query('branchId') branchId: string,
+  ) {
+    await this.branchAccess.assertAccess(user.restaurantId, branchId);
+    return this.kdsService.autoPrintStatus(branchId);
+  }
+
+  // A phone / tablet asks for a bill: the auto-print PC prints it when it is
+  // online (queued: true), otherwise the phone prints it itself.
+  @Auth('bills.print')
+  @Post('auto-print/bill-request')
+  async requestBillPrint(
+    @CurrentUser() user: SessionUser,
+    @Query('branchId') branchId: string,
+    @Body() body: unknown,
+  ) {
+    await this.branchAccess.assertAccess(user.restaurantId, branchId);
+    const { orderId, adjustments } = billPrintRequestSchema.parse(body ?? {});
+    const adj = billPreviewSchema.parse(adjustments ?? {});
+    assertMayAdjust(user, adj);
+    return this.kdsService.requestBillPrint(branchId, orderId, user.id, adj);
+  }
+
+  @Auth('orders.accept')
+  @Get('auto-print/pending-bills')
+  async autoPrintPendingBills(
+    @CurrentUser() user: SessionUser,
+    @Query('branchId') branchId: string,
+    @Query('since') since: string,
+  ) {
+    await this.branchAccess.assertAccess(user.restaurantId, branchId);
+    const from = new Date(since);
+    if (Number.isNaN(from.getTime())) {
+      throw new BadRequestException('since must be a date');
+    }
+    return this.kdsService.pendingBillPrints(branchId, from);
+  }
+
+  @Auth('orders.accept')
+  @Post('auto-print/bills/:id/claim')
+  async autoPrintClaimBill(
+    @CurrentUser() user: SessionUser,
+    @Query('branchId') branchId: string,
+    @Param('id') id: string,
+  ) {
+    await this.branchAccess.assertAccess(user.restaurantId, branchId);
+    return this.kdsService.claimBillPrint(branchId, id);
   }
 
   @Auth('orders.accept')

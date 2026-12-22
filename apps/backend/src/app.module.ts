@@ -46,6 +46,8 @@ import { IntegrationsModule } from './integrations/integrations.module';
 import { McpModule } from './mcp/mcp.module';
 import { VerifactuModule } from './modules/verifactu/verifactu.module';
 import { BillingModule } from './modules/billing/billing.module';
+import { LoyaltyModule } from './modules/loyalty/loyalty.module';
+import { StorefrontModule } from './modules/storefront/storefront.module';
 import { AggregatorStatusModule } from './modules/aggregators/aggregator-status.module';
 import { AggregatorsModule } from './modules/aggregators/aggregators.module';
 import { ReleasesModule } from './modules/releases/releases.module';
@@ -57,6 +59,8 @@ import { ReleasesModule } from './modules/releases/releases.module';
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 300 }]),
     PrismaModule,
     BillingModule,
+    LoyaltyModule,
+    StorefrontModule,
     AggregatorStatusModule,
     AggregatorsModule,
     ReleasesModule,

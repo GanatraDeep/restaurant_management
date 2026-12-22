@@ -15,8 +15,10 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { Skeleton } from "@/components/ui/skeleton";
 import { useI18n } from "@/lib/i18n/context";
 import { api, ApiError } from "@/lib/api";
+import { getGuestLocation } from "@/lib/guest-location";
 import { playSuccessChime, vibrateSuccess } from "@/lib/celebrate";
 import { formatCurrency } from "@/lib/format";
+import { ItemNote } from "@/components/order/item-note";
 
 const ITEM_STATUS_LABEL: Record<string, string> = {
   NEW: "Received",
@@ -134,11 +136,22 @@ export default function PublicMenuPage({ params }: { params: Promise<{ qrToken: 
   });
 
   const placeOrder = useMutation({
-    mutationFn: () =>
-      api.post<{ orderNumber: string }>(`/public/menu/${qrToken}/order`, {
+    mutationFn: async () => {
+      // Orders from this QR are only taken inside the restaurant.
+      const location = data?.geofence ? await getGuestLocation() : undefined;
+      return api.post<{ orderNumber: string }>(`/public/menu/${qrToken}/order`, {
         guestToken: session?.token,
-        items: cart.map((l) => ({ menuItemId: l.menuItemId, quantity: l.quantity, modifierIds: l.modifierIds, ...(l.portion ? { portion: l.portion } : {}), ...(l.variant ? { variant: l.variant } : {}) })),
-      }),
+        ...(location ? { location } : {}),
+        items: cart.map((l) => ({
+          menuItemId: l.menuItemId,
+          quantity: l.quantity,
+          modifierIds: l.modifierIds,
+          ...(l.portion ? { portion: l.portion } : {}),
+          ...(l.variant ? { variant: l.variant } : {}),
+          ...(l.note?.trim() ? { kitchenNote: l.note.trim() } : {}),
+        })),
+      });
+    },
     onSuccess: (order) => {
       setCart([]);
       setCartOpen(false);
@@ -247,7 +260,7 @@ export default function PublicMenuPage({ params }: { params: Promise<{ qrToken: 
             <p className="mt-1 text-sm text-muted-foreground">{subtitle(data)}</p>
           </div>
         </div>
-        <GuestVerify qrToken={qrToken} restaurantName={data.restaurantName} onVerified={saveSession} />
+        <GuestVerify qrToken={qrToken} restaurantName={data.restaurantName} onVerified={saveSession} needsLocation={!!data.geofence} />
       </div>
     );
   }
@@ -310,7 +323,7 @@ export default function PublicMenuPage({ params }: { params: Promise<{ qrToken: 
           </div>
         )}
 
-        <GuestMenu categories={data.categories} quantityOf={quantityOf} onAdd={handleAdd} onRemove={removeOne} />
+        <GuestMenu categories={data.categories} quantityOf={quantityOf} onAdd={handleAdd} onRemove={removeOne} raised={cartCount > 0} />
 
         {data.mode !== "TAKEAWAY" && (
         <section className="mt-8 flex gap-3">
@@ -382,7 +395,8 @@ export default function PublicMenuPage({ params }: { params: Promise<{ qrToken: 
           </SheetHeader>
           <ul className="flex flex-col divide-y divide-border overflow-y-auto px-4">
             {cart.map((l) => (
-              <li key={l.key} className="flex items-center gap-3 py-3">
+              <li key={l.key} className="flex flex-col gap-1 py-3">
+                <div className="flex items-center gap-3">
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium text-foreground">{l.name}</p>
                   {l.label && <p className="text-xs text-muted-foreground">{l.label}</p>}
@@ -397,6 +411,13 @@ export default function PublicMenuPage({ params }: { params: Promise<{ qrToken: 
                     <Plus className="h-4 w-4" />
                   </button>
                 </div>
+                </div>
+                <ItemNote
+                  value={l.note ?? ""}
+                  onChange={(note) => setCart((prev) => prev.map((x) => (x.key === l.key ? { ...x, note } : x)))}
+                  addLabel="Add cooking request"
+                  placeholder="e.g. less spicy, no onion"
+                />
               </li>
             ))}
           </ul>
@@ -407,6 +428,11 @@ export default function PublicMenuPage({ params }: { params: Promise<{ qrToken: 
                 ? t("order.placingOrder")
                 : `${data.payFirst ? "Place order & pay" : t("order.placeOrder")} · ${formatCurrency(cartTotal)}`}
             </Button>
+            {data.geofence && (
+              <p className="text-center text-[11px] text-muted-foreground">
+                Your phone will ask to share its location — orders from this QR are only taken inside the restaurant.
+              </p>
+            )}
             {placeOrder.isError && (
               <p className="text-center text-xs text-destructive">
                 {placeOrder.error instanceof ApiError ? placeOrder.error.message : t("order.couldNotPlace")}

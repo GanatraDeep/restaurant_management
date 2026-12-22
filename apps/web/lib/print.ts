@@ -1,4 +1,5 @@
 import { api } from "@/lib/api";
+import { toast } from "sonner";
 
 // Ported from nodedr-pos's frontend/lib/print.ts: loads the backend's
 // self-printing receipt HTML into a hidden same-page iframe rather than a
@@ -71,6 +72,12 @@ interface DesktopPrintBridge {
   getPrinterSettings?: () => Promise<DesktopPrinterSettings | null>;
   setPrinter?: (kind: "default" | PrintKind, name: string) => Promise<boolean>;
   version?: string;
+  /** The Android app (Bluetooth printer): "android". */
+  platform?: string;
+  /** Android app: opens its printer panel. */
+  openPrinterSettings?: () => Promise<unknown>;
+  /** Opens a link in the device's default browser (see lib/external-links). */
+  openExternal?: (url: string) => Promise<unknown> | void;
 }
 function desktopBridge(): DesktopPrintBridge | undefined {
   if (typeof window === "undefined") return undefined;
@@ -83,16 +90,40 @@ export function hasSilentPrinting(): boolean {
   return typeof b?.printUrl === "function" || typeof b?.print === "function";
 }
 
+/**
+ * The F Cartel Android app (prints to a Bluetooth printer), if this is it.
+ * Builds before bridge 2 don't say "android"; they're the WebView (wv) UA.
+ */
+export function androidApp(): { canOpenSettings: boolean } | null {
+  const b = desktopBridge();
+  if (!b || typeof b.printUrl !== "function") return null;
+  const isApp =
+    b.platform === "android" ||
+    (typeof b.getPrinters !== "function" && /Android/.test(navigator.userAgent) && /; wv\)/.test(navigator.userAgent));
+  return isApp ? { canOpenSettings: typeof b.openPrinterSettings === "function" } : null;
+}
+
+/** Android app: opens its printer panel (Bluetooth printer, paper width, test print). */
+export function openAppPrinterSettings() {
+  void desktopBridge()?.openPrinterSettings?.();
+}
+
 /** The desktop app, if this is it: its version and what it can do. */
 export function desktopApp(): { version: string; perKindPrinters: boolean; outdated: boolean } | null {
   const b = desktopBridge();
   if (!b || (typeof b.print !== "function" && typeof b.printUrl !== "function")) return null;
+  if (androidApp()) return null;
   const perKindPrinters = typeof b.getPrinters === "function" && typeof b.setPrinter === "function";
   return {
     version: b.version ?? (typeof b.printUrl === "function" ? "1.1" : "1.0"),
     perKindPrinters,
     outdated: !perKindPrinters,
   };
+}
+
+/** Desktop app 1.1+: prints are handed over as page addresses (printUrl). */
+function sendsPagesToApp(): boolean {
+  return typeof desktopBridge()?.printUrl === "function";
 }
 
 /** "1.3.0" >= "1.3"? Missing parts count as 0. */
@@ -183,6 +214,17 @@ export function setPaperWidth(w: 58 | 80) {
   }
 }
 
+/** iPhone / iPad browsers, including iPadOS that reports itself as a Mac. */
+export function isIosBrowser(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+}
+
+function printFailed(kind: PrintKind) {
+  const what = kind === "kot" ? "KOT" : kind === "bill" ? "bill / counter slip" : "page";
+  toast.error(`The ${what} did not reach the printer. Check the printer, then print it again.`, { duration: 15000 });
+}
+
 function printPage(src: string, kind: PrintKind, printer?: string | null): Promise<void> {
   const paper = getPaperWidth() === 58 ? "&paper=58" : "";
   const url = `${src}${src.includes("?") ? "&" : "?"}t=${Date.now()}${paper}`;
@@ -192,12 +234,23 @@ function printPage(src: string, kind: PrintKind, printer?: string | null): Promi
     // 1.3 also takes a printer by name (a station's own printer) and falls
     // back to the kind's printer when this computer doesn't have it.
     const opts = printer && hasStationPrinters() ? { kind, printer } : { kind };
+    // The app answers false when the page didn't load or the printer didn't
+    // take the job. Say so, instead of a KOT that silently never comes out.
     return bridge
       .printUrl(new URL(url, window.location.origin).href, opts)
-      .then(() => undefined)
-      .catch(() => undefined);
+      .then((ok) => {
+        if (ok === false) printFailed(kind);
+      })
+      .catch(() => printFailed(kind));
   }
   if (typeof bridge?.print === "function") return printInAppPopup(url);
+  if (isIosBrowser()) {
+    // iOS (Safari and Chrome are both WebKit) ignores print() from an iframe
+    // and prints the whole POS screen instead. Open the page in its own tab,
+    // where it prints itself on load (autoprint=1).
+    const tab = window.open(`${url}&autoprint=1`, "_blank");
+    if (tab) return Promise.resolve();
+  }
   return new Promise((resolve) => {
     const frame = getPrintFrame();
     frame.onload = () => {
@@ -226,7 +279,7 @@ function printPage(src: string, kind: PrintKind, printer?: string | null): Promi
 
 /** Browser print of the bill (open order) or receipt (paid order). Read-only. */
 export function openReceiptPrint(orderId: string, branchId: string, adj: BillQuery = {}) {
-  printPage(`/api/v1/orders/${orderId}/receipt?branchId=${branchId}${billQueryString(adj)}`, "bill");
+  return printPage(`/api/v1/orders/${orderId}/receipt?branchId=${branchId}${billQueryString(adj)}`, "bill");
 }
 
 /**
@@ -235,6 +288,18 @@ export function openReceiptPrint(orderId: string, branchId: string, adj: BillQue
  */
 export async function openKotPrint(orderId: string, branchId: string, opts: { onlyNew?: boolean } = {}) {
   const base = `/api/v1/orders/${orderId}/kot?branchId=${branchId}${opts.onlyNew ? "&new=1" : ""}`;
+  // Nothing for the kitchen (e.g. only drinks from the counter): send no page
+  // to the desktop app, which may print the empty one as a blank strip.
+  if (sendsPagesToApp() && !hasStationPrinters()) {
+    try {
+      const { stations } = await api.get<{ stations: unknown[] }>(
+        `/orders/${orderId}/kot-plan?branchId=${branchId}${opts.onlyNew ? "&new=1" : ""}`,
+      );
+      if (stations.length === 0) return;
+    } catch {
+      /* can't tell: print as before */
+    }
+  }
   // Desktop app 1.3+ with a station that has its own printer: one print per
   // station, each to its printer (stations without one use the KOT printer).
   if (hasStationPrinters()) {
@@ -242,6 +307,7 @@ export async function openKotPrint(orderId: string, branchId: string, opts: { on
       const { stations } = await api.get<{ stations: { station: string; printerName: string | null }[] }>(
         `/orders/${orderId}/kot-plan?branchId=${branchId}${opts.onlyNew ? "&new=1" : ""}`,
       );
+      if (stations.length === 0) return; // nothing for the kitchen
       if (stations.length > 1 && stations.some((s) => s.printerName)) {
         for (const s of stations) {
           await printPage(`${base}&station=${encodeURIComponent(s.station)}`, "kot", s.printerName);
@@ -263,8 +329,20 @@ export async function openKotPrint(orderId: string, branchId: string, opts: { on
  * soft drinks) — printed on the counter (bill) printer. `onlyNew` = just the
  * items not on a slip yet. Nothing to print → the page is skipped.
  */
-export function openCounterPrint(orderId: string, branchId: string, opts: { onlyNew?: boolean } = {}) {
-  return printPage(`/api/v1/orders/${orderId}/counter-slip?branchId=${branchId}${opts.onlyNew ? "&new=1" : ""}`, "bill");
+export async function openCounterPrint(orderId: string, branchId: string, opts: { onlyNew?: boolean } = {}) {
+  const q = `branchId=${branchId}${opts.onlyNew ? "&new=1" : ""}`;
+  // The desktop app prints whatever page it's given — some versions even the
+  // "nothing on the counter" one, which came out as a short blank strip. Ask
+  // first (read-only) and don't send an empty slip at all.
+  if (sendsPagesToApp()) {
+    try {
+      const { items } = await api.get<{ items: number }>(`/orders/${orderId}/counter-plan?${q}`);
+      if (items === 0) return;
+    } catch {
+      /* can't tell: print as before (the page itself says when it's empty) */
+    }
+  }
+  return printPage(`/api/v1/orders/${orderId}/counter-slip?${q}`, "bill");
 }
 
 /**
@@ -294,4 +372,49 @@ export function openTicketPrint(ticketId: string, branchId: string, printer?: st
 /** Sample kitchen ticket, to check the printer from Settings. */
 export function openSampleKotPrint() {
   printPage(`/api/v1/orders/print/sample-kot`, "kot");
+}
+
+/**
+ * The kitchen already has a dish on a printed KOT and staff lowered or
+ * removed it: what a correction slip would say (from the change response).
+ */
+export interface KitchenCorrection {
+  itemName: string;
+  note: string | null;
+  from: number;
+  to: number;
+  kotNo: number | null;
+  stationId: string | null;
+  stationName: string | null;
+  printerName: string | null;
+}
+
+/** "Butter Chicken: 2 → 1. KOT 23 in the kitchen still says 2." */
+export function correctionMessage(c: KitchenCorrection): string {
+  const kot = c.kotNo ? `KOT ${c.kotNo}` : "The KOT";
+  return c.to === 0
+    ? `${c.itemName} removed. ${kot} in the kitchen still has ${c.from}.`
+    : `${c.itemName}: ${c.from} → ${c.to}. ${kot} in the kitchen still says ${c.from}.`;
+}
+
+/**
+ * Prints a correction slip ("CORRECTION · KOT 23 — Butter Chicken −1") on
+ * the kitchen printer, or the dish's own station printer when it has one.
+ * Only when staff ask for it.
+ */
+export function openCorrectionKotPrint(orderId: string, branchId: string, c: KitchenCorrection) {
+  const q = new URLSearchParams({
+    branchId,
+    item: c.itemName,
+    from: String(c.from),
+    to: String(c.to),
+    ...(c.note ? { note: c.note } : {}),
+    ...(c.kotNo ? { kot: String(c.kotNo) } : {}),
+    ...(c.stationName ? { station: c.stationName } : {}),
+  });
+  return printPage(
+    `/api/v1/orders/${orderId}/kot-correction?${q.toString()}`,
+    "kot",
+    hasStationPrinters() ? c.printerName : null,
+  );
 }

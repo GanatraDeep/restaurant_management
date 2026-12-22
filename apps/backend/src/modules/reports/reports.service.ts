@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { permissionSatisfied } from '@nodedr-restaurant/types';
 import { BranchTimeService } from '../../common/services/branch-time.service';
-import { localDate, localMinuteAndDay, zonedRange } from '../../common/time';
+import { localMinuteAndDay } from '../../common/time';
 import { PrismaService } from '../../prisma/prisma.service';
 import { AccountingService } from '../accounting/accounting.service';
 import type { CsvValue } from './csv';
@@ -19,6 +19,7 @@ export interface ReportResult {
 
 export const REPORT_CATALOG = [
   { key: 'sales-daily', title: 'Daily sales', group: 'Sales' },
+  { key: 'sales-monthly', title: 'Monthly sales', group: 'Sales' },
   { key: 'sales-by-item', title: 'Sales by item', group: 'Sales' },
   { key: 'sales-by-category', title: 'Sales by category', group: 'Sales' },
   { key: 'popular-items', title: 'Popular items', group: 'Sales' },
@@ -48,6 +49,7 @@ export const REPORT_CATALOG = [
 // reports.access (e.g. to an inventory manager) never leaks sales figures.
 export const SALES_REPORT_KEYS: ReadonlySet<string> = new Set([
   'sales-daily',
+  'sales-monthly',
   'sales-by-item',
   'sales-by-category',
   'popular-items',
@@ -83,6 +85,31 @@ export function assertCanViewReport(
 }
 
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+const MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+/** The three channels owners compare: a table order (POS or QR), takeaway (counter, kiosk, QR pick-up) or delivery. */
+export function salesChannel(o: {
+  type: string;
+  tableId: string | null;
+  deliveryAddress: string | null;
+}): 'Dine-in' | 'Takeaway' | 'Delivery' {
+  if (o.type === 'DELIVERY' || o.deliveryAddress) return 'Delivery';
+  if (o.type === 'DINE_IN' || o.tableId) return 'Dine-in';
+  return 'Takeaway';
+}
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 @Injectable()
@@ -114,8 +141,11 @@ export class ReportsService {
     if (Date.parse(to) - Date.parse(from) > 366 * 86_400_000)
       throw new BadRequestException('Choose a range of at most one year');
 
-    const tz = await this.time.tzForBranch(branchId);
-    const range = zonedRange(from, to, tz);
+    // Report days follow the branch's shift timings (a bill settled at
+    // 01:00 after a late night still counts for the evening before).
+    const day = await this.time.dayForBranch(branchId);
+    const tz = day.tz;
+    const range = day.range(from, to);
     const base = { key, title: entry.title };
     const out = (columns: string[], rows: CsvValue[][]) => ({
       ...base,
@@ -140,7 +170,7 @@ export class ReportsService {
           { n: number; sales: number; tax: number; disc: number; tips: number }
         >();
         for (const o of orders) {
-          const d = localDate(o.billedAt!, tz);
+          const d = day.dateOf(o.billedAt!);
           const row = byDay.get(d) ?? {
             n: 0,
             sales: 0,
@@ -174,6 +204,89 @@ export class ReportsService {
               round2(r.disc),
               round2(r.tips),
             ]),
+        );
+      }
+
+      case 'sales-monthly': {
+        // One row per month (report days follow the shift timings), split
+        // by channel like the aggregator dashboards owners are used to.
+        const orders = await this.prisma.order.findMany({
+          where: { branchId, status: 'PAID', billedAt: range },
+          select: {
+            billedAt: true,
+            type: true,
+            tableId: true,
+            deliveryAddress: true,
+            totalAmount: true,
+            tipAmount: true,
+            taxAmount: true,
+            discountAmount: true,
+          },
+        });
+        type M = {
+          n: number;
+          sales: number;
+          tax: number;
+          disc: number;
+          tips: number;
+          ch: Record<'Dine-in' | 'Takeaway' | 'Delivery', number>;
+        };
+        const blank = (): M => ({
+          n: 0,
+          sales: 0,
+          tax: 0,
+          disc: 0,
+          tips: 0,
+          ch: { 'Dine-in': 0, Takeaway: 0, Delivery: 0 },
+        });
+        const byMonth = new Map<string, M>();
+        const total = blank();
+        for (const o of orders) {
+          const m = day.dateOf(o.billedAt!).slice(0, 7);
+          const row = byMonth.get(m) ?? blank();
+          const sales = Number(o.totalAmount) - Number(o.tipAmount);
+          for (const r of [row, total]) {
+            r.n++;
+            r.sales += sales;
+            r.tax += Number(o.taxAmount);
+            r.disc += Number(o.discountAmount);
+            r.tips += Number(o.tipAmount);
+            r.ch[salesChannel(o)] += sales;
+          }
+          byMonth.set(m, row);
+        }
+        const line = (label: string, r: M) => [
+          label,
+          r.n,
+          round2(r.sales),
+          r.n ? round2(r.sales / r.n) : 0,
+          round2(r.ch['Dine-in']),
+          round2(r.ch.Takeaway),
+          round2(r.ch.Delivery),
+          round2(r.tax),
+          round2(r.disc),
+          round2(r.tips),
+        ];
+        const rows = [...byMonth.entries()]
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([m, r]) =>
+            line(`${MONTHS[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`, r),
+          );
+        if (rows.length > 1) rows.push(line('Total', total));
+        return out(
+          [
+            'Month',
+            'Orders',
+            'Sales (excl. tips)',
+            'Avg order value',
+            'Dine-in',
+            'Takeaway',
+            'Delivery',
+            'Tax included',
+            'Discounts',
+            'Tips',
+          ],
+          rows,
         );
       }
 
@@ -287,7 +400,7 @@ export class ReportsService {
           ['Order', 'Date', 'Discount', 'Coupon', 'Happy hour'],
           orders.map((o) => [
             o.orderNumber,
-            localDate(o.billedAt!, tz),
+            day.dateOf(o.billedAt!),
             round2(Number(o.discountAmount)),
             o.couponCode,
             o.promotionName,
@@ -502,7 +615,7 @@ export class ReportsService {
         const returning = new Set(earlier.map((o) => o.customerId!));
         const byMonth = new Map<string, { n: Set<string>; r: Set<string> }>();
         for (const o of inRange) {
-          const m = localDate(o.billedAt!, tz).slice(0, 7);
+          const m = day.dateOf(o.billedAt!).slice(0, 7);
           const row = byMonth.get(m) ?? {
             n: new Set<string>(),
             r: new Set<string>(),

@@ -11,6 +11,8 @@ import {
   type TaxRegime,
 } from "@nodedr-restaurant/types";
 import { KioskCard } from "@/components/settings/kiosk-card";
+import { BusinessDayCard } from "@/components/settings/business-day-card";
+import { QrGeofenceCard } from "@/components/settings/qr-geofence-card";
 import { BranchesCard } from "@/components/settings/branches-card";
 import { TakeawayChargeCard } from "@/components/settings/takeaway-charge-card";
 import { PrintingCard } from "@/components/settings/printing-card";
@@ -31,6 +33,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { useBranch } from "@/hooks/use-branch";
 import { useNotificationMute } from "@/hooks/use-notification-mute";
+import { usePaymentSound } from "@/hooks/use-payment-sound";
 import {
   useSettings,
   useUpdateBranchSettings,
@@ -42,8 +45,8 @@ import {
 import { ApiError } from "@/lib/api";
 import { useCurrentUser } from "@/hooks/use-auth";
 
-/** Rasoi OS is a kitchen SOP app: billing, ordering and printing settings stay hidden (their values are kept on save). */
-const SHOW_POS_SETTINGS = false;
+/** Rasoi OS has the POS too: billing, ordering and printing settings show. */
+const SHOW_POS_SETTINGS = true;
 
 export default function SettingsPage() {
   const { branchId } = useBranch();
@@ -75,18 +78,25 @@ export default function SettingsPage() {
 
       {data && me && ["OWNER", "ADMINISTRATOR"].includes(me.user.roleName) && <BranchesCard />}
 
+      {data && (
+        <OnlineOrdersCard key={data.branch.id} branchId={branchId} branch={data.branch} hasUpi={!!data.restaurant.upiVpa} />
+      )}
+
+      {data && <QrGeofenceCard key={`geo-${data.branch.id}`} branchId={branchId} branch={data.branch} />}
+
+      {data && <BusinessDayCard key={`day-${data.branch.id}`} branchId={branchId} branch={data.branch} />}
+
+      {data && <TakeawayChargeCard key={`takeaway-${data.branch.id}`} branchId={branchId} branch={data.branch} />}
+
+      {data && <KioskCard key={`kiosk-${data.branch.id}`} branchId={branchId} branch={data.branch} />}
+
       <NotificationSettingsCard />
 
-      {SHOW_POS_SETTINGS && data && (
-        <>
-          <OnlineOrdersCard key={data.branch.id} branchId={branchId} branch={data.branch} hasUpi={!!data.restaurant.upiVpa} />
-          <TakeawayChargeCard key={`takeaway-${data.branch.id}`} branchId={branchId} branch={data.branch} />
-          <KioskCard key={`kiosk-${data.branch.id}`} branchId={branchId} branch={data.branch} />
-          <TokenCard key={`token-${data.branch.id}`} branchId={branchId} enabled={data.branch.tokenEnabled} />
-          <PrintingCard />
-          <AppsCard />
-        </>
-      )}
+      {data && <TokenCard key={`token-${data.branch.id}`} branchId={branchId} enabled={data.branch.tokenEnabled} />}
+
+      <PrintingCard />
+
+      <AppsCard />
     </div>
   );
 }
@@ -235,6 +245,7 @@ function TokenCard({ branchId, enabled }: { branchId: string | null; enabled: bo
 
 function NotificationSettingsCard() {
   const [muted, toggleMuted] = useNotificationMute();
+  const [paySound, setPaySound] = usePaymentSound();
 
   return (
     <Card className="flex flex-col gap-4 p-6">
@@ -257,6 +268,16 @@ function NotificationSettingsCard() {
           checked={!muted}
           onCheckedChange={() => toggleMuted()}
         />
+      </div>
+      <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-4">
+        <div className="flex flex-col gap-0.5">
+          <Label htmlFor="payment-sound">Payment received sound</Label>
+          <p className="text-xs text-muted-foreground">
+            Chime and voice (&ldquo;Payment received, ₹150&rdquo;) at checkout and on the
+            customer display. Off by default; only affects this device/browser.
+          </p>
+        </div>
+        <Switch id="payment-sound" checked={paySound} onCheckedChange={setPaySound} />
       </div>
     </Card>
   );

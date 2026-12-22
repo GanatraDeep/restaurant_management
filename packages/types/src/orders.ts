@@ -1,3 +1,4 @@
+import { guestLocationSchema } from "./settings";
 import { z } from "zod";
 
 export const orderTypeSchema = z.enum([
@@ -43,7 +44,8 @@ export const cartItemModifierSchema = z.object({
 export const cartItemSchema = z.object({
   menuItemId: z.string(),
   quantity: z.number().int().positive(),
-  kitchenNote: z.string().optional(),
+  // "Less spicy", "No onion": printed on the KOT under the item.
+  kitchenNote: z.string().trim().max(120).optional(),
   modifierIds: z.array(z.string()).default([]),
   // Half / full portion of an item that has a halfPrice. CUSTOM is a
   // staff-typed price + label (never accepted from customer-facing channels).
@@ -96,6 +98,18 @@ export const createOrderSchema = z.object({
   guestCount: z.number().int().positive().optional(),
   customerId: z.string().optional(),
   guestName: z.string().trim().min(1).max(60).optional(),
+  // Staff typed the guest's number (and name) while taking a takeaway /
+  // delivery order: the customer is found by number, or added.
+  customer: z
+    .object({
+      phone: z
+        .string()
+        .transform((v) => v.replace(/\D/g, "").replace(/^(91|0)(?=\d{10}$)/, ""))
+        .refine((v) => v.length >= 6 && v.length <= 15, "Enter a valid mobile number"),
+      name: z.string().trim().max(60).optional(),
+      address: z.string().trim().max(300).optional(),
+    })
+    .optional(),
   notes: z.string().optional(),
   // Required when type is DELIVERY (validated against the branch's zones).
   delivery: deliveryInfoSchema.optional(),
@@ -116,6 +130,8 @@ export type AddOrderItemsDto = z.infer<typeof addOrderItemsSchema>;
 export const publicOrderSchema = z.object({
   guestToken: z.string().min(10),
   items: z.array(cartItemSchema).min(1),
+  // Required when the branch only takes QR orders from inside the restaurant.
+  location: guestLocationSchema.optional(),
 });
 
 /** Indian mobile number: 10 digits, optionally with +91 / 0 in front. */
@@ -127,6 +143,7 @@ export const guestPhoneSchema = z
 export const publicVerifyStartSchema = z.object({
   name: z.string().trim().min(1, "Please enter your name").max(60),
   phone: guestPhoneSchema,
+  location: guestLocationSchema.optional(),
 });
 export type PublicVerifyStartDto = z.infer<typeof publicVerifyStartSchema>;
 
@@ -174,6 +191,8 @@ const billAdjustmentFields = {
   discountFlat: z.coerce.number().min(0).optional(),
   tipAmount: z.coerce.number().min(0).optional(),
   loyaltyPointsToRedeem: z.coerce.number().int().min(0).optional(),
+  // A catalogue reward to redeem instead of a number of points.
+  loyaltyRewardId: z.string().optional().nullable(),
   couponCode: z.string().trim().min(3).max(24).optional(),
 };
 
@@ -261,8 +280,18 @@ export const updateOrderItemSchema = z.object({
 });
 export type UpdateOrderItemDto = z.infer<typeof updateOrderItemSchema>;
 
+// A phone asks the auto-print PC to print a bill (adjustments: bill-preview fields).
+export const billPrintRequestSchema = z.object({
+  orderId: z.string().min(1),
+  adjustments: z.record(z.string(), z.unknown()).optional(),
+});
+export type BillPrintRequestDto = z.infer<typeof billPrintRequestSchema>;
+
 export const removeOrderItemSchema = z.object({
   reason: z.string().trim().max(200).optional(),
+  // Removing the last item keeps the (unpaid) bill open at zero so a
+  // replacement can be added to the same bill, instead of being refused.
+  keepOpen: z.boolean().optional(),
 });
 export type RemoveOrderItemDto = z.infer<typeof removeOrderItemSchema>;
 

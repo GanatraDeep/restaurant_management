@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { subscribeDisplay, type DisplayState } from "@/lib/customer-display";
 import { formatCurrency } from "@/lib/format";
 import { playPaymentReceived } from "@/lib/celebrate";
+import { usePaymentSound } from "@/hooks/use-payment-sound";
 import { QRCodeSVG } from "qrcode.react";
 
 /**
@@ -17,10 +18,13 @@ export default function CustomerDisplayPage() {
 
   // Chime when the payment lands. Browsers only allow audio after a click on
   // the page, so the first tap on the display arms sound for the session.
+  // Only when the payment sound is turned on for this device (the speaker
+  // button on checkout, or Settings → Notifications).
   const [soundOn, setSoundOn] = useState(false);
+  const [soundWanted] = usePaymentSound();
   useEffect(() => {
-    if (state.kind === "paid" && soundOn) playPaymentReceived(formatCurrency(state.total));
-  }, [state, soundOn]);
+    if (state.kind === "paid" && soundOn && soundWanted) playPaymentReceived(formatCurrency(state.total));
+  }, [state, soundOn, soundWanted]);
 
   // After "paid", fall back to the welcome screen for the next guest.
   useEffect(() => {
@@ -34,7 +38,7 @@ export default function CustomerDisplayPage() {
       className="relative flex min-h-screen flex-col bg-background p-10 text-foreground"
       onClick={() => setSoundOn(true)}
     >
-      {!soundOn && (
+      {!soundOn && soundWanted && (
         <p className="absolute right-4 top-4 rounded-full border border-border px-3 py-1 text-xs text-muted-foreground">
           Tap anywhere to enable payment sound
         </p>

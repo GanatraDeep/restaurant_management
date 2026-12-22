@@ -1,8 +1,8 @@
 "use client";
 
+import { useBillPrint } from "@/hooks/use-kot-auto-print";
 import { Check, CreditCard, MessageCircle, Pencil, Phone, Printer, X } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { openReceiptPrint } from "@/lib/print";
 import { SendBillWhatsApp } from "@/components/orders/send-bill-whatsapp";
 import { useState } from "react";
 import { StatusNote, useNoteToast } from "@/components/ui/status-note";
@@ -17,6 +17,7 @@ import { ReasonDialog } from "@/components/orders/reason-dialog";
 import { hasPermission, useCurrentUser } from "@/hooks/use-auth";
 import { useAcceptOrder, useOrder, useRejectOrder } from "@/hooks/use-orders";
 import { formatCurrency } from "@/lib/format";
+import { groupOrderItems } from "@/lib/order-lines";
 import { cn } from "@/lib/utils";
 
 const CANCEL_SOURCE_LABEL = {
@@ -40,6 +41,7 @@ export function OrderDetailDialog({
   const { data: order, isLoading } = useOrder(branchId, open ? orderId : null);
   const accept = useAcceptOrder(branchId);
   const reject = useRejectOrder(branchId);
+  const printBill = useBillPrint(branchId);
   const { note, clear: clearNote, toast } = useNoteToast();
   const canCancelRole = useCanCancelOrders();
   const { data: me } = useCurrentUser();
@@ -103,8 +105,8 @@ export function OrderDetailDialog({
                 Items
               </div>
               <div className="flex flex-col divide-y divide-border rounded-lg border border-border">
-                {order.items.map((item) => (
-                  <div key={item.id} className="flex items-center justify-between gap-2 px-3 py-2">
+                {groupOrderItems(order.items).map((item) => (
+                  <div key={item.key} className="flex items-center justify-between gap-2 px-3 py-2">
                     <div className="flex flex-col">
                       <span className="font-medium text-foreground">
                         {item.quantity}× {item.nameSnapshot}
@@ -206,7 +208,7 @@ export function OrderDetailDialog({
             {/* Takeaway / delivery have no table to tap: bill and settle from here. */}
             {canCancel && branchId && (
               <div className="flex gap-2">
-                <Button variant="outline" className="h-11 flex-1" onClick={() => openReceiptPrint(order.id, branchId)}>
+                <Button variant="outline" className="h-11 flex-1" onClick={() => void printBill(order.id)}>
                   <Printer className="mr-1.5 h-4 w-4" /> Print bill
                 </Button>
                 <SendBillWhatsApp orderId={order.id} branchId={branchId} phone={phone} className="flex-1" />
@@ -225,7 +227,7 @@ export function OrderDetailDialog({
             )}
             {order.status === "PAID" && branchId && (
               <div className="flex gap-2">
-                <Button variant="outline" className="h-10 flex-1" onClick={() => openReceiptPrint(order.id, branchId)}>
+                <Button variant="outline" className="h-10 flex-1" onClick={() => void printBill(order.id)}>
                   <Printer className="mr-1.5 h-4 w-4" /> Print receipt
                 </Button>
                 <SendBillWhatsApp orderId={order.id} branchId={branchId} phone={phone} className="h-10 flex-1" />

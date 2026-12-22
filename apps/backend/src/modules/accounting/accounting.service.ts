@@ -4,7 +4,6 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import type { CashClosingDto, ExpenseDto } from '@nodedr-restaurant/types';
-import { zonedRange } from '../../common/time';
 import { BranchTimeService } from '../../common/services/branch-time.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { expectedCash, gstSummary, round2 } from './accounting.calc';
@@ -66,7 +65,7 @@ export class AccountingService {
   /** What the till should hold for a day, before anyone counts it. */
   async closingPreview(branchId: string, date: string, openingFloat = 0) {
     const from = dayStart(date); // @db.Date column: a plain calendar date
-    const range = zonedRange(date, date, await this.time.tzForBranch(branchId));
+    const range = (await this.time.dayForBranch(branchId)).range(date, date);
     const [sales, refunds, expenses] = await Promise.all([
       this.prisma.payment.aggregate({
         where: {
@@ -151,7 +150,7 @@ export class AccountingService {
   async profitAndLoss(branchId: string, from: string, to: string) {
     const f = dayStart(from); // date columns (expenses, payroll periods)
     const t = dayAfter(to);
-    const range = zonedRange(from, to, await this.time.tzForBranch(branchId));
+    const range = (await this.time.dayForBranch(branchId)).range(from, to);
     const [orders, refunds, expenses, runs] = await Promise.all([
       this.prisma.order.aggregate({
         where: { branchId, status: 'PAID', billedAt: range },
@@ -218,7 +217,7 @@ export class AccountingService {
       where: {
         branchId,
         status: 'PAID',
-        billedAt: zonedRange(from, to, await this.time.tzForBranch(branchId)),
+        billedAt: (await this.time.dayForBranch(branchId)).range(from, to),
       },
       select: {
         subtotal: true,
@@ -243,11 +242,6 @@ export class AccountingService {
 
   /** Cross-branch snapshot for the whole restaurant. */
   async branchOverview(restaurantId: string, from: string, to: string) {
-    const range = zonedRange(
-      from,
-      to,
-      await this.time.tzForRestaurant(restaurantId),
-    );
     const branches = await this.prisma.branch.findMany({
       where: { restaurantId, isActive: true },
       select: { id: true, name: true },
@@ -255,6 +249,8 @@ export class AccountingService {
     });
     return Promise.all(
       branches.map(async (b) => {
+        // Each branch's own shift timings decide its day.
+        const range = (await this.time.dayForBranch(b.id)).range(from, to);
         const [sales, open, ingredients] = await Promise.all([
           this.prisma.order.aggregate({
             where: {

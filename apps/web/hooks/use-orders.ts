@@ -10,6 +10,7 @@ import type {
 } from "@nodedr-restaurant/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Customer } from "@/hooks/use-customers";
+import type { KitchenCorrection } from "@/lib/print";
 import { api } from "@/lib/api";
 
 export interface CreatedOrder {
@@ -24,6 +25,7 @@ export interface CreatedOrder {
   totalAmount: string;
   deliveryFee?: string;
   status: string;
+  customer?: OpenOrder["customer"];
   payments?: { method: string; amount: string; tendered?: string | null; changeGiven?: string | null }[];
 }
 
@@ -63,9 +65,13 @@ export interface BillPreview {
   discountValue: number | null;
   couponCode: string | null;
   promotionName: string | null;
+  /** Each automatic offer / code on the bill and what it took off. */
+  discountBreakdown?: { label: string; amount: number }[];
   taxAmount: number;
   loyaltyPointsRedeemed: number;
   loyaltyDiscountAmount: number;
+  loyaltyRewardId?: string | null;
+  loyaltyRewardName?: string | null;
   tipAmount: number;
   deliveryFee: number;
   /** Takeaway (packing) charge — item/category per unit plus the per-bill amount. */
@@ -77,7 +83,7 @@ export interface BillPreview {
 
 export type BillAdjustments = Pick<
   CheckoutDto,
-  "discountPercent" | "tipAmount" | "loyaltyPointsToRedeem" | "couponCode" | "customerId"
+  "discountPercent" | "tipAmount" | "loyaltyPointsToRedeem" | "loyaltyRewardId" | "couponCode" | "customerId"
 >;
 
 export function useBillPreview(branchId: string | null, orderId: string, adj: BillAdjustments, enabled = true) {
@@ -123,15 +129,25 @@ export interface OpenOrder {
   customer: Customer | null;
   guestName?: string | null;
   acceptance?: string;
+  channel?: string;
+  /** Placed on the restaurant's own website (storefront). */
+  fromStorefront?: boolean;
+  /** QR pay-first: the guest says they paid by UPI; check before accepting. */
+  payFirst?: boolean;
   createdAt?: string;
+  /** Payments taken so far (any => the order can no longer be cancelled). */
+  payments?: { id: string; method: string; amount: string; createdAt: string }[];
   /** What the table has ordered so far (GET /orders?tableId=). */
   items?: {
     id: string;
+    menuItemId?: string;
     nameSnapshot: string;
     quantity: number;
+    unitPriceSnapshot?: string;
     lineTotal: string;
     status: string;
-    modifiers?: { nameSnapshot: string }[];
+    kitchenNote?: string | null;
+    modifiers?: { modifierId?: string; nameSnapshot: string; priceAdjSnapshot?: string }[];
   }[];
 }
 
@@ -185,6 +201,11 @@ export interface OrderDetail {
   loyaltyPointsRedeemed: number;
   loyaltyDiscountAmount: string;
   deliveryFee?: string;
+  /** Online-store orders: what the guest chose at checkout, applied at billing. */
+  fromStorefront?: boolean;
+  loyaltyPointsRequested?: number;
+  loyaltyRewardId?: string | null;
+  couponCode?: string | null;
   payments: {
     id: string;
     method: string;
@@ -290,9 +311,10 @@ export function useOpenOrdersWithoutTable(branchId: string | null) {
   return useQuery({
     queryKey: ["orders", "open", branchId, "no-table"],
     queryFn: async () =>
-      (await api.get<OpenOrder[]>(`/orders?branchId=${branchId}`)).filter(
-        (o) => !o.tableId && o.acceptance !== "PENDING",
-      ),
+      (await api.get<OpenOrder[]>(`/orders?branchId=${branchId}`))
+        .filter((o) => !o.tableId && o.acceptance !== "REJECTED")
+        // Online / storefront orders still waiting for a yes come first.
+        .sort((a, b) => Number(b.acceptance === "PENDING") - Number(a.acceptance === "PENDING")),
     enabled: !!branchId,
     refetchInterval: 15_000,
   });
@@ -362,7 +384,7 @@ export function useUpdateOrderItem(branchId: string | null) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ orderId, itemId, quantity }: { orderId: string; itemId: string; quantity: number }) =>
-      api.patch<OrderDetail>(`/orders/${orderId}/items/${itemId}?branchId=${branchId}`, { quantity }),
+      api.patch<OrderDetail & { kitchenCorrection?: KitchenCorrection | null }>(`/orders/${orderId}/items/${itemId}?branchId=${branchId}`, { quantity }),
     onSuccess: () => invalidateBillViews(queryClient, branchId),
   });
 }
@@ -370,8 +392,8 @@ export function useUpdateOrderItem(branchId: string | null) {
 export function useRemoveOrderItem(branchId: string | null) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ orderId, itemId, reason }: { orderId: string; itemId: string; reason?: string }) =>
-      api.post<OrderDetail>(`/orders/${orderId}/items/${itemId}/remove?branchId=${branchId}`, { reason }),
+    mutationFn: ({ orderId, itemId, reason, keepOpen }: { orderId: string; itemId: string; reason?: string; keepOpen?: boolean }) =>
+      api.post<OrderDetail & { kitchenCorrection?: KitchenCorrection | null }>(`/orders/${orderId}/items/${itemId}/remove?branchId=${branchId}`, { reason, keepOpen }),
     onSuccess: () => invalidateBillViews(queryClient, branchId),
   });
 }

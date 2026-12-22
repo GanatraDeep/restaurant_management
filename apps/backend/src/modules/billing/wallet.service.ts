@@ -57,6 +57,7 @@ export class WalletService {
       messagePriceMinor: s?.waMessagePriceMinor ?? 15,
       minTopUpMinor: s?.waMinTopUpMinor ?? 10000,
       trialCreditMinor: s?.waTrialCreditMinor ?? 0,
+      bookingPriceMinor: s?.waBookingPriceMinor ?? s?.waMessagePriceMinor ?? 15,
     };
   }
 
@@ -208,6 +209,56 @@ export class WalletService {
       restaurantName: restaurant.name,
       prefill,
     };
+  }
+
+  /**
+   * Sends a short message to a customer (loyalty updates, storefront order
+   * news) from the platform's number, paid from the restaurant's WhatsApp
+   * wallet. Returns false (and charges nothing) when it can't be sent.
+   */
+  async sendCustomerText(
+    restaurantId: string,
+    rawPhone: string,
+    message: string,
+    note: string,
+    opts: { kind?: 'booking' } = {},
+  ): Promise<boolean> {
+    if (!this.whatsapp.settings()) return false;
+    const phone = normaliseMobile(rawPhone);
+    if (phone.length < 10) return false;
+    const prices = await this.prices();
+    const price =
+      opts.kind === 'booking'
+        ? prices.bookingPriceMinor
+        : prices.messagePriceMinor;
+    const { count } = await this.prisma.restaurant.updateMany({
+      where: { id: restaurantId, waWalletMinor: { gte: price } },
+      data: { waWalletMinor: { decrement: price } },
+    });
+    if (!count) return false;
+    const result = await this.whatsapp.sendText(phone, message);
+    if (!result.ok) {
+      await this.prisma.restaurant.update({
+        where: { id: restaurantId },
+        data: { waWalletMinor: { increment: price } },
+      });
+      return false;
+    }
+    const { waWalletMinor } = await this.prisma.restaurant.findUniqueOrThrow({
+      where: { id: restaurantId },
+      select: { waWalletMinor: true },
+    });
+    await this.prisma.walletTransaction.create({
+      data: {
+        restaurantId,
+        kind: 'MESSAGE',
+        amountMinor: -price,
+        balanceAfter: waWalletMinor,
+        note,
+        sentTo: maskPhone(phone),
+      },
+    });
+    return true;
   }
 
   /**

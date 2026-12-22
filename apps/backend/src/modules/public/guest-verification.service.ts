@@ -5,12 +5,14 @@ import {
   HttpStatus,
   Injectable,
   Logger,
+  Optional,
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { WhatsAppService } from '../../common/whatsapp/whatsapp.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { LoyaltyService } from '../loyalty/loyalty.service';
 
 const OTP_TTL_MS = 10 * 60 * 1000;
 const RESEND_AFTER_MS = 30 * 1000;
@@ -45,7 +47,13 @@ export class GuestVerificationService {
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
     private readonly whatsapp: WhatsAppService,
+    @Optional() private readonly loyalty?: LoyaltyService,
   ) {}
+
+  /** Whether this server can send WhatsApp codes at all. */
+  canSendCodes() {
+    return !!this.whatsapp.settings();
+  }
 
   async start(
     branchId: string,
@@ -75,6 +83,30 @@ export class GuestVerificationService {
       };
     }
 
+    await this.sendCode(
+      branchId,
+      phone,
+      name,
+      `For ordering at ${restaurantName}`,
+      'Too many codes requested for this number — please ask the staff to take your order',
+    );
+    return {
+      verified: false as const,
+      resendAfterSeconds: RESEND_AFTER_MS / 1000,
+    };
+  }
+
+  /**
+   * Sends a WhatsApp code with the resend / hourly limits. Used by the table
+   * QR (above) and the storefront login, which always asks for a code.
+   */
+  async sendCode(
+    branchId: string,
+    phone: string,
+    name: string,
+    purpose: string,
+    tooMany = 'Too many codes requested for this number — please try again in an hour',
+  ) {
     const recent = await this.prisma.guestOtp.findMany({
       where: {
         branchId,
@@ -94,12 +126,8 @@ export class GuestVerificationService {
       );
     }
     if (recent.length >= MAX_SENDS_PER_HOUR) {
-      throw new HttpException(
-        'Too many codes requested for this number — please ask the staff to take your order',
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
+      throw new HttpException(tooMany, HttpStatus.TOO_MANY_REQUESTS);
     }
-
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
     const otp = await this.prisma.guestOtp.create({
       data: {
@@ -113,20 +141,23 @@ export class GuestVerificationService {
     // A failed send doesn't count against the resend wait.
     await this.send(
       phone,
-      `Hello ${name},\n\nFor ordering at ${restaurantName}, please find the OTP below to be verified. \n\n${code}`,
+      `Hello ${name},\n\n${purpose}, please find the OTP below to be verified. \n\n${code}`,
     ).catch(async (err: unknown) => {
       await this.prisma.guestOtp
         .delete({ where: { id: otp.id } })
         .catch(() => undefined);
       throw err;
     });
-    return {
-      verified: false as const,
-      resendAfterSeconds: RESEND_AFTER_MS / 1000,
-    };
+    return { resendAfterSeconds: RESEND_AFTER_MS / 1000 };
   }
 
   async check(branchId: string, phone: string, code: string) {
+    const name = await this.checkCode(branchId, phone, code);
+    return { guestToken: await this.issue(branchId, name, phone, true) };
+  }
+
+  /** Checks a code; returns the name it was asked for. */
+  async checkCode(branchId: string, phone: string, code: string) {
     const otp = await this.prisma.guestOtp.findFirst({
       where: { branchId, phone },
       orderBy: { createdAt: 'desc' },
@@ -153,7 +184,7 @@ export class GuestVerificationService {
       );
     }
     await this.prisma.guestOtp.deleteMany({ where: { branchId, phone } });
-    return { guestToken: await this.issue(branchId, otp.name, phone, true) };
+    return otp.name;
   }
 
   /** Finds or creates the guest's customer record and signs their token. */
@@ -163,6 +194,30 @@ export class GuestVerificationService {
     phone: string,
     justVerified = false,
   ) {
+    const customer = await this.findOrCreateCustomer(branchId, name, phone, {
+      verified: justVerified,
+    });
+    const claims: GuestClaims = {
+      typ: 'guest',
+      branchId,
+      customerId: customer.id,
+      name,
+      phone,
+    };
+    return this.jwt.signAsync(claims, { expiresIn: GUEST_TOKEN_TTL });
+  }
+
+  /**
+   * The branch's customer record for a phone number (made on first visit,
+   * which also enrols them in the loyalty program).
+   */
+  async findOrCreateCustomer(
+    branchId: string,
+    name: string,
+    phone: string,
+    opts: { verified?: boolean; referralCode?: string | null } = {},
+  ) {
+    const justVerified = !!opts.verified;
     const existing = await this.prisma.customer.findFirst({
       where: { branchId, phone },
       orderBy: { createdAt: 'asc' },
@@ -183,14 +238,12 @@ export class GuestVerificationService {
             ...(justVerified ? { phoneVerifiedAt: new Date() } : {}),
           },
         });
-    const claims: GuestClaims = {
-      typ: 'guest',
-      branchId,
-      customerId: customer.id,
-      name,
-      phone,
-    };
-    return this.jwt.signAsync(claims, { expiresIn: GUEST_TOKEN_TTL });
+    if (!existing) {
+      await this.loyalty?.onJoined(customer.id, {
+        referralCode: opts.referralCode,
+      });
+    }
+    return customer;
   }
 
   /**

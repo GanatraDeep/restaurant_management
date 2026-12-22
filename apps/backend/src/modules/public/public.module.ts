@@ -23,5 +23,6 @@ import { PublicMenuService } from './public-menu.service';
   ],
   controllers: [PublicMenuController, PublicKioskController],
   providers: [PublicMenuService, PublicKioskService, GuestVerificationService],
+  exports: [PublicMenuService, GuestVerificationService],
 })
 export class PublicModule {}

@@ -1,7 +1,12 @@
 "use client";
 
-import { ChefHat, ChevronLeft, CreditCard, Minus, Pencil, Plus, Printer, Save, ShoppingCart, Trash2 } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { PaymentDetailsButton } from "@/components/orders/payment-details";
+import { ChefHat, ChevronLeft, CreditCard, Minus, Pencil, Plus, Printer, Save, ShoppingCart, Trash2, UserRound } from "lucide-react";
+import { Fragment, useEffect, useRef } from "react";
+import { ItemNote } from "@/components/order/item-note";
 import { Button } from "@/components/ui/button";
+import { Tip } from "@/components/ui/tooltip";
 import {
   Select,
   SelectContent,
@@ -13,8 +18,11 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { CartLine } from "@/components/pos/cart-line";
 import type { OpenOrder } from "@/hooks/use-orders";
+type SavedItem = NonNullable<OpenOrder["items"]>[number];
 import type { RestaurantTable } from "@/hooks/use-tables";
+import { api } from "@/lib/api";
 import { formatCurrency } from "@/lib/format";
+import { groupOrderItems } from "@/lib/order-lines";
 import { subtotalOf } from "@/lib/pricing-preview";
 import { useI18n } from "@/lib/i18n/context";
 
@@ -23,6 +31,82 @@ export interface DeliveryDetails {
   address: string;
   pincode: string;
   phone: string;
+}
+/** Takeaway / delivery guest, typed in while taking the order. */
+export interface GuestDetails {
+  phone: string;
+  name: string;
+}
+
+interface LookupResult {
+  customer: { id: string; name: string | null; address: string | null; orders: number } | null;
+}
+
+/**
+ * Mobile and name for a takeaway / delivery order, like the counter's paper
+ * pad: a returning guest's name (and address) fills in from their number.
+ */
+function GuestFields({
+  branchId,
+  guest,
+  onChange,
+  orderType,
+  delivery,
+  onDeliveryChange,
+}: {
+  branchId: string | null;
+  guest: GuestDetails;
+  onChange: (g: GuestDetails) => void;
+  orderType: PosOrderType;
+  delivery: DeliveryDetails;
+  onDeliveryChange: (d: DeliveryDetails) => void;
+}) {
+  const digits = guest.phone.replace(/\D/g, "");
+  const { data } = useQuery({
+    queryKey: ["pos", "customer-lookup", branchId, digits],
+    queryFn: () => api.get<LookupResult>(`/orders/customer-lookup?branchId=${branchId}&phone=${digits}`),
+    enabled: !!branchId && digits.length >= 10,
+    staleTime: 60_000,
+  });
+  const found = digits.length >= 10 ? data?.customer : null;
+  // Fill in once per number, never over what staff already typed.
+  const filledFor = useRef("");
+  useEffect(() => {
+    if (!found || filledFor.current === digits) return;
+    filledFor.current = digits;
+    if (!guest.name.trim() && found.name) onChange({ ...guest, name: found.name });
+    if (orderType === "DELIVERY" && !delivery.address.trim() && found.address) {
+      onDeliveryChange({ ...delivery, address: found.address });
+    }
+  }, [found, digits, guest, onChange, orderType, delivery, onDeliveryChange]);
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="grid grid-cols-[minmax(0,5fr)_minmax(0,6fr)] gap-2">
+        <Input
+          placeholder={orderType === "DELIVERY" ? "Mobile" : "Mobile (optional)"}
+          inputMode="tel"
+          autoComplete="off"
+          aria-label="Customer mobile"
+          value={guest.phone}
+          onChange={(e) => onChange({ ...guest, phone: e.target.value })}
+        />
+        <Input
+          placeholder="Name"
+          autoComplete="off"
+          aria-label="Customer name"
+          value={guest.name}
+          onChange={(e) => onChange({ ...guest, name: e.target.value })}
+        />
+      </div>
+      {found && (
+        <p className="flex items-center gap-1 text-[11px] text-muted-foreground">
+          <UserRound className="h-3 w-3" />
+          Returning customer{found.orders > 0 ? ` · ${found.orders} order${found.orders === 1 ? "" : "s"} before` : ""}
+        </p>
+      )}
+    </div>
+  );
 }
 
 export function CartPanel({
@@ -35,11 +119,19 @@ export function CartPanel({
   onIncrement,
   onDecrement,
   onRemove,
+  onNoteChange,
+  branchId = null,
+  guest = { phone: "", name: "" },
+  onGuestChange,
   onSubmit,
   isSubmitting,
   submittingPrint = false,
   onBackToTables,
   onEditBill,
+  onCancelOrder,
+  onRemoveItem,
+  onRepeatItem,
+  onLessItem,
   existingOrder,
   onPayExisting,
   onPrintKot,
@@ -63,6 +155,12 @@ export function CartPanel({
   onIncrement: (key: string) => void;
   onDecrement: (key: string) => void;
   onRemove: (key: string) => void;
+  /** Kitchen note on a new line ("Less spicy"). */
+  onNoteChange?: (key: string, note: string) => void;
+  branchId?: string | null;
+  /** Takeaway / delivery guest typed in with the order. */
+  guest?: GuestDetails;
+  onGuestChange?: (g: GuestDetails) => void;
   /** Save the new items (KOT to the kitchen); `print` also prints this round's KOT here. */
   onSubmit: (print: boolean) => void;
   isSubmitting: boolean;
@@ -72,6 +170,14 @@ export function CartPanel({
   onBackToTables?: () => void;
   /** Change or remove items already sent (opens Edit bill). */
   onEditBill?: () => void;
+  /** Cancel the saved order (any source: table, QR, takeaway, delivery…). */
+  onCancelOrder?: () => void;
+  /** Take one saved item off the bill (guest changed their mind). */
+  onRemoveItem?: (item: { id: string; nameSnapshot: string; quantity: number }) => void;
+  /** "+" on a saved line: one more of the same, as a new round (new KOT). */
+  onRepeatItem?: (item: SavedItem) => void;
+  /** "−" on a saved line: one fewer on its newest round not yet started. */
+  onLessItem?: (item: SavedItem) => void;
   /** The selected table's open bill: shown in full, with Print KOT / Print bill / Pay. */
   existingOrder?: OpenOrder;
   onPayExisting?: () => void;
@@ -94,7 +200,7 @@ export function CartPanel({
   const subtotal = subtotalOf(lines.map((l) => l.unitPrice * l.quantity));
   const deliveryReady =
     orderType !== "DELIVERY" ||
-    (delivery.address.trim().length >= 5 && delivery.pincode.trim().length >= 3 && delivery.phone.trim().length >= 6);
+    (delivery.address.trim().length >= 5 && delivery.pincode.trim().length >= 3 && guest.phone.replace(/\D/g, "").length >= 6);
   const canSubmit =
     lines.length > 0 && (orderType !== "DINE_IN" || !!tableId) && deliveryReady && !isSubmitting && !checkingTable;
 
@@ -131,14 +237,39 @@ export function CartPanel({
             {existingOrder && <span className="font-normal text-muted-foreground"> · #{existingOrder.orderNumber}</span>}
           </p>
           {existingOrder && onEditBill && (
-            <Button type="button" variant="ghost" size="icon" className="h-9 w-9 shrink-0" title="Edit or remove items" aria-label="Edit bill" onClick={onEditBill}>
-              <Pencil className="h-4 w-4" />
-            </Button>
+            <Tip label="Edit bill">
+              <Button type="button" variant="ghost" size="icon" className="h-9 w-9 shrink-0" aria-label="Edit bill" onClick={onEditBill}>
+                <Pencil className="h-4 w-4" />
+              </Button>
+            </Tip>
           )}
           {existingOrder && onPrintKot && (
-            <Button type="button" variant="ghost" size="icon" className="h-9 w-9 shrink-0" title="Reprint the whole KOT" aria-label="Reprint KOT" onClick={onPrintKot}>
-              <ChefHat className="h-4 w-4" />
-            </Button>
+            <Tip label="Reprint the whole KOT">
+              <Button type="button" variant="ghost" size="icon" className="h-9 w-9 shrink-0" aria-label="Reprint KOT" onClick={onPrintKot}>
+                <ChefHat className="h-4 w-4" />
+              </Button>
+            </Tip>
+          )}
+          {existingOrder?.payments && existingOrder.payments.length > 0 && (
+            <PaymentDetailsButton
+              orderNumber={existingOrder.orderNumber}
+              payments={existingOrder.payments}
+              total={existingOrder.totalAmount}
+            />
+          )}
+          {existingOrder && onCancelOrder && (
+            <Tip label="Cancel this whole order">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                className="h-9 w-9 shrink-0 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                aria-label="Cancel this whole order"
+                onClick={onCancelOrder}
+              >
+                <Trash2 className="h-4 w-4" />
+              </Button>
+            </Tip>
           )}
         </div>
       ) : (
@@ -164,27 +295,36 @@ export function CartPanel({
       )
       )}
 
+      {orderType !== "DINE_IN" && !existingOrder && onGuestChange && (
+        <GuestFields
+          branchId={branchId}
+          guest={guest}
+          onChange={onGuestChange}
+          orderType={orderType}
+          delivery={delivery}
+          onDeliveryChange={onDeliveryChange}
+        />
+      )}
+      {orderType !== "DINE_IN" && existingOrder && (existingOrder.guestName || existingOrder.customer) && (
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <UserRound className="h-3.5 w-3.5" />
+          {[existingOrder.guestName ?? existingOrder.customer?.name, existingOrder.customer?.phone].filter(Boolean).join(" · ")}
+        </p>
+      )}
+
       {orderType === "DELIVERY" && (
-        <div className="flex flex-col gap-2">
+        <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-2">
           <Input
             placeholder="Delivery address"
             value={delivery.address}
             onChange={(e) => onDeliveryChange({ ...delivery, address: e.target.value })}
           />
-          <div className="grid grid-cols-2 gap-2">
-            <Input
-              placeholder="Pincode"
-              inputMode="numeric"
-              value={delivery.pincode}
-              onChange={(e) => onDeliveryChange({ ...delivery, pincode: e.target.value })}
-            />
-            <Input
-              placeholder="Phone"
-              inputMode="tel"
-              value={delivery.phone}
-              onChange={(e) => onDeliveryChange({ ...delivery, phone: e.target.value })}
-            />
-          </div>
+          <Input
+            placeholder="Pincode"
+            inputMode="numeric"
+            value={delivery.pincode}
+            onChange={(e) => onDeliveryChange({ ...delivery, pincode: e.target.value })}
+          />
         </div>
       )}
 
@@ -235,27 +375,108 @@ export function CartPanel({
                 <th className="py-2 font-medium">{t("pos.item")}</th>
                 <th className="w-[6.5rem] py-2 text-center font-medium">{t("pos.qty")}</th>
                 <th className="w-20 py-2 text-right font-medium">{t("pos.price")}</th>
+                {onRemoveItem && existingOrder && <th className="w-8" aria-hidden />}
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {/* Already sent: read-only, with where it is in the kitchen. */}
-              {(existingOrder?.items ?? []).map((i) => {
-                const cancelled = i.status === "CANCELLED";
+              {groupOrderItems(existingOrder?.items ?? []).map((g) => {
+                const statusText = (st: string) => (ITEM_STATUS[st] ? t(`status.${st}`) : st);
+                // "Sent", or "2 Served · 2 Sent" when the rounds are at different stages.
+                const byStatus = new Map<string, number>();
+                for (const i of g.items) byStatus.set(i.status, (byStatus.get(i.status) ?? 0) + i.quantity);
+                const status =
+                  byStatus.size === 1
+                    ? statusText(g.items[0].status)
+                    : [...byStatus].map(([st, n]) => `${n} ${statusText(st)}`).join(" · ");
+                // The bin takes off the newest round that hasn't gone to the kitchen.
+                const removable = [...g.items].reverse().find((i) => i.status === "NEW" || i.status === "ACCEPTED");
                 return (
-                  <tr key={i.id} className={cancelled ? "text-muted-foreground line-through" : "text-foreground"}>
+                  <tr key={g.key} className={g.cancelled ? "text-muted-foreground line-through" : "text-foreground"}>
                     <td className="py-2 pr-2 align-top">
-                      <span className="block">{i.nameSnapshot}</span>
+                      <span className="block">{g.nameSnapshot}</span>
                       <span className="text-[11px] text-muted-foreground no-underline">
                         {[
-                          i.modifiers?.map((m) => m.nameSnapshot).join(", "),
-                          ITEM_STATUS[i.status] ? t(`status.${i.status}`) : i.status,
+                          g.modifiers.map((m) => m.nameSnapshot).join(", "),
+                          g.kitchenNote ? `“${g.kitchenNote}”` : null,
+                          status,
                         ]
                           .filter(Boolean)
                           .join(" · ")}
                       </span>
                     </td>
-                    <td className="py-2 text-center align-top tabular-nums">{i.quantity}</td>
-                    <td className="py-2 text-right align-top tabular-nums">{formatCurrency(i.lineTotal)}</td>
+                    <td className="py-2 align-top">
+                      {g.cancelled || (!onRepeatItem && !onLessItem) ? (
+                        <span className="block text-center tabular-nums">{g.quantity}</span>
+                      ) : (
+                        <div className="flex items-center justify-center gap-1">
+                          {onLessItem && (
+                            <Tip
+                              label={
+                                !removable
+                                  ? "The kitchen has started this — use Edit bill"
+                                  : g.quantity <= 1
+                                    ? "Only one left — use the bin to remove it"
+                                    : `One less ${g.nameSnapshot}`
+                              }
+                            >
+                              {/* A span keeps the tip working on a disabled button. */}
+                              <span>
+                                <Button
+                                  variant="outline"
+                                  size="icon"
+                                  className="h-7 w-7"
+                                  aria-label={`One less ${g.nameSnapshot}`}
+                                  disabled={!removable || g.quantity <= 1}
+                                  onClick={() => removable && g.quantity > 1 && onLessItem(removable)}
+                                >
+                                  <Minus className="h-3 w-3" />
+                                </Button>
+                              </span>
+                            </Tip>
+                          )}
+                          <span className="w-6 text-center tabular-nums">{g.quantity}</span>
+                          {onRepeatItem && (
+                            <Tip label={`One more ${g.nameSnapshot} (new KOT)`}>
+                              <Button
+                                variant="outline"
+                                size="icon"
+                                className="h-7 w-7"
+                                aria-label={`One more ${g.nameSnapshot}`}
+                                onClick={() => onRepeatItem(g.items[g.items.length - 1])}
+                              >
+                                <Plus className="h-3 w-3" />
+                              </Button>
+                            </Tip>
+                          )}
+                        </div>
+                      )}
+                    </td>
+                    <td className="py-2 text-right align-top tabular-nums">{formatCurrency(g.lineTotal)}</td>
+                    {onRemoveItem && (
+                      <td className="py-1 pl-1 text-right align-top">
+                        {removable && (
+                          <Tip
+                            label={
+                              g.items.length > 1
+                                ? `Remove the last ${removable.quantity} ${removable.nameSnapshot}`
+                                : "Remove this item from the bill"
+                            }
+                          >
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                              aria-label={`Remove ${removable.nameSnapshot} from the bill`}
+                              onClick={() => onRemoveItem(removable)}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </Tip>
+                        )}
+                      </td>
+                    )}
                   </tr>
                 );
               })}
@@ -267,7 +488,8 @@ export function CartPanel({
                 </tr>
               )}
               {lines.map((line) => (
-                <tr key={line.key} className="text-foreground">
+                <Fragment key={line.key}>
+                <tr className="text-foreground">
                   <td className="py-2 pr-2 align-middle">
                     <span className="block font-medium">{line.name}</span>
                     {line.modifierLabel && <span className="block text-[11px] text-muted-foreground">{line.modifierLabel}</span>}
@@ -291,6 +513,15 @@ export function CartPanel({
                   </td>
                   <td className="py-2 text-right align-middle font-medium tabular-nums">{formatCurrency(line.unitPrice * line.quantity)}</td>
                 </tr>
+                {onNoteChange && (
+                  // Its own row: the open note box and chips get the full width.
+                  <tr className="border-t-0!">
+                    <td colSpan={3} className="pb-2">
+                      <ItemNote value={line.note ?? ""} onChange={(n) => onNoteChange(line.key, n)} className="-mt-1" />
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               ))}
             </tbody>
           </table>

@@ -14,6 +14,7 @@ import type {
 } from '@nodedr-restaurant/types';
 import type { Prisma } from '@prisma/client';
 import { notifySuperAdmins } from '../../common/notify-super-admins';
+import { storefrontTerms, termChoices, termEnd } from './storefront-pricing';
 import { NotificationsService } from '../../notifications/notifications.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
@@ -364,6 +365,284 @@ export class BillingService {
     };
   }
 
+  // ─── Storefront website ──────────────────────────────────────────────────
+
+  /**
+   * Whether this restaurant may publish its storefront website, and if not,
+   * what it takes. Order of precedence: blocked by an admin (never) →
+   * granted by an admin, or a plan whose features include "storefront"
+   * (always) → the platform rule: FREE, ONE_TIME (paid once), MONTHLY (paid
+   * up to a date), ADMIN_ONLY (waits for an admin).
+   */
+  async storefrontAccess(restaurantId: string) {
+    const [s, r, sub] = await Promise.all([
+      this.prisma.platformSettings.findUnique({ where: { id: 'default' } }),
+      this.prisma.restaurant.findUniqueOrThrow({
+        where: { id: restaurantId },
+        select: {
+          storefrontGranted: true,
+          storefrontBlocked: true,
+          storefrontPaidAt: true,
+          storefrontPaidUntil: true,
+          storefrontTrialEndsAt: true,
+        },
+      }),
+      this.prisma.restaurantSubscription.findUnique({
+        where: { restaurantId },
+        include: { plan: { select: { name: true, features: true } } },
+      }),
+    ]);
+    const mode = (s?.storefrontMode ?? 'FREE') as
+      'FREE' | 'ADMIN_ONLY' | 'ONE_TIME' | 'MONTHLY' | 'TERMS';
+    const priceMinor = s?.storefrontPriceMinor ?? 0;
+    const terms =
+      mode === 'TERMS' ? storefrontTerms(s?.storefrontTerms, priceMinor) : [];
+    const trialDays = s?.storefrontTrialDays ?? 30;
+    const now = new Date();
+    const trialEndsAt = r.storefrontTrialEndsAt;
+    const trialActive = !!trialEndsAt && trialEndsAt > now;
+    const paidMode =
+      mode === 'ONE_TIME' || mode === 'MONTHLY' || mode === 'TERMS';
+    const afterTrial = `After the free trial you'll need ${
+      mode === 'TERMS' ? termChoices(terms) : 'to buy the storefront'
+    } to keep your site live.`;
+    const planActive =
+      !!sub &&
+      ['ACTIVE', 'TRIALING'].includes(sub.status) &&
+      (!sub.currentPeriodEnd ||
+        sub.currentPeriodEnd > now ||
+        sub.status === 'TRIALING');
+    const inPlan =
+      planActive &&
+      (sub.plan?.features ?? []).some((f) =>
+        f.toLowerCase().includes('storefront'),
+      );
+    let allowed: boolean;
+    let reason: string;
+    if (r.storefrontBlocked) {
+      allowed = false;
+      reason = 'Turned off by Rasoi OS — contact support';
+    } else if (r.storefrontGranted) {
+      allowed = true;
+      reason = 'Enabled by Rasoi OS';
+    } else if (inPlan) {
+      allowed = true;
+      reason = `Included in your ${sub.plan!.name} plan`;
+    } else if (mode === 'FREE') {
+      allowed = true;
+      reason = 'Free';
+    } else if (mode === 'ONE_TIME') {
+      allowed = !!r.storefrontPaidAt;
+      reason = allowed ? 'Paid (lifetime)' : 'One-time payment needed';
+    } else if (
+      (mode === 'MONTHLY' || mode === 'TERMS') &&
+      !!r.storefrontPaidUntil &&
+      r.storefrontPaidUntil > now
+    ) {
+      allowed = true;
+      reason = `Paid until ${r.storefrontPaidUntil.toISOString().slice(0, 10)}`;
+    } else if (paidMode && trialActive) {
+      allowed = true;
+      reason = `Free trial until ${trialEndsAt.toISOString().slice(0, 10)}`;
+    } else if (mode === 'MONTHLY' || mode === 'TERMS') {
+      allowed = false;
+      reason = r.storefrontPaidUntil
+        ? 'Subscription expired — renew to keep the site live'
+        : trialEndsAt
+          ? 'Free trial ended — buy a plan to keep the site live'
+          : mode === 'TERMS'
+            ? `Buy ${termChoices(terms)} to go live`
+            : 'Monthly subscription needed';
+    } else {
+      allowed = false;
+      reason = 'Ask Rasoi OS to turn on your storefront';
+    }
+    // TERMS is a top-up on the POS plan: with subscriptions required, it can
+    // only be bought while the POS plan itself is active.
+    const needsPosPlan =
+      mode === 'TERMS' &&
+      (s?.storefrontNeedsPlan ?? true) &&
+      (s?.requireSubscription ?? false) &&
+      !planActive;
+    const covered = r.storefrontBlocked || r.storefrontGranted || inPlan;
+    return {
+      allowed,
+      reason,
+      mode,
+      priceMinor,
+      currency: 'INR',
+      terms,
+      needsPosPlan,
+      trialDays,
+      trialEndsAt,
+      trialActive,
+      canClaimTrial:
+        paidMode && !covered && !allowed && !trialEndsAt && trialDays > 0,
+      afterTrial,
+      inPlan,
+      granted: r.storefrontGranted,
+      blocked: r.storefrontBlocked,
+      paidAt: r.storefrontPaidAt,
+      paidUntil: r.storefrontPaidUntil,
+      onlinePayments: !!razorpayConfig(),
+      canBuy:
+        !r.storefrontBlocked &&
+        !r.storefrontGranted &&
+        !inPlan &&
+        (mode === 'TERMS'
+          ? terms.length > 0 && !needsPosPlan
+          : (mode === 'ONE_TIME' || mode === 'MONTHLY') &&
+            priceMinor > 0 &&
+            // Monthly can be renewed early; one-time is bought once.
+            (mode === 'MONTHLY' || !allowed)),
+    };
+  }
+
+  /**
+   * The free storefront trial: any restaurant, new or old, can start it once
+   * by itself. When it ends the site needs a bought term to stay live.
+   */
+  async claimStorefrontTrial(restaurantId: string) {
+    const access = await this.storefrontAccess(restaurantId);
+    if (!access.canClaimTrial) {
+      throw new BadRequestException(
+        access.trialEndsAt
+          ? 'The free trial has already been used'
+          : access.allowed
+            ? 'Your storefront is already active'
+            : 'No free trial is offered right now',
+      );
+    }
+    const ends = new Date();
+    ends.setDate(ends.getDate() + access.trialDays);
+    // Conditional: a double tap can't start two trials.
+    await this.prisma.restaurant.updateMany({
+      where: { id: restaurantId, storefrontTrialEndsAt: null },
+      data: { storefrontTrialEndsAt: ends },
+    });
+    return this.storefrontAccess(restaurantId);
+  }
+
+  /** Razorpay order for the storefront (ONE_TIME, a MONTHLY month, or a TERMS term). */
+  async buyStorefront(
+    restaurantId: string,
+    prefill: { name: string; email: string | null },
+    months?: number,
+  ) {
+    const access = await this.storefrontAccess(restaurantId);
+    if (access.needsPosPlan) {
+      throw new BadRequestException(
+        'The online store is a top-up on your POS plan — renew the POS plan first.',
+      );
+    }
+    const term =
+      access.mode === 'TERMS'
+        ? (access.terms.find((t) => t.months === months) ?? null)
+        : null;
+    if (access.mode === 'TERMS' && !term) {
+      throw new BadRequestException(`Choose ${termChoices(access.terms)}`);
+    }
+    if (!access.canBuy)
+      throw new BadRequestException(
+        access.allowed
+          ? 'Your storefront is already active'
+          : 'The storefront is not sold online — ask Rasoi OS to turn it on',
+      );
+    const config = razorpayConfig();
+    if (!config) {
+      throw new ServiceUnavailableException(
+        "Online payments aren't set up yet — ask Rasoi OS to turn on your storefront.",
+      );
+    }
+    const restaurant = await this.prisma.restaurant.findUniqueOrThrow({
+      where: { id: restaurantId },
+      select: { name: true },
+    });
+    let order: RazorpayOrder;
+    try {
+      order = await createRazorpayOrder(config, {
+        amount: term ? term.priceMinor : access.priceMinor,
+        currency: 'INR',
+        receipt: `sf_${restaurantId.slice(-10)}_${Date.now()}`,
+        notes: { restaurantId, purpose: 'STOREFRONT' },
+      });
+    } catch (err) {
+      this.logger.error(`Razorpay order failed: ${String(err)}`);
+      throw new ServiceUnavailableException(
+        'Could not start the payment. Please try again in a minute.',
+      );
+    }
+    await this.prisma.subscriptionPayment.create({
+      data: {
+        restaurantId,
+        purpose: 'STOREFRONT',
+        razorpayOrderId: order.id,
+        amountMinor: order.amount,
+        currency: order.currency,
+        months: term?.months ?? null,
+      },
+    });
+    return {
+      kind: 'payment' as const,
+      keyId: config.keyId,
+      orderId: order.id,
+      amount: order.amount,
+      currency: order.currency,
+      planName: term
+        ? `Online storefront — ${term.label}`
+        : access.mode === 'MONTHLY'
+          ? 'Online storefront — 1 month'
+          : 'Online storefront',
+      restaurantName: restaurant.name,
+      prefill,
+    };
+  }
+
+  /** Ask the platform team to turn on the storefront (ADMIN_ONLY / no online payments). */
+  async requestStorefront(restaurantId: string, userId: string, note?: string) {
+    const [restaurant, user] = await Promise.all([
+      this.prisma.restaurant.findUniqueOrThrow({
+        where: { id: restaurantId },
+        select: { name: true },
+      }),
+      this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { name: true, email: true, phone: true },
+      }),
+    ]);
+    const who = [user?.name, user?.email, user?.phone]
+      .filter(Boolean)
+      .join(' · ');
+    await notifySuperAdmins(this.prisma, this.notifications, {
+      type: 'billing.plan_requested',
+      title: `${restaurant.name} wants the online storefront`,
+      body: `${who ? `${who}` : 'Owner request'}${note ? ` — “${note}”` : ''}. Turn it on in Admin → Restaurants.`,
+    });
+    return { ok: true };
+  }
+
+  /** Super admin: grant / block / set paid-until by hand. */
+  async adminStorefront(
+    restaurantId: string,
+    dto: { granted?: boolean; blocked?: boolean; paidUntil?: Date | null },
+  ) {
+    await this.prisma.restaurant.update({
+      where: { id: restaurantId },
+      data: {
+        ...(dto.granted !== undefined
+          ? { storefrontGranted: dto.granted }
+          : {}),
+        ...(dto.blocked !== undefined
+          ? { storefrontBlocked: dto.blocked }
+          : {}),
+        ...(dto.paidUntil !== undefined
+          ? { storefrontPaidUntil: dto.paidUntil }
+          : {}),
+      },
+    });
+    return this.storefrontAccess(restaurantId);
+  }
+
   /** Ask the platform team to allow another branch (ADMIN_ONLY, or no online payments). */
   async requestBranch(restaurantId: string, userId: string, note?: string) {
     const [restaurant, user, policy] = await Promise.all([
@@ -523,6 +802,49 @@ export class BillingService {
         });
         return payment.restaurantId;
       }
+      if (payment.purpose === 'STOREFRONT') {
+        const settings = await tx.platformSettings.findUnique({
+          where: { id: 'default' },
+        });
+        const r = await tx.restaurant.findUniqueOrThrow({
+          where: { id: payment.restaurantId },
+          select: { storefrontPaidUntil: true, storefrontTrialEndsAt: true },
+        });
+        const now = new Date();
+        if (payment.months) {
+          // A bought term: starts after the paid period / free trial.
+          await tx.restaurant.update({
+            where: { id: payment.restaurantId },
+            data: {
+              storefrontPaidAt: now,
+              storefrontPaidUntil: termEnd(
+                now,
+                payment.months,
+                r.storefrontPaidUntil,
+                r.storefrontTrialEndsAt,
+              ),
+            },
+          });
+        } else if (settings?.storefrontMode === 'MONTHLY') {
+          // A month from today, or from the current end if renewed early.
+          const from =
+            r.storefrontPaidUntil && r.storefrontPaidUntil > now
+              ? r.storefrontPaidUntil
+              : now;
+          const until = new Date(from);
+          until.setMonth(until.getMonth() + 1);
+          await tx.restaurant.update({
+            where: { id: payment.restaurantId },
+            data: { storefrontPaidAt: now, storefrontPaidUntil: until },
+          });
+        } else {
+          await tx.restaurant.update({
+            where: { id: payment.restaurantId },
+            data: { storefrontPaidAt: now },
+          });
+        }
+        return payment.restaurantId;
+      }
       if (payment.purpose === 'BRANCH') {
         // One more branch, for good.
         await tx.restaurant.update({
@@ -550,6 +872,25 @@ export class BillingService {
         create: { restaurantId: payment.restaurantId, ...data },
         update: data,
       });
+      if (payment.plan.bonusWaCreditMinor > 0) {
+        // e.g. the bundle's free WhatsApp bill credit, with each payment.
+        const r = await tx.restaurant.update({
+          where: { id: payment.restaurantId },
+          data: {
+            waWalletMinor: { increment: payment.plan.bonusWaCreditMinor },
+          },
+          select: { waWalletMinor: true },
+        });
+        await tx.walletTransaction.create({
+          data: {
+            restaurantId: payment.restaurantId,
+            kind: 'CREDIT',
+            amountMinor: payment.plan.bonusWaCreditMinor,
+            balanceAfter: r.waWalletMinor,
+            note: `Free with the ${payment.plan.name} plan`,
+          },
+        });
+      }
       return payment.restaurantId;
     });
     if (restaurantId) {
@@ -608,6 +949,17 @@ export class BillingService {
       waMessagePriceMinor: s?.waMessagePriceMinor ?? 15,
       waMinTopUpMinor: s?.waMinTopUpMinor ?? 10000,
       waTrialCreditMinor: s?.waTrialCreditMinor ?? 0,
+      waBookingPriceMinor: s?.waBookingPriceMinor ?? null,
+      storefrontMode: s?.storefrontMode ?? 'FREE',
+      storefrontPriceMinor: s?.storefrontPriceMinor ?? 0,
+      storefrontTerms: (Array.isArray(s?.storefrontTerms)
+        ? s.storefrontTerms
+        : [{ months: 6 }, { months: 12 }]) as {
+        months: number;
+        priceMinor?: number | null;
+      }[],
+      storefrontTrialDays: s?.storefrontTrialDays ?? 30,
+      storefrontNeedsPlan: s?.storefrontNeedsPlan ?? true,
       razorpayConfigured: !!config,
       razorpayKeyId: config?.keyId ?? null,
       razorpayWebhookConfigured: !!config?.webhookSecret,
@@ -721,6 +1073,11 @@ export class BillingService {
         logoUrl: true,
         createdAt: true,
         extraBranches: true,
+        storefrontSlug: true,
+        storefrontGranted: true,
+        storefrontBlocked: true,
+        storefrontPaidAt: true,
+        storefrontPaidUntil: true,
         _count: { select: { branches: true } },
         users: {
           where: { role: { name: 'OWNER' } },
@@ -751,6 +1108,13 @@ export class BillingService {
       createdAt: r.createdAt,
       branches: r._count.branches,
       extraBranches: r.extraBranches,
+      storefront: {
+        slug: r.storefrontSlug,
+        granted: r.storefrontGranted,
+        blocked: r.storefrontBlocked,
+        paidAt: r.storefrontPaidAt,
+        paidUntil: r.storefrontPaidUntil,
+      },
       owner: r.users[0] ?? null,
       planRequest: r.planRequests[0]
         ? {

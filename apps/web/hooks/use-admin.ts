@@ -36,6 +36,14 @@ export interface AdminPlatformSettings {
   waMessagePriceMinor: number;
   waMinTopUpMinor: number;
   waTrialCreditMinor: number;
+  /** Null = same as waMessagePriceMinor. */
+  waBookingPriceMinor: number | null;
+  storefrontMode: "FREE" | "ADMIN_ONLY" | "ONE_TIME" | "MONTHLY" | "TERMS";
+  storefrontPriceMinor: number;
+  /** TERMS: lengths on sale; no price = monthly price x months. */
+  storefrontTerms: { months: number; priceMinor?: number | null }[];
+  storefrontTrialDays: number;
+  storefrontNeedsPlan: boolean;
   razorpayConfigured: boolean;
   razorpayKeyId: string | null;
   razorpayWebhookConfigured: boolean;
@@ -53,6 +61,13 @@ export interface AdminRestaurant {
   branches: number;
   /** Branches allowed beyond the platform's included count (bought or granted). */
   extraBranches: number;
+  storefront?: {
+    slug: string | null;
+    granted: boolean;
+    blocked: boolean;
+    paidAt: string | null;
+    paidUntil: string | null;
+  };
   owner: { name: string; email: string | null } | null;
   // Open "contact us to subscribe" request, if any.
   planRequest: { planId: string | null; planName: string | null; message: string | null; createdAt: string } | null;

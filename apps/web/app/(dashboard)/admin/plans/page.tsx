@@ -27,6 +27,7 @@ interface FormState {
   interval: BillingInterval;
   trialDays: string;
   features: string; // one per line
+  waCredit: string; // rupees of free WhatsApp credit per payment
   isActive: boolean;
   sortOrder: string;
 }
@@ -38,6 +39,7 @@ const EMPTY: FormState = {
   interval: "MONTHLY",
   trialDays: "14",
   features: "",
+  waCredit: "0",
   isActive: true,
   sortOrder: "0",
 };
@@ -50,6 +52,7 @@ function toForm(p: AdminPlan): FormState {
     interval: p.interval,
     trialDays: String(p.trialDays),
     features: p.features.join("\n"),
+    waCredit: String((p.bonusWaCreditMinor ?? 0) / 100),
     isActive: p.isActive,
     sortOrder: String(p.sortOrder),
   };
@@ -61,6 +64,8 @@ function toDto(f: FormState): SubscriptionPlanDto | string {
   if (!Number.isFinite(price) || price < 0) return "Enter a valid price (0 for a free plan)";
   const trialDays = Number(f.trialDays || 0);
   if (!Number.isInteger(trialDays) || trialDays < 0 || trialDays > 365) return "Trial must be 0–365 days";
+  const waCredit = Number(f.waCredit || 0);
+  if (!Number.isFinite(waCredit) || waCredit < 0) return "Enter a valid WhatsApp credit (0 for none)";
   return {
     name: f.name.trim(),
     description: f.description.trim() || null,
@@ -72,6 +77,7 @@ function toDto(f: FormState): SubscriptionPlanDto | string {
       .split("\n")
       .map((s) => s.trim())
       .filter(Boolean),
+    bonusWaCreditMinor: Math.round(waCredit * 100),
     isActive: f.isActive,
     sortOrder: Number(f.sortOrder) || 0,
   };
@@ -149,6 +155,10 @@ export default function AdminPlansPage() {
               </div>
               <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
                 <span>{p.trialDays > 0 ? `${p.trialDays}-day free trial` : "No trial"}</span>
+                {(p.bonusWaCreditMinor ?? 0) > 0 && (
+                  <span>{formatPlanPrice(p.bonusWaCreditMinor ?? 0, p.currency)} WhatsApp credit free</span>
+                )}
+                {p.features.some((f) => f.toLowerCase().includes("storefront")) && <span>Includes online store</span>}
                 <span>Billed every {INTERVAL_LABEL[p.interval]}</span>
                 <span>
                   {p._count.subscriptions} restaurant{p._count.subscriptions === 1 ? "" : "s"}
@@ -215,6 +225,15 @@ export default function AdminPlansPage() {
                 />
               </div>
               <div className="flex flex-col gap-2">
+                <Label htmlFor="plan-wa">Free WhatsApp credit (₹ per payment)</Label>
+                <Input
+                  id="plan-wa"
+                  inputMode="decimal"
+                  value={form.waCredit}
+                  onChange={(e) => set("waCredit", e.target.value)}
+                />
+              </div>
+              <div className="flex flex-col gap-2">
                 <Label htmlFor="plan-sort">Display order</Label>
                 <Input
                   id="plan-sort"
@@ -237,6 +256,10 @@ export default function AdminPlansPage() {
                 onChange={(e) => set("features", e.target.value)}
                 placeholder={"Unlimited orders\nKitchen display\nZomato & Swiggy orders"}
               />
+              <p className="text-xs text-muted-foreground">
+                A feature line that mentions &ldquo;storefront&rdquo; (e.g. &ldquo;Online storefront website&rdquo;) makes
+                this a bundle: the restaurant&rsquo;s online store is included while the plan is active.
+              </p>
             </div>
             <label className="flex items-center justify-between gap-4 text-sm">
               <span>
