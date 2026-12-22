@@ -72,6 +72,16 @@ in English and Hindi.
 
 Not switched on (routes go to the kitchen): Team, Accounting, Marketing, Operations, Attendance.
 
+### Clear test data
+
+Settings → **Clear test data** (owner only, one branch, type the branch name to confirm). It
+always removes the branch's bills with their items, KOTs and payments, plus reservations,
+waitlist, table calls and cash closings; tables go back to free and order numbers restart.
+Options: customers too (otherwise kept with visits, spend and points set to 0), and the menu
+too (categories, items, add-on groups). It keeps staff, tables, kitchen stations, printers,
+settings, stock and the Dish Library. It is refused when the branch has VERI*FACTU records, and
+it is written to the audit log.
+
 ### Dishes ↔ POS menu items
 
 A POS menu item can be linked to its Dish Library dish (`menu_items.sopId`, one item per dish

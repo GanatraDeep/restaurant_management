@@ -17,6 +17,7 @@ import { BranchesCard } from "@/components/settings/branches-card";
 import { TakeawayChargeCard } from "@/components/settings/takeaway-charge-card";
 import { PrintingCard } from "@/components/settings/printing-card";
 import { AppsCard } from "@/components/settings/apps-card";
+import { ClearTestDataCard } from "@/components/settings/clear-test-data-card";
 import { SettingsTabs } from "@/components/settings/settings-tabs";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -97,6 +98,10 @@ export default function SettingsPage() {
       <PrintingCard />
 
       <AppsCard />
+
+      {data && me?.user.roleName === "OWNER" && (
+        <ClearTestDataCard key={`clear-${data.branch.id}`} branchId={branchId} branchName={data.branch.name} />
+      )}
     </div>
   );
 }

@@ -28,6 +28,7 @@ import {
   imageUploadOptions,
 } from '../../common/upload/image-upload.config';
 import { SettingsService } from './settings.service';
+import { TestDataService } from './test-data.service';
 import { SkipSubscription } from '../billing/skip-subscription.decorator';
 
 @ApiTags('settings')
@@ -36,7 +37,41 @@ export class SettingsController {
   constructor(
     private readonly settingsService: SettingsService,
     private readonly branchAccess: BranchAccessService,
+    private readonly testData: TestDataService,
   ) {}
+
+  /** Clearing test data is for the restaurant's owner only. */
+  private async ownerBranch(u: SessionUser, branchId: string | undefined) {
+    if (u.roleName !== 'OWNER')
+      throw new ForbiddenException('Only the owner can clear test data');
+    if (!branchId) throw new BadRequestException('branchId is required');
+    await this.branchAccess.assertAccess(u.restaurantId, branchId);
+    return branchId;
+  }
+
+  @Auth('settings.manage')
+  @Get('test-data')
+  async testDataCounts(
+    @CurrentUser() u: SessionUser,
+    @Query('branchId') branchId?: string,
+  ) {
+    return this.testData.counts(await this.ownerBranch(u, branchId));
+  }
+
+  @Auth('settings.manage')
+  @Post('test-data/clear')
+  async clearTestData(
+    @CurrentUser() u: SessionUser,
+    @Query('branchId') branchId: string | undefined,
+    @Body() body: unknown,
+  ) {
+    const b = (body ?? {}) as Record<string, unknown>;
+    return this.testData.clear(u.id, await this.ownerBranch(u, branchId), {
+      customers: b.customers === true,
+      menu: b.menu === true,
+      confirm: typeof b.confirm === 'string' ? b.confirm : '',
+    });
+  }
 
   @Auth('settings.manage')
   @Get()
