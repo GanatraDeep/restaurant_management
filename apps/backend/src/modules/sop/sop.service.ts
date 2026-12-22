@@ -23,6 +23,7 @@ import {
   type SopIngredient,
   type SopQuizQuestion,
 } from '@nodedr-restaurant/types';
+import { pushDishPrice } from './menu-link.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../../notifications/notifications.service';
 import { BranchTimeService } from '../../common/services/branch-time.service';
@@ -453,6 +454,8 @@ export class SopService {
         },
       },
     });
+    // POS menu items that sell this dish follow its menu price.
+    await pushDishPrice(this.prisma, id, sop.menuPrice, updated.menuPrice);
     // Everyone who cooks it needs to know the recipe changed — and re-read it.
     const branches = await this.prisma.branch.findMany({
       where: { restaurantId },

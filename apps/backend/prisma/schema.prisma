@@ -89,30 +89,30 @@ model Restaurant {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  branches             Branch[]
-  roles                Role[]
-  users                User[]
-  integrationApiKeys   IntegrationApiKey[]
-  webhookEndpoints     WebhookEndpoint[]
-  subscription         RestaurantSubscription?
-  subscriptionPayments SubscriptionPayment[]
-  walletTransactions   WalletTransaction[]
-  planRequests         PlanRequest[]
-  sops                 Sop[]
-  playbooks            Playbook[]
-  sopCategories        SopCategory[]
-  kitchenGuides        KitchenGuide[]
-  vendors              Vendor[]
-  communityMembers     CommunityMember[]
-  communityTopics      CommunityTopic[]
-  ingredientRates      IngredientRate[]
+  branches              Branch[]
+  roles                 Role[]
+  users                 User[]
+  integrationApiKeys    IntegrationApiKey[]
+  webhookEndpoints      WebhookEndpoint[]
+  subscription          RestaurantSubscription?
+  subscriptionPayments  SubscriptionPayment[]
+  walletTransactions    WalletTransaction[]
+  planRequests          PlanRequest[]
+  sops                  Sop[]
+  playbooks             Playbook[]
+  sopCategories         SopCategory[]
+  kitchenGuides         KitchenGuide[]
+  vendors               Vendor[]
+  communityMembers      CommunityMember[]
+  communityTopics       CommunityTopic[]
+  ingredientRates       IngredientRate[]
   ingredientRateChanges IngredientRateChange[]
   /// Owner's Community choice: null (not chosen yet) | PERSONAL | COMMUNITY.
-  communityMode        String?
+  communityMode         String?
   /// RasoiOS costing: food cost target (% of menu price) and sales channels
   /// with their commission [{ name, commissionPct }].
-  sopFoodCostTarget    Int                     @default(28)
-  sopChannels          Json                    @default("[]")
+  sopFoodCostTarget     Int                     @default(28)
+  sopChannels           Json                    @default("[]")
 
   @@map("restaurants")
 }
@@ -216,20 +216,20 @@ model Branch {
   kioskTakeawayEnabled Boolean @default(true)
 
   // Storefront (website) ordering at this branch.
-  storefrontListed   Boolean @default(true)
-  storefrontDelivery Boolean @default(true)
-  storefrontTakeaway Boolean @default(true)
+  storefrontListed          Boolean @default(true)
+  storefrontDelivery        Boolean @default(true)
+  storefrontTakeaway        Boolean @default(true)
   /// PAY_FIRST (UPI QR before the kitchen starts), COD (cash / UPI on
   /// delivery or at pickup) or BOTH (the customer chooses).
-  storefrontPayMode  String  @default("BOTH")
+  storefrontPayMode         String  @default("BOTH")
   /// Owner's "pause online orders" switch (busy, closed early…).
-  storefrontPaused   Boolean @default(false)
+  storefrontPaused          Boolean @default(false)
   /// Guests can request a table from the website ("Book a table").
-  storefrontBookings    Boolean @default(false)
+  storefrontBookings        Boolean @default(false)
   /// Shown on the booking form, e.g. "Tables are held for 15 minutes".
-  storefrontBookingNote String?
+  storefrontBookingNote     String?
   /// Guests choose their table on the floor plan while booking.
-  storefrontTablePicker Boolean @default(false)
+  storefrontTablePicker     Boolean @default(false)
   /// WhatsApp the guest when their website booking is confirmed (or
   /// declined), charged from the restaurant's WhatsApp wallet.
   storefrontBookingWhatsApp Boolean @default(false)
@@ -1161,6 +1161,9 @@ model MenuItem {
   category   MenuCategory    @relation(fields: [categoryId], references: [id])
   stationId  String?
   station    KitchenStation? @relation(fields: [stationId], references: [id], onDelete: SetNull)
+  /// Rasoi OS: the Dish Library recipe this item is (its SOP, cost and menu price).
+  sopId      String?
+  sop        Sop?            @relation(fields: [sopId], references: [id], onDelete: SetNull)
 
   name        String
   sku         String?
@@ -1223,6 +1226,7 @@ model MenuItem {
   recipeLines        RecipeIngredient[]
   aggregatorMappings AggregatorItemMapping[]
 
+  @@index([sopId])
   @@index([branchId, categoryId])
   @@map("menu_items")
 }
@@ -1710,11 +1714,11 @@ model Reservation {
   tableId String?
   table   Table?  @relation(fields: [tableId], references: [id], onDelete: SetNull)
 
-  specialRequests String?
-  deposit         Decimal?          @db.Decimal(12, 2)
-  status          ReservationStatus @default(RESERVED)
-  channel         OrderChannel      @default(STAFF)
-  reminderSentAt  DateTime?
+  specialRequests    String?
+  deposit            Decimal?          @db.Decimal(12, 2)
+  status             ReservationStatus @default(RESERVED)
+  channel            OrderChannel      @default(STAFF)
+  reminderSentAt     DateTime?
   /// When the guest was sent the WhatsApp booking confirmation (sent once).
   confirmationSentAt DateTime?
 
@@ -2993,9 +2997,11 @@ model Sop {
   batchPortions   Float?
   sortOrder       Int          @default(0)
 
-  versions SopVersion[]
-  acks     SopAck[]
-  photoLog SopPhoto[]
+  versions  SopVersion[]
+  acks      SopAck[]
+  photoLog  SopPhoto[]
+  /// POS menu items (one per branch at most) that sell this dish.
+  menuItems MenuItem[]
 
   @@index([restaurantId, isArchived])
   @@index([categoryId])

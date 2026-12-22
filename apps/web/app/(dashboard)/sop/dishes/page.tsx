@@ -1,11 +1,12 @@
 "use client";
 
-import { ChevronRight, Layers, Library, Plus, Search, Sparkles } from "lucide-react";
+import { ChevronRight, Layers, Library, Link2, Plus, Search, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useMemo, useState } from "react";
 import { Bi, EmptyState, KitchenHeader, QuickGrid, QuickTab, ScrollAids, useBi, VegMark } from "@/components/kitchen/kit";
 import { ExcelButton } from "@/components/kitchen/excel-dialog";
+import { MenuLinkDialog } from "@/components/kitchen/menu-link-dialog";
 import { SectionsDialog } from "@/components/kitchen/sections-dialog";
 import { useStarterSetup } from "@/components/kitchen/setup";
 import { LibraryDialog } from "@/components/sop/sops-tab";
@@ -13,13 +14,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { hasPermission, useCurrentUser } from "@/hooks/use-auth";
+import { useBranch } from "@/hooks/use-branch";
+import { useMenuLinks } from "@/hooks/use-menu-link";
 import { useCostSettings, useSopCategories } from "@/hooks/use-kitchen";
 import { useSops, type SopSummary } from "@/hooks/use-sop";
 import { BRAND, tone } from "@/lib/kitchen";
 import { variantLabel } from "@/lib/sop";
 import { cn } from "@/lib/utils";
 
-function DishRow({ s, target }: { s: SopSummary; target?: number }) {
+function DishRow({ s, target, onPos }: { s: SopSummary; target?: number; onPos?: string }) {
   const price = s.menuPrice != null ? Number(s.menuPrice) : null;
   const pct = price && s.cost?.total != null ? (s.cost.total / price) * 100 : null;
   return (
@@ -33,6 +36,11 @@ function DishRow({ s, target }: { s: SopSummary; target?: number }) {
         <span className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-[10.5px] text-muted-foreground">
           {s.isPrep && <span className="rounded-full bg-[#F4E8D3] px-2 py-0.5 font-bold text-[#7a5410] dark:bg-[#3a2e14] dark:text-[#f2cd7a]">PREP</span>}
           {price != null && !s.isPrep && <span className="rounded-full bg-secondary px-2 py-0.5 font-semibold">₹{price}</span>}
+          {onPos && (
+            <span title={`On the POS menu as “${onPos}”`} className="inline-flex items-center gap-1 rounded-full bg-[#E5EEF8] px-2 py-0.5 font-bold text-[#2c5d8f] dark:bg-[#16273a] dark:text-[#9cc3ea]">
+              <Link2 className="h-3 w-3" /> POS
+            </span>
+          )}
           {s.variants.map((v) => (
             <span key={v} className={cn("rounded-full px-2 py-0.5 font-semibold", v === "JAIN" ? tone("veg").tile + " " + tone("veg").text : "bg-secondary")}>
               {variantLabel(v).toUpperCase()}
@@ -65,6 +73,12 @@ function DishLibrary() {
   const [sectionsOpen, setSectionsOpen] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const starter = useStarterSetup();
+  // Dishes ↔ POS menu items (needs the menu too).
+  const menuLinker = manager && hasPermission(me?.user, "menu.manage");
+  const { branchId } = useBranch();
+  const [linkOpen, setLinkOpen] = useState(false);
+  const { data: links } = useMenuLinks(branchId, manager && hasPermission(me?.user, "menu.view"));
+  const posName = useMemo(() => new Map((links?.dishes ?? []).filter((d) => d.item).map((d) => [d.id, d.item!.name])), [links]);
 
   const cat = cats?.find((c) => c.id === catId);
   const uncategorised = (sops ?? []).filter((s) => !s.categoryId || !cats?.some((c) => c.id === s.categoryId));
@@ -85,6 +99,9 @@ function DishLibrary() {
       <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setSectionsOpen(true)}><Layers className="h-4 w-4" /> Sections</Button>
       <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setLibraryOpen(true)}><Library className="h-4 w-4" /> Starter dishes</Button>
       <ExcelButton scope="dishes" />
+      {menuLinker && (
+        <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setLinkOpen(true)}><Link2 className="h-4 w-4" /> POS menu</Button>
+      )}
     </>
   ) : undefined;
 
@@ -138,13 +155,14 @@ function DishLibrary() {
         <EmptyState title={q ? `Nothing matches “${q}”` : "No dishes in this section yet"} />
       ) : (
         <div className="flex flex-col gap-2">
-          {shown.map((s) => <DishRow key={s.id} s={s} target={costSettings?.foodCostTarget} />)}
+          {shown.map((s) => <DishRow key={s.id} s={s} target={costSettings?.foodCostTarget} onPos={posName.get(s.id)} />)}
         </div>
       )}
 
       <ScrollAids backHref={inCategory ? "/sop/dishes" : "/sop"} backLabel="Back" />
       {manager && <SectionsDialog open={sectionsOpen} onClose={() => setSectionsOpen(false)} />}
       {manager && libraryOpen && <LibraryDialog onClose={() => setLibraryOpen(false)} />}
+      {menuLinker && <MenuLinkDialog open={linkOpen} onClose={() => setLinkOpen(false)} />}
     </div>
   );
 }

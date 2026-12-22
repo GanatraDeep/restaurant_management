@@ -1,7 +1,8 @@
 "use client";
 
 import { PosTitle } from "@/components/kitchen/pos-title";
-import { EyeOff, Layers, Leaf, Pencil, Star, Trash2 } from "lucide-react";
+import { BookOpen, EyeOff, Layers, Leaf, Pencil, Star, Trash2 } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 import { AddCategoryDialog } from "@/components/menu/add-category-dialog";
@@ -88,6 +89,18 @@ export default function MenuPage() {
       </Button>
     ) : item.isFavorite ? (
       <Star className="h-4 w-4 shrink-0 fill-warning text-warning" aria-label="Favourite" />
+    ) : null;
+  // Rasoi OS: an item linked to its Dish Library recipe opens it.
+  const canSeeRecipes = hasPermission(me?.user, "sop.view");
+  const recipeLink = (item: MenuItem) =>
+    item.sopId && canSeeRecipes ? (
+      <Link
+        href={`/sop/${item.sopId}`}
+        className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#F4E8D3] px-1.5 py-0.5 text-[10px] font-semibold text-[#7a5410] hover:underline dark:bg-[#3a2e14] dark:text-[#f2cd7a]"
+        title="Recipe, cost and price come from the Dish Library"
+      >
+        <BookOpen className="h-3 w-3" /> Recipe
+      </Link>
     ) : null;
   const availability = (item: MenuItem, className?: string) =>
     canManage ? (
@@ -270,6 +283,7 @@ export default function MenuPage() {
                         {item.isVeg && <Leaf className="h-3.5 w-3.5 shrink-0 text-success" />}
                         <span className="min-w-0 break-words">{item.name}</span>
                         {jainAvailable(item) && <JainBadge />}
+                        {recipeLink(item)}
                         {favouriteButton(item)}
                         {item.sendToKitchen === false && (
                           <Badge
@@ -354,6 +368,7 @@ export default function MenuPage() {
                         {item.isVeg && <Leaf className="h-3.5 w-3.5 shrink-0 text-success" />}
                         {item.name}
                         {jainAvailable(item) && <JainBadge />}
+                        {recipeLink(item)}
                         {favouriteButton(item)}
                         {item.sendToKitchen === false && (
                           <Badge

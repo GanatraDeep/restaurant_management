@@ -28,6 +28,7 @@ import {
   type VendorDto,
 } from '@nodedr-restaurant/types';
 import { saveDataUrlImage } from '../../common/upload/image-upload.config';
+import { pushDishPrice } from './menu-link.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../../notifications/notifications.service';
 import { STARTER_CATEGORIES, STARTER_GUIDES } from './sop-library';
@@ -226,6 +227,7 @@ export class KitchenService {
           : {}),
       },
     });
+    await pushDishPrice(this.prisma, id, sop.menuPrice, updated.menuPrice);
     return { ...updated, cost: dishCost(updated) };
   }
 

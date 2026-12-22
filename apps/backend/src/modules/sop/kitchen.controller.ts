@@ -37,6 +37,7 @@ import { BranchAccessService } from '../../common/services/branch-access.service
 import { KitchenService } from './kitchen.service';
 import { KitchenSheetsService } from './kitchen-sheets.service';
 import { RatesService } from './rates.service';
+import { MenuLinkService } from './menu-link.service';
 
 const XLSX_MIME =
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
@@ -70,6 +71,7 @@ export class KitchenController {
     private readonly sheets: KitchenSheetsService,
     private readonly branchAccess: BranchAccessService,
     private readonly rates: RatesService,
+    private readonly menuLink: MenuLinkService,
   ) {}
 
   private async branch(u: SessionUser, branchId: string | undefined) {
@@ -158,6 +160,64 @@ export class KitchenController {
     );
     await this.rates.record(u.restaurantId, 'DISH', u.name);
     return out;
+  }
+
+  // ------------------------------------------------- Dishes ↔ POS menu items
+
+  @Auth('sop.manage', 'menu.view')
+  @Get('menu-link')
+  async menuLinks(
+    @CurrentUser() u: SessionUser,
+    @Query('branchId') branchId?: string,
+  ) {
+    return this.menuLink.overview(
+      u.restaurantId,
+      await this.branch(u, branchId),
+    );
+  }
+
+  /** Preview (apply: false) or link every dish by name / add the rest. */
+  @Auth('sop.manage', 'menu.manage')
+  @Post('menu-link/sync')
+  async syncMenuLinks(
+    @CurrentUser() u: SessionUser,
+    @Query('branchId') branchId: string | undefined,
+    @Body() body: unknown,
+  ) {
+    const b = (body ?? {}) as Record<string, unknown>;
+    const veg =
+      b.veg && typeof b.veg === 'object'
+        ? Object.fromEntries(
+            Object.entries(b.veg as Record<string, unknown>).map(([k, v]) => [
+              k,
+              v === true,
+            ]),
+          )
+        : undefined;
+    return this.menuLink.sync(u.restaurantId, await this.branch(u, branchId), {
+      create: b.create === true,
+      apply: b.apply === true,
+      veg,
+    });
+  }
+
+  @Auth('sop.manage', 'menu.manage')
+  @Put('sops/:id/menu-item')
+  async linkMenuItem(
+    @CurrentUser() u: SessionUser,
+    @Param('id') id: string,
+    @Query('branchId') branchId: string | undefined,
+    @Body() body: unknown,
+  ) {
+    const m = (body as { menuItemId?: unknown } | null)?.menuItemId;
+    if (m !== null && typeof m !== 'string')
+      throw new BadRequestException('menuItemId: a menu item id or null');
+    return this.menuLink.link(
+      u.restaurantId,
+      await this.branch(u, branchId),
+      id,
+      m,
+    );
   }
 
   // ------------------------------------------------------------- Rate book

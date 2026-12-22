@@ -72,6 +72,22 @@ in English and Hindi.
 
 Not switched on (routes go to the kitchen): Team, Accounting, Marketing, Operations, Attendance.
 
+### Dishes ↔ POS menu items
+
+A POS menu item can be linked to its Dish Library dish (`menu_items.sopId`, one item per dish
+per branch). Dish Library → **POS menu** shows every dish with its item:
+
+- **Link by name**: dishes whose name (any language) matches an unlinked item get linked.
+- **Link and add the rest**: also adds the other dishes to the menu, in a category named like
+  the dish's section ("Other dishes" without one), with the tax most items use and a veg guess
+  from the name that can be switched before applying. Dishes without a menu price are left out.
+- Each dish can be linked, changed or unlinked by hand.
+
+Both show a preview first. A linked item takes the dish's menu price and its cost to make
+(`costPrice`, used in the reports' margins). When the menu price changes in the Dish Library
+(dish page, Costing or Excel), every linked item takes the new price. On the Menu page a linked
+item has a **Recipe** chip that opens the dish.
+
 ## Excel templates
 
 One workbook layout, one sheet per kind of content: **Sections, Dishes, Ingredients, Steps,

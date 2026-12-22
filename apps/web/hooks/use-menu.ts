@@ -113,6 +113,8 @@ export interface MenuItem {
   category: { id: string; name: string };
   station: { id: string; name: string } | null;
   modifierGroups: { modifierGroup: ModifierGroup }[];
+  /** Rasoi OS: the Dish Library recipe this item sells. */
+  sopId?: string | null;
 }
 
 export function useCategories(branchId: string | null) {

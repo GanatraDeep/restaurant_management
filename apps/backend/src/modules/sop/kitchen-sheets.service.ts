@@ -23,6 +23,7 @@ import {
   type VariantChange,
   type VendorDto,
 } from '@nodedr-restaurant/types';
+import { pushDishPrice } from './menu-link.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import {
   AMC_CYCLES,
@@ -1137,6 +1138,13 @@ export class KitchenSheetsService {
               channelPrices: json(cleanChannelPrices(dto.channelPrices ?? [])),
             },
           });
+        if (apply)
+          await pushDishPrice(
+            this.prisma,
+            old.id,
+            old.menuPrice,
+            dto.menuPrice ?? null,
+          );
         dc.update(`${dto.title.en} (cost)`);
       } else dc.unchanged++;
     }
