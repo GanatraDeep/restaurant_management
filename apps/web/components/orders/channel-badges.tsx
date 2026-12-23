@@ -50,3 +50,25 @@ export function AggregatorBadge({ aggregator }: { aggregator?: string | null }) 
     </Badge>
   );
 }
+
+// A food-app order entered by hand (Settings → Food apps): the app's name and
+// its own order id.
+export function FoodAppBadge({
+  app,
+  appRef,
+}: {
+  app?: { name: string; color: string | null } | null;
+  appRef?: string | null;
+}) {
+  if (!app) return null;
+  return (
+    <Badge
+      variant="secondary"
+      className="gap-1 font-medium"
+      style={app.color ? { background: `${app.color}1f`, color: app.color } : undefined}
+    >
+      {app.name}
+      {appRef ? <span className="font-normal opacity-80">#{appRef}</span> : null}
+    </Badge>
+  );
+}

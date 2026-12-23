@@ -108,6 +108,14 @@ function toEscposOrder(
   overrides?: BillOverrides,
 ): EscposReceiptOrder {
   return {
+    app: order.aggregatorAccount
+      ? {
+          name: order.aggregatorAccount.name,
+          ref: order.aggregatorRef,
+          hidePrices: order.aggregatorAccount.hideBillPrices,
+          gstByApp: order.aggregatorAccount.gstByAggregator,
+        }
+      : null,
     orderNumber: order.orderNumber,
     type: order.type,
     createdAt: order.createdAt,

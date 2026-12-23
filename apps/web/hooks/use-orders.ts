@@ -27,6 +27,10 @@ export interface CreatedOrder {
   status: string;
   customer?: OpenOrder["customer"];
   payments?: { method: string; amount: string; tendered?: string | null; changeGiven?: string | null }[];
+  /** A food-app order entered by hand: the app and its own order id. */
+  aggregatorAccountId?: string | null;
+  aggregatorRef?: string | null;
+  aggregatorAccount?: { id: string; name: string; color: string | null } | null;
 }
 
 /** What a checkout call answers with: the order plus where its settlement stands. */
@@ -137,6 +141,10 @@ export interface OpenOrder {
   createdAt?: string;
   /** Payments taken so far (any => the order can no longer be cancelled). */
   payments?: { id: string; method: string; amount: string; createdAt: string }[];
+  /** A food-app order entered by hand: the app and its own order id. */
+  aggregatorAccountId?: string | null;
+  aggregatorRef?: string | null;
+  aggregatorAccount?: { id: string; name: string; color: string | null } | null;
   /** What the table has ordered so far (GET /orders?tableId=). */
   items?: {
     id: string;
@@ -162,6 +170,8 @@ export interface OrderDetail {
   status: string;
   channel: OrderChannel;
   aggregator?: "ZOMATO" | "SWIGGY" | null;
+  aggregatorRef?: string | null;
+  aggregatorAccount?: { id: string; name: string; color: string | null } | null;
   acceptance: AcceptanceStatus;
   tableId: string | null;
   guestName: string | null;
@@ -231,6 +241,8 @@ export interface ManagedOrder {
   status: string;
   channel: OrderChannel;
   aggregator?: "ZOMATO" | "SWIGGY" | null;
+  aggregatorRef?: string | null;
+  aggregatorAccount?: { id: string; name: string; color: string | null } | null;
   acceptance: AcceptanceStatus;
   guestName: string | null;
   totalAmount: string;

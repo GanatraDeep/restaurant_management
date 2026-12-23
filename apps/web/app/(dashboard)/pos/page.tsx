@@ -1,6 +1,6 @@
 "use client";
 
-import { Bike, ChevronLeft, MonitorSmartphone, ShoppingBag, ShoppingCart } from "lucide-react";
+import { Bike, ChevronLeft, MonitorSmartphone, ShoppingBag, ShoppingCart, Store } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { StatusNote, useNoteToast } from "@/components/ui/status-note";
@@ -47,6 +47,7 @@ import { repeatSavedLine } from "@/lib/order-lines";
 import { cn } from "@/lib/utils";
 import { tokenOf } from "@/lib/token";
 import { useBranchFeatures } from "@/hooks/use-settings";
+import { appMenuItem, useFoodApps } from "@/hooks/use-food-apps";
 import { useI18n } from "@/lib/i18n/context";
 
 export default function PosPage() {
@@ -75,6 +76,9 @@ function PosPageInner() {
   // Takeaway / delivery: the guest's number and name, taken with the order.
   const [guest, setGuest] = useState<GuestDetails>({ phone: "", name: "" });
   const [scheduledFor, setScheduledFor] = useState("");
+  // A food-app order (Zomato, Swiggy... punched in by hand): the app and its order id.
+  const [appId, setAppIdRaw] = useState<string | null>(null);
+  const [appRef, setAppRef] = useState("");
   const [tableId, setTableIdRaw] = useState(preselectedTableId);
   // Unsent cart per table, so switching tables never moves or loses items.
   const [drafts, setDrafts] = useState<Drafts<CartLine>>({});
@@ -181,7 +185,8 @@ function PosPageInner() {
   // "+" on a saved line: one more of exactly that line, as a new round, so
   // the kitchen gets a ticket for just the extra one when it's saved.
   const repeatSaved = (item: NonNullable<OpenOrder["items"]>[number]) => {
-    const menu = menuItems?.find((m) => m.id === item.menuItemId);
+    const found = menuItems?.find((m) => m.id === item.menuItemId);
+    const menu = found ? (appMenuItem(found, app) ?? undefined) : undefined;
     const line = repeatSavedLine(item, menu);
     if (line && menu) {
       addLine(
@@ -232,7 +237,12 @@ function PosPageInner() {
     }
   };
 
-  const handleSelect = (item: MenuItem) => {
+  const handleSelect = (menuItem: MenuItem) => {
+    const item = appMenuItem(menuItem, app);
+    if (!item) {
+      toast.error(`${menuItem.name} is switched off on ${app?.name}`);
+      return;
+    }
     if (item.modifierGroups.length > 0 || item.halfPrice != null || item.variants?.length > 0) {
       setPickerItem(item);
       return;
@@ -277,10 +287,27 @@ function PosPageInner() {
 
   const [submittingPrint, setSubmittingPrint] = useState(false);
   const { data: features } = useBranchFeatures(branchId);
+  const foodAppsQuery = useFoodApps(branchId);
+  const activeApps = (foodAppsQuery.data ?? []).filter((a) => a.isActive);
+  const app = (foodAppsQuery.data ?? []).find((a) => a.id === appId) ?? null;
+  // The menu as sold on the app (its prices; items switched off there hidden).
+  const appView = (item: MenuItem) => appMenuItem(item, app);
+  const setAppId = (next: string | null) => {
+    if (next === appId) return;
+    // App prices differ from the counter's: unsent items are taken out
+    // rather than kept at the wrong price.
+    if (lines.length > 0 && !existingOrder) {
+      setLines([]);
+      toast.info("Cart cleared: prices differ on the food app");
+    }
+    if (next) setOrderType("TAKEAWAY");
+    setAppRef("");
+    setAppIdRaw(next);
+  };
   // Takeaway (packing) charge for the cart: items already on the bill + the new round.
   const { data: menuItems } = useMenuItems(branchId);
   const { data: menuCategories } = useCategories(branchId);
-  const takeawayCharge = estimateTakeawayCharge({
+  const takeawayCharge = app ? 0 : estimateTakeawayCharge({
     orderType,
     onDelivery: !!features?.takeawayChargeOnDelivery,
     perOrder: features?.takeawayChargePerOrder ?? 0,
@@ -335,6 +362,7 @@ function PosPageInner() {
       setLines([]);
       setActiveCustomer(order.customer ?? null);
       setGuest({ phone: "", name: "" });
+      setAppRef("");
       setActiveOrder(order);
       setCartOpen(true);
     };
@@ -360,6 +388,22 @@ function PosPageInner() {
         {
           onSuccess: (order) => afterSave(order, "Added to order"),
           onError: (err) => toast.error(err instanceof ApiError ? err.message : "Could not add items"),
+        },
+      );
+      return;
+    }
+
+    if (app) {
+      createOrder.mutate(
+        {
+          type: "TAKEAWAY",
+          aggregatorAccountId: app.id,
+          ...(appRef.trim() ? { aggregatorRef: appRef.trim() } : {}),
+          items,
+        },
+        {
+          onSuccess: (order) => afterSave(order, `${app.name} order`),
+          onError: (err) => toast.error(err instanceof ApiError ? err.message : "Could not create order"),
         },
       );
       return;
@@ -412,6 +456,8 @@ function PosPageInner() {
     setDelivery({ address: "", pincode: "", phone: "" });
     setGuest({ phone: "", name: "" });
     setScheduledFor("");
+    setAppIdRaw(null);
+    setAppRef("");
   };
 
   // Back to the table grid. `sent`: the cart was just saved, so drop it
@@ -429,6 +475,8 @@ function PosPageInner() {
       setTableId("");
     }
     if (orderType !== "DINE_IN") setOrderType("DINE_IN");
+    setAppIdRaw(null);
+    setAppRef("");
   };
 
   const handleTablePick = (table: RestaurantTable) => setTableId(table.id);
@@ -444,6 +492,7 @@ function PosPageInner() {
   // A running takeaway / delivery order, opened like a table.
   const openHeld = (order: OpenOrder) => {
     if (order.type === "TAKEAWAY" || order.type === "DELIVERY") setOrderType(order.type);
+    setAppIdRaw(order.aggregatorAccountId ?? null);
     setLines([]);
     setActiveOrder(null);
     setHeldOrderId(order.id);
@@ -453,6 +502,7 @@ function PosPageInner() {
   const runningQuery = useOpenOrdersWithoutTable(branchId);
   const openForPayment = (order: OpenOrder) => {
     if (order.type === "TAKEAWAY" || order.type === "DELIVERY") setOrderType(order.type);
+    setAppIdRaw(order.aggregatorAccountId ?? null);
     setActiveCustomer(order.customer);
     setActiveOrder(order);
     setCartOpen(true);
@@ -575,6 +625,18 @@ function PosPageInner() {
             <Button type="button" variant="outline" className="h-11 gap-1.5 sm:h-10" onClick={() => setOrderType("DELIVERY")}>
               <Bike className="h-4 w-4" /> {t("pos.deliveryOrder")}
             </Button>
+            {activeApps.map((a) => (
+              <Button
+                key={a.id}
+                type="button"
+                variant="outline"
+                className="h-11 gap-1.5 sm:h-10"
+                onClick={() => setAppId(a.id)}
+                title="Manual entry: punch the order exactly as received on the app"
+              >
+                <Store className="h-4 w-4" style={a.color ? { color: a.color } : undefined} /> {a.name}
+              </Button>
+            ))}
           </div>
           <RunningOrders
             orders={runningQuery.data ?? []}
@@ -614,6 +676,7 @@ function PosPageInner() {
             <ProductGrid
               branchId={branchId}
               onSelect={handleSelect}
+              itemView={app ? appView : undefined}
               quantityOf={(id) => lines.filter((l) => l.menuItemId === id).reduce((n, l) => n + l.quantity, 0)}
             />
           </Card>
@@ -652,8 +715,17 @@ function PosPageInner() {
                 orderType={orderType}
                 onOrderTypeChange={(t) => {
                   setHeldOrderId(null);
+                  setAppId(null);
                   setOrderType(t);
                 }}
+                apps={activeApps}
+                app={app}
+                onAppChange={(id) => {
+                  setHeldOrderId(null);
+                  setAppId(id);
+                }}
+                appRef={appRef}
+                onAppRefChange={setAppRef}
                 tables={tables}
                 tableId={tableId}
                 onTableChange={setTableId}

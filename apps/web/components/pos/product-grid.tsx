@@ -22,16 +22,23 @@ export function ProductGrid({
   branchId,
   onSelect,
   quantityOf,
+  itemView,
 }: {
   branchId: string | null;
   onSelect: (item: MenuItem) => void;
+  /** A food app's menu: its price for each item, null = not sold there. */
+  itemView?: (item: MenuItem) => MenuItem | null;
   /** Units of each item already in the cart, shown as a badge on its tile. */
   quantityOf?: (itemId: string) => number;
 }) {
   const { t } = useI18n();
   const { data: categories } = useCategories(branchId);
   // All items once; switching category is then instant.
-  const { data: items, isLoading, isError, error, refetch, isFetching } = useMenuItems(branchId);
+  const { data: allItems, isLoading, isError, error, refetch, isFetching } = useMenuItems(branchId);
+  const items = useMemo(
+    () => (itemView ? allItems?.flatMap((i) => itemView(i) ?? []) : allItems),
+    [allItems, itemView],
+  );
   const [picked, setPicked] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   // Photo tiles instead of name tiles — per device, some counters prefer names.
@@ -54,7 +61,10 @@ export function ProductGrid({
   const nav = [
     ...(favourites.length > 0 ? [{ id: FAV, name: t("pos.favourites"), count: favourites.length }] : []),
     { id: ALL, name: t("pos.allItems"), count: items?.length },
-    ...(categories ?? []).map((c) => ({ id: c.id, name: c.name, count: c._count.items as number | undefined })),
+    ...(categories ?? []).map((c) => ({ id: c.id, name: c.name, count: itemView
+        ? items?.filter((i) => i.categoryId === c.id).length
+        : (c._count.items as number | undefined),
+    })),
   ];
 
   return (

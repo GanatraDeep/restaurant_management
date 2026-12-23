@@ -34,6 +34,8 @@ export const paymentMethodSchema = z.enum([
   "GIFT_CARD",
   "STORE_CREDIT",
   "OTHER",
+  // Paid on a food app entered by hand (see manual-aggregators.ts).
+  "AGGREGATOR",
 ]);
 export type PaymentMethodDto = z.infer<typeof paymentMethodSchema>;
 
@@ -115,6 +117,10 @@ export const createOrderSchema = z.object({
   delivery: deliveryInfoSchema.optional(),
   // Scheduled order: ISO time in the future; the kitchen starts then.
   scheduledFor: z.string().datetime().optional(),
+  // A food-app order punched in by hand: the app (AggregatorAccount) and its
+  // own order id. Prices come from the app's menu prices.
+  aggregatorAccountId: z.string().optional(),
+  aggregatorRef: z.string().trim().max(60).optional(),
   items: z.array(cartItemSchema).min(1),
 });
 export type CreateOrderDto = z.infer<typeof createOrderSchema>;

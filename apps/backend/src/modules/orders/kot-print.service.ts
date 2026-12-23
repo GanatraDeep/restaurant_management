@@ -66,6 +66,7 @@ export class KotPrintService {
                 restaurant: { select: { timezone: true, name: true } },
               },
             },
+            aggregatorAccount: { select: { name: true } },
           },
         },
         items: {
@@ -260,6 +261,7 @@ export class KotPrintService {
         branch: {
           include: { restaurant: { select: { timezone: true, name: true } } },
         },
+        aggregatorAccount: { select: { name: true } },
       },
     });
     if (!order) throw new NotFoundException('Order not found');
@@ -314,7 +316,7 @@ export class KotPrintService {
       token,
       order: {
         orderNumber: order.orderNumber,
-        type: order.type,
+        type: kotService(order),
         createdAt: items[items.length - 1]?.createdAt ?? order.createdAt,
         table: order.table ? { label: tableLabel(order.table) } : null,
         customer: order.customer
@@ -557,7 +559,7 @@ export class KotPrintService {
         },
         order: {
           orderNumber: kot.order.orderNumber,
-          type: kot.order.type,
+          type: kotService(kot.order),
           createdAt: kot.order.createdAt,
           table: kot.order.table
             ? {
@@ -663,7 +665,7 @@ function kotPage(
     ...extra,
     order: {
       orderNumber: order.orderNumber,
-      type: order.type,
+      type: kotService(order),
       // When the round was sent, not when the table first ordered.
       createdAt: kots[kots.length - 1].createdAt,
       table: order.table ? { label: tableLabel(order.table) } : null,
@@ -804,4 +806,17 @@ export function correctionKotHtml(
       ],
     },
   });
+}
+
+/**
+ * What a KOT shows as the service: a food-app order reads "Zomato #1234"
+ * (the kitchen packs it for that app's rider), anything else its order type.
+ */
+export function kotService(order: {
+  type: string;
+  aggregatorRef?: string | null;
+  aggregatorAccount?: { name: string } | null;
+}): string {
+  if (!order.aggregatorAccount) return order.type;
+  return `${order.aggregatorAccount.name}${order.aggregatorRef ? ` #${order.aggregatorRef}` : ''}`;
 }

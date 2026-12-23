@@ -201,20 +201,20 @@ model Branch {
   kioskTakeawayEnabled Boolean @default(true)
 
   // Storefront (website) ordering at this branch.
-  storefrontListed   Boolean @default(true)
-  storefrontDelivery Boolean @default(true)
-  storefrontTakeaway Boolean @default(true)
+  storefrontListed          Boolean @default(true)
+  storefrontDelivery        Boolean @default(true)
+  storefrontTakeaway        Boolean @default(true)
   /// PAY_FIRST (UPI QR before the kitchen starts), COD (cash / UPI on
   /// delivery or at pickup) or BOTH (the customer chooses).
-  storefrontPayMode  String  @default("BOTH")
+  storefrontPayMode         String  @default("BOTH")
   /// Owner's "pause online orders" switch (busy, closed early…).
-  storefrontPaused   Boolean @default(false)
+  storefrontPaused          Boolean @default(false)
   /// Guests can request a table from the website ("Book a table").
-  storefrontBookings    Boolean @default(false)
+  storefrontBookings        Boolean @default(false)
   /// Shown on the booking form, e.g. "Tables are held for 15 minutes".
-  storefrontBookingNote String?
+  storefrontBookingNote     String?
   /// Guests choose their table on the floor plan while booking.
-  storefrontTablePicker Boolean @default(false)
+  storefrontTablePicker     Boolean @default(false)
   /// WhatsApp the guest when their website booking is confirmed (or
   /// declined), charged from the restaurant's WhatsApp wallet.
   storefrontBookingWhatsApp Boolean @default(false)
@@ -263,6 +263,7 @@ model Branch {
   loyaltyRewards     LoyaltyReward[]
   integrationApiKeys IntegrationApiKey[]
   billPrintRequests  BillPrintRequest[]
+  aggregatorAccounts AggregatorAccount[]
 
   @@index([restaurantId])
   @@map("branches")
@@ -1204,6 +1205,8 @@ model MenuItem {
   recipeLines        RecipeIngredient[]
   aggregatorMappings AggregatorItemMapping[]
 
+  aggregatorPrices AggregatorItemPrice[]
+
   @@index([branchId, categoryId])
   @@map("menu_items")
 }
@@ -1507,6 +1510,22 @@ model Order {
   aggregator      AggregatorProvider?
   aggregatorOrder AggregatorOrder?
 
+  // A food-app order punched in by hand (see AggregatorAccount). The money
+  // splits are fixed when it is paid, so later commission edits never
+  // rewrite history.
+  aggregatorAccountId String?
+  aggregatorAccount   AggregatorAccount?     @relation(fields: [aggregatorAccountId], references: [id], onDelete: NoAction)
+  /// The food app's own order id, as typed by staff.
+  aggregatorRef       String?
+  aggCommission       Decimal?               @db.Decimal(12, 2)
+  /// GST the app charges on its commission.
+  aggCommissionTax    Decimal?               @db.Decimal(12, 2)
+  aggFee              Decimal?               @db.Decimal(12, 2)
+  /// GST on the bill that the app collects and pays itself (section 9(5)).
+  aggTaxRetained      Decimal?               @db.Decimal(12, 2)
+  aggExpectedPayout   Decimal?               @db.Decimal(12, 2)
+  aggAdjustments      AggregatorAdjustment[]
+
   // Placed on the restaurant's storefront website.
   fromStorefront         Boolean @default(false)
   /// Points / reward the customer chose to use on the storefront; the
@@ -1531,6 +1550,7 @@ model Order {
   @@unique([branchId, clientRequestId])
   @@index([branchId, status])
   @@index([branchId, deliveryStatus])
+  @@index([aggregatorAccountId])
   @@map("orders")
 }
 
@@ -1661,6 +1681,9 @@ enum PaymentMethod {
   GIFT_CARD
   STORE_CREDIT
   OTHER
+  // Paid on a food app (Zomato, Swiggy...) entered by hand: the money comes
+  // in the aggregator's payout, not at the counter.
+  AGGREGATOR
 }
 
 // ---------------------------------------------------------------------------
@@ -1691,11 +1714,11 @@ model Reservation {
   tableId String?
   table   Table?  @relation(fields: [tableId], references: [id], onDelete: SetNull)
 
-  specialRequests String?
-  deposit         Decimal?          @db.Decimal(12, 2)
-  status          ReservationStatus @default(RESERVED)
-  channel         OrderChannel      @default(STAFF)
-  reminderSentAt  DateTime?
+  specialRequests    String?
+  deposit            Decimal?          @db.Decimal(12, 2)
+  status             ReservationStatus @default(RESERVED)
+  channel            OrderChannel      @default(STAFF)
+  reminderSentAt     DateTime?
   /// When the guest was sent the WhatsApp booking confirmation (sent once).
   confirmationSentAt DateTime?
 
@@ -3091,4 +3114,98 @@ model BillPrintRequest {
 
   @@index([branchId, printedAt, createdAt])
   @@map("bill_print_requests")
+}
+
+// ---------------------------------------------------------------------------
+// Food apps entered by hand (Zomato, Swiggy, Magicpin... any name). Until the
+// apps are integrated, staff punch each app order into the POS; the owner
+// tracks what the app keeps and what it actually paid out.
+// ---------------------------------------------------------------------------
+
+model AggregatorAccount {
+  id       String @id @default(cuid())
+  branchId String
+  branch   Branch @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  name            String
+  /// The app's commission, % of the food value.
+  commissionPct   Decimal  @default(0) @db.Decimal(5, 2)
+  /// The app adds 18% GST on its commission.
+  gstOnCommission Boolean  @default(true)
+  /// Fixed charge per order (payment gateway, platform fee...).
+  fixedFee        Decimal  @default(0) @db.Decimal(10, 2)
+  /// The app collects the bill's GST and pays it itself (section 9(5)).
+  gstByAggregator Boolean  @default(true)
+  /// Print this app's bills without prices (a packing slip).
+  hideBillPrices  Boolean  @default(false)
+  color           String?
+  isActive        Boolean  @default(true)
+  sortOrder       Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  prices      AggregatorItemPrice[]
+  orders      Order[]
+  adjustments AggregatorAdjustment[]
+  payouts     AggregatorPayout[]
+
+  @@unique([branchId, name])
+  @@map("aggregator_accounts")
+}
+
+/// An item's price / availability on one app. No row = normal price, on sale.
+model AggregatorItemPrice {
+  id                  String            @id @default(cuid())
+  aggregatorAccountId String
+  aggregatorAccount   AggregatorAccount @relation(fields: [aggregatorAccountId], references: [id], onDelete: Cascade)
+  menuItemId          String
+  menuItem            MenuItem          @relation(fields: [menuItemId], references: [id], onDelete: Cascade)
+  /// Tax-inclusive price on this app; null = the item's normal price.
+  price               Decimal?          @db.Decimal(12, 2)
+  isAvailable         Boolean           @default(true)
+
+  @@unique([aggregatorAccountId, menuItemId])
+  @@index([menuItemId])
+  @@map("aggregator_item_prices")
+}
+
+/// A difference in what the app pays: a complaint it refunded, an order it
+/// never paid, a penalty, an extra. Negative = less money for the restaurant.
+model AggregatorAdjustment {
+  id                  String            @id @default(cuid())
+  aggregatorAccountId String
+  aggregatorAccount   AggregatorAccount @relation(fields: [aggregatorAccountId], references: [id], onDelete: Cascade)
+  orderId             String?
+  order               Order?            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  amount              Decimal           @db.Decimal(12, 2)
+  reason              String
+  note                String?
+  /// The day it counts for (the order's day, or the day it happened).
+  date                DateTime          @db.Date
+  createdById         String
+  createdByName       String?
+  createdAt           DateTime          @default(now())
+
+  @@index([aggregatorAccountId, date])
+  @@index([orderId])
+  @@map("aggregator_adjustments")
+}
+
+/// Money the app actually paid in, for a period of orders.
+model AggregatorPayout {
+  id                  String            @id @default(cuid())
+  aggregatorAccountId String
+  aggregatorAccount   AggregatorAccount @relation(fields: [aggregatorAccountId], references: [id], onDelete: Cascade)
+  fromDate            DateTime          @db.Date
+  toDate              DateTime          @db.Date
+  receivedOn          DateTime          @db.Date
+  amount              Decimal           @db.Decimal(12, 2)
+  reference           String?
+  note                String?
+  createdById         String
+  createdByName       String?
+  createdAt           DateTime          @default(now())
+
+  @@index([aggregatorAccountId, toDate])
+  @@map("aggregator_payouts")
 }

@@ -49,6 +49,7 @@ import { LoyaltyModule } from './modules/loyalty/loyalty.module';
 import { StorefrontModule } from './modules/storefront/storefront.module';
 import { AggregatorStatusModule } from './modules/aggregators/aggregator-status.module';
 import { AggregatorsModule } from './modules/aggregators/aggregators.module';
+import { ManualAggregatorsModule } from './modules/manual-aggregators/manual-aggregators.module';
 import { ReleasesModule } from './modules/releases/releases.module';
 
 @Module({
@@ -62,6 +63,7 @@ import { ReleasesModule } from './modules/releases/releases.module';
     StorefrontModule,
     AggregatorStatusModule,
     AggregatorsModule,
+    ManualAggregatorsModule,
     ReleasesModule,
     RealtimeModule,
     AuthModule,
