@@ -8,8 +8,9 @@ import {
   buildMenuWorkbook,
   parseMenuFile,
   planMenuImport,
+  type AppPriceCell,
+  type ExportRow,
   type ImportPlan,
-  type MenuRow,
   type RowError,
 } from './menu-transfer';
 
@@ -20,6 +21,10 @@ export interface ImportResult {
   itemsCreated: number;
   itemsUpdated: number;
   errors: RowError[];
+  /** Food apps whose price column was found in the sheet. */
+  appColumns: string[];
+  /** Food-app prices / on-off the sheet sets. */
+  appPricesSet: number;
   /** First rows of each kind, for the preview. */
   sample: {
     row: number;
@@ -51,16 +56,33 @@ export class MenuTransferService {
     });
   }
 
+  /** The branch's food apps: each gets a price column in the sheet. */
+  private apps(branchId: string) {
+    return this.prisma.aggregatorAccount.findMany({
+      where: { branchId },
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+      select: { id: true, name: true },
+    });
+  }
+
   async template(branchId: string) {
-    const b = await this.branchInfo(branchId);
+    const [b, apps] = await Promise.all([
+      this.branchInfo(branchId),
+      this.apps(branchId),
+    ]);
     return buildMenuWorkbook([], {
       restaurantName: b.restaurant.name,
       example: true,
+      apps: apps.map((a) => a.name),
     });
   }
 
   async exportExcel(branchId: string) {
-    const b = await this.branchInfo(branchId);
+    const [b, apps] = await Promise.all([
+      this.branchInfo(branchId),
+      this.apps(branchId),
+    ]);
+    const appName = new Map(apps.map((a) => [a.id, a.name]));
     const items = await this.prisma.menuItem.findMany({
       where: { branchId },
       orderBy: [
@@ -71,9 +93,18 @@ export class MenuTransferService {
       include: {
         category: { select: { name: true } },
         station: { select: { name: true } },
+        aggregatorPrices: {
+          select: { aggregatorAccountId: true, price: true, isAvailable: true },
+        },
       },
     });
-    const rows: MenuRow[] = items.map((i) => ({
+    const rows: ExportRow[] = items.map((i) => ({
+      appPrices: Object.fromEntries(
+        i.aggregatorPrices.map((p) => [
+          appName.get(p.aggregatorAccountId)!,
+          { price: num(p.price), isAvailable: p.isAvailable },
+        ]),
+      ),
       category: i.category.name,
       name: i.name,
       price: Number(i.price),
@@ -93,7 +124,10 @@ export class MenuTransferService {
       sendToKitchen: i.sendToKitchen,
       counterSlip: i.counterSlip,
     }));
-    return buildMenuWorkbook(rows, { restaurantName: b.restaurant.name });
+    return buildMenuWorkbook(rows, {
+      restaurantName: b.restaurant.name,
+      apps: apps.map((a) => a.name),
+    });
   }
 
   /** The guest-facing catalogue: active items in visible categories only. */
@@ -144,9 +178,14 @@ export class MenuTransferService {
     file: { buffer: Buffer; originalname: string },
     apply: boolean,
   ): Promise<ImportResult> {
+    const apps = await this.apps(branchId);
     let parsed: Awaited<ReturnType<typeof parseMenuFile>>;
     try {
-      parsed = await parseMenuFile(file.buffer, file.originalname);
+      parsed = await parseMenuFile(
+        file.buffer,
+        file.originalname,
+        apps.map((a) => a.name),
+      );
     } catch (err) {
       throw new BadRequestException((err as Error).message);
     }
@@ -185,6 +224,11 @@ export class MenuTransferService {
       itemsCreated: plan.creates.length,
       itemsUpdated: plan.updates.length,
       errors: parsed.errors,
+      appColumns: parsed.appColumns,
+      appPricesSet: [...plan.creates, ...plan.updates].reduce(
+        (n, r) => n + Object.keys(r.appPrices ?? {}).length,
+        0,
+      ),
       sample: [
         ...plan.creates.map((c) => ({
           row: c.row,
@@ -213,7 +257,13 @@ export class MenuTransferService {
       return result;
     }
 
-    await this.apply(branchId, plan, categories, stations);
+    await this.apply(
+      branchId,
+      plan,
+      categories,
+      stations,
+      new Map(apps.map((a) => [a.name, a.id])),
+    );
     // Prices are what owners look for in the audit log (see updateItem).
     const before = new Map(items.map((i) => [i.id, i]));
     const priceChanges = plan.updates
@@ -237,6 +287,7 @@ export class MenuTransferService {
         itemsUpdated: plan.updates.length,
         categoriesCreated: result.categoriesCreated,
         priceChanges,
+        appPricesSet: result.appPricesSet,
       },
     });
     return { ...result, applied: true };
@@ -247,6 +298,7 @@ export class MenuTransferService {
     plan: ImportPlan,
     categories: { id: string; name: string }[],
     stations: { id: string; name: string }[],
+    appIds: Map<string, string>,
   ) {
     const k = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
     await this.prisma.$transaction(
@@ -267,6 +319,33 @@ export class MenuTransferService {
         }
         const station = (name?: string) =>
           name ? stationId.get(k(name)) : undefined;
+        // An item's food-app prices; a row back at the defaults (menu price,
+        // sold) is removed, as the Food app menus dialog does.
+        const setAppPrices = async (
+          menuItemId: string,
+          cells: Record<string, AppPriceCell> | undefined,
+        ) => {
+          for (const [app, cell] of Object.entries(cells ?? {})) {
+            const aggregatorAccountId = appIds.get(app);
+            if (!aggregatorAccountId) continue;
+            if (cell.price === null && cell.isAvailable) {
+              await tx.aggregatorItemPrice.deleteMany({
+                where: { aggregatorAccountId, menuItemId },
+              });
+              continue;
+            }
+            await tx.aggregatorItemPrice.upsert({
+              where: {
+                aggregatorAccountId_menuItemId: {
+                  aggregatorAccountId,
+                  menuItemId,
+                },
+              },
+              update: cell,
+              create: { ...cell, aggregatorAccountId, menuItemId },
+            });
+          }
+        };
 
         // New items keep the sheet's order within their category.
         const sortBase = new Map<string, number>();
@@ -281,7 +360,7 @@ export class MenuTransferService {
           }
           const sortOrder = sortBase.get(categoryId)!;
           sortBase.set(categoryId, sortOrder + 1);
-          await tx.menuItem.create({
+          const created = await tx.menuItem.create({
             data: {
               ...c.data,
               branchId,
@@ -289,7 +368,9 @@ export class MenuTransferService {
               stationId: station(c.station) ?? null,
               sortOrder,
             },
+            select: { id: true },
           });
+          await setAppPrices(created.id, c.appPrices);
         }
         for (const u of plan.updates) {
           await tx.menuItem.update({
@@ -300,6 +381,7 @@ export class MenuTransferService {
               ...(u.station ? { stationId: station(u.station) } : {}),
             },
           });
+          await setAppPrices(u.id, u.appPrices);
         }
       },
       { timeout: 120_000, maxWait: 10_000 },

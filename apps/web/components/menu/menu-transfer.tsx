@@ -25,6 +25,9 @@ interface ImportResult {
   itemsCreated: number;
   itemsUpdated: number;
   errors: { row: number; message: string }[];
+  /** Food apps whose "<App> price" column was found. */
+  appColumns?: string[];
+  appPricesSet?: number;
   sample: { row: number; action: "add" | "update"; category: string; name: string; price?: number }[];
 }
 
@@ -117,6 +120,7 @@ function ImportMenuDialog({ branchId, onClose, onTemplate }: { branchId: string;
         r.itemsCreated && `${r.itemsCreated} added`,
         r.itemsUpdated && `${r.itemsUpdated} updated`,
         r.categoriesCreated.length && `${r.categoriesCreated.length} new ${r.categoriesCreated.length === 1 ? "category" : "categories"}`,
+        r.appPricesSet && `${r.appPricesSet} food-app prices`,
       ].filter(Boolean);
       toast.success(`Menu imported — ${parts.join(", ")}`);
       onClose();
@@ -188,6 +192,13 @@ function ImportMenuDialog({ branchId, onClose, onTemplate }: { branchId: string;
               <p className="text-sm text-foreground">
                 <span className="text-muted-foreground">New categories: </span>
                 {preview.categoriesCreated.join(", ")}
+              </p>
+            )}
+            {!!preview.appColumns?.length && (
+              <p className="text-sm text-foreground">
+                <span className="text-muted-foreground">Food app prices: </span>
+                {preview.appColumns.join(", ")} · {preview.appPricesSet ?? 0} price
+                {preview.appPricesSet === 1 ? "" : "s"} / on-off set
               </p>
             )}
             {preview.stationsCreated.length > 0 && (
