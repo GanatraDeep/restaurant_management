@@ -87,7 +87,7 @@ export interface BillPreview {
 
 export type BillAdjustments = Pick<
   CheckoutDto,
-  "discountPercent" | "tipAmount" | "loyaltyPointsToRedeem" | "loyaltyRewardId" | "couponCode" | "customerId"
+  "discountPercent" | "discountFlat" | "tipAmount" | "loyaltyPointsToRedeem" | "loyaltyRewardId" | "couponCode" | "customerId"
 >;
 
 export function useBillPreview(branchId: string | null, orderId: string, adj: BillAdjustments, enabled = true) {
@@ -250,9 +250,11 @@ export interface ManagedOrder {
   table: { id: string; name: string | null; number: number } | null;
   customer: Customer | null;
   items: { id: string; nameSnapshot: string; quantity: number }[];
+  /** Payments taken so far (part payments on an open bill). */
+  payments?: { amount: string }[];
 }
 
-export type OrderTab = "pending" | "active" | "history";
+export type OrderTab = "pending" | "active" | "due" | "history";
 
 export function useManagedOrders(
   branchId: string | null,

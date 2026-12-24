@@ -91,6 +91,7 @@
   "orders.subtitle": "નવા ઓનલાઇન ઓર્ડર સ્વીકારો અને ચાલુ ઓર્ડર સંભાળો",
   "orders.tab.pending": "નવા (સ્વીકારો)",
   "orders.tab.active": "ચાલુ",
+  "orders.tab.due": "બાકી રકમ",
   "orders.tab.history": "ઇતિહાસ",
   "orders.filter.online": "ઓનલાઇન",
   "orders.filter.offline": "ઓફલાઇન",

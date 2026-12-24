@@ -26,6 +26,7 @@ import { useI18n } from "@/lib/i18n/context";
 const TABS: { key: OrderTab; label: string }[] = [
   { key: "pending", label: "New (to accept)" },
   { key: "active", label: "In progress" },
+  { key: "due", label: "Balance due" },
   { key: "history", label: "History" },
 ];
 
@@ -74,6 +75,8 @@ export default function OrdersPage() {
   const { data: orders, isLoading } = useManagedOrders(branchId, tab, filter.channel, filter.type);
   const { data: pendingOrders } = useManagedOrders(branchId, "pending");
   const pendingCount = pendingOrders?.length ?? 0;
+  const { data: dueOrders } = useManagedOrders(branchId, "due");
+  const dueCount = dueOrders?.length ?? 0;
 
   // Admin-only multi-select delete of finished transactions (History tab).
   const { data: me } = useCurrentUser();
@@ -119,6 +122,9 @@ export default function OrdersPage() {
                 {pendingCount}
               </span>
             )}
+            {t.key === "due" && dueCount > 0 && (
+              <span className="ml-2 rounded-full bg-warning px-1.5 text-xs text-white">{dueCount}</span>
+            )}
           </button>
         ))}
       </div>
@@ -163,10 +169,12 @@ export default function OrdersPage() {
         ) : (
           <div className="flex flex-col items-center gap-1 py-16 text-center">
             <p className="text-sm font-medium text-foreground">
-              {tab === "pending" ? "No orders waiting for you" : "No orders here"}
+              {tab === "pending" ? "No orders waiting for you" : tab === "due" ? "No bills with a balance due" : "No orders here"}
             </p>
             <p className="text-sm text-muted-foreground">
-              New online orders appear here with a sound alert.
+              {tab === "due"
+                ? "Bills with a part payment and money still to collect show up here."
+                : "New online orders appear here with a sound alert."}
             </p>
           </div>
         )}
@@ -235,6 +243,9 @@ function OrderRow({
   const name = order.guestName ?? order.customer?.name ?? "Walk-in guest";
   const summary = order.items.map((i) => `${i.quantity}× ${i.nameSnapshot}`).join(", ");
   const rejected = order.acceptance === "REJECTED";
+  // Part-paid and still open: what is left to collect.
+  const paid = (order.payments ?? []).reduce((n, p) => n + Number(p.amount), 0);
+  const due = order.status === "OPEN" && paid > 0 ? Math.round((Number(order.totalAmount) - paid) * 100) / 100 : 0;
   return (
     <div
       className={cn(
@@ -278,6 +289,9 @@ function OrderRow({
         <span className="text-sm font-medium tabular-nums text-foreground">
           {formatCurrency(order.totalAmount)}
         </span>
+        {due > 0 && (
+          <span className="text-xs font-medium tabular-nums text-warning">{formatCurrency(due)} due</span>
+        )}
         <span className="flex items-center gap-1 text-xs text-muted-foreground">
           <Clock className="h-3 w-3" /> {timeAgo(order.createdAt)}
         </span>
