@@ -45,6 +45,7 @@ export class TablesService {
         select: {
           tableId: true,
           billPrintedAt: true,
+          totalAmount: true,
           _count: { select: { kots: true } },
         },
       }),
@@ -65,6 +66,9 @@ export class TablesService {
       ...f,
       tables: f.tables.map((t) => ({
         ...t,
+        // The running bill on the table (items so far, before any discount
+        // or charges), shown on the table tile; null when nothing is open.
+        runningTotal: runningTotal(open.filter((o) => o.tableId === t.id)),
         display: tableDisplay(
           t,
           open.filter((o) => o.tableId === t.id),
@@ -405,4 +409,13 @@ export function tableDisplay(
   if (table.status === 'RESERVED') return 'RESERVED';
   if (table.status === 'OCCUPIED') return paidWhileSeated ? 'PAID' : 'RUNNING';
   return 'BLANK';
+}
+
+function runningTotal(open: { totalAmount: { toString(): string } }[]) {
+  if (open.length === 0) return null;
+  const sum = open.reduce(
+    (acc, o) => acc + Number(o.totalAmount.toString()),
+    0,
+  );
+  return Math.round(sum * 100) / 100;
 }

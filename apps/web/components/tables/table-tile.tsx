@@ -18,6 +18,7 @@ import { useUpdateTableStatus, type RestaurantTable } from "@/hooks/use-tables";
 import { api, ApiError } from "@/lib/api";
 import { openOrderTicketsPrint } from "@/lib/print";
 import { TABLE_DISPLAY, tableDisplayOf } from "@/lib/table-colors";
+import { formatCurrency } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { BillTableDialog } from "./bill-table-dialog";
 import { ElapsedTimer } from "./elapsed-timer";
@@ -92,6 +93,9 @@ export function TableTile({
           </span>
           {(table.status === "OCCUPIED" || table.status === "RESERVED") && (
             <ElapsedTimer since={table.statusSince} className="flex items-center gap-1 text-[10px] opacity-70" />
+          )}
+          {occupied && table.runningTotal != null && (
+            <span className="text-xs font-bold tabular-nums">{formatCurrency(table.runningTotal)}</span>
           )}
         </DropdownMenuTrigger>
         <DropdownMenuContent>
