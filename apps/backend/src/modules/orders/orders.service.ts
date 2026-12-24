@@ -45,6 +45,7 @@ import {
   manualDiscountEntry,
   settlePayments,
   type Bill,
+  withRestAsDiscount,
 } from './settlement';
 import {
   appliesTakeawayCharge,
@@ -1942,6 +1943,11 @@ export class OrdersService {
     } else if (viaApp) {
       throw new BadRequestException('Paid via app is only for food-app orders');
     }
+    if (app && dto.restAsDiscount) {
+      throw new BadRequestException(
+        `A ${app.name} order cannot be discounted at the counter`,
+      );
+    }
 
     const branch = await this.prisma.branch.findUniqueOrThrow({
       where: { id: branchId },
@@ -1973,6 +1979,7 @@ export class OrdersService {
     let stockSkipped: { menuItemId: string; name: string; reason: string }[] =
       [];
     let settlement!: ReturnType<typeof settlePayments>;
+    let restDiscount = 0;
     let loyaltyNote: {
       points: number;
       cashback: number;
@@ -2057,11 +2064,16 @@ export class OrdersService {
           }
         }
 
+        // "Rest as discount": what these payments leave unpaid is written
+        // off as a discount and the bill closes.
+        restDiscount = dto.restAsDiscount
+          ? round2(Math.max(balance - manualTotal - giftCardApplied, 0))
+          : 0;
         settlement = settlePayments({
-          balance,
+          balance: round2(balance - restDiscount),
           payments: dto.payments,
           giftCardApplied,
-          allowPartial: dto.allowPartial,
+          allowPartial: dto.allowPartial && !restDiscount,
         });
 
         const paymentRows = settlement.payments.map((p, i) => ({
@@ -2147,7 +2159,13 @@ export class OrdersService {
         let loyaltyPointsEarned = 0;
         if (effectiveCustomerId) {
           const netSpend = round2(
-            bill.subtotal - bill.discountAmount - loyaltyDiscountAmount,
+            Math.max(
+              bill.subtotal -
+                bill.discountAmount -
+                loyaltyDiscountAmount -
+                restDiscount,
+              0,
+            ),
           );
           const earned = await this.loyalty.onPaid(tx, {
             branchId,
@@ -2174,6 +2192,17 @@ export class OrdersService {
           where: { id: orderId, status: 'OPEN' },
           data: {
             ...lockedFigures,
+            ...(restDiscount > 0
+              ? withRestAsDiscount(
+                  {
+                    subtotal: bill.subtotal,
+                    discountAmount: bill.discountAmount,
+                    taxAmount: bill.taxAmount,
+                    totalDue: bill.totalDue,
+                  },
+                  restDiscount,
+                )
+              : {}),
             status: 'PAID',
             billedAt: new Date(),
             loyaltyPointsEarned,
@@ -2256,6 +2285,8 @@ export class OrdersService {
         amountDue: bill.totalDue,
         paidNow: settlement.paidNow,
         balanceAfter: settlement.balanceAfter,
+        // Unpaid rest given as a discount to close the bill.
+        ...(restDiscount > 0 ? { restAsDiscount: restDiscount } : {}),
         changeDue: settlement.changeDue,
         methods: settlement.payments.map((p) => `${p.method}:${p.amount}`),
       },
@@ -2299,7 +2330,7 @@ export class OrdersService {
     return {
       ...updated,
       settlement: {
-        amountDue: bill.totalDue,
+        amountDue: round2(bill.totalDue - restDiscount),
         amountPaid: round2(paid + settlement.paidNow),
         balanceDue: settlement.balanceAfter,
         changeDue: settlement.changeDue,

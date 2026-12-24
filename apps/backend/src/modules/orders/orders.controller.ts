@@ -423,7 +423,8 @@ export class OrdersController {
     if (
       ((dto.discountPercent ?? 0) > 0 ||
         (dto.discountFlat ?? 0) > 0 ||
-        !!dto.couponCode) &&
+        !!dto.couponCode ||
+        !!dto.restAsDiscount) &&
       !user.permissions.includes('discounts.apply')
     ) {
       throw new ForbiddenException(
