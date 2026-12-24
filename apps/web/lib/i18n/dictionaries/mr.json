@@ -91,6 +91,7 @@
   "orders.subtitle": "नवीन ऑनलाइन ऑर्डर स्वीकारा व चालू ऑर्डर सांभाळा",
   "orders.tab.pending": "नवीन (स्वीकारा)",
   "orders.tab.active": "चालू",
+  "orders.tab.due": "बाकी बिले",
   "orders.tab.history": "इतिहास",
   "orders.filter.online": "ऑनलाइन",
   "orders.filter.offline": "ऑफलाइन",

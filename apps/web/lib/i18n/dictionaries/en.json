@@ -179,6 +179,7 @@
   "orders.subtitle": "Accept new online orders and manage everything in progress",
   "orders.tab.pending": "New (to accept)",
   "orders.tab.active": "In progress",
+  "orders.tab.due": "Balance due",
   "orders.tab.history": "History",
   "orders.filter.online": "Online",
   "orders.filter.offline": "Offline",

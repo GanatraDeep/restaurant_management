@@ -115,6 +115,9 @@ function CounterCheckoutPanel({
   const [amountText, setAmountText] = useState("");
   const [amountEdited, setAmountEdited] = useState(false);
   const [discountPercent, setDiscountPercent] = useState("0");
+  // A part-paid bill: a discount in ₹ on what is still due (the only change
+  // the server still takes once a payment is on the bill).
+  const [balanceDiscountText, setBalanceDiscountText] = useState("");
   const [tipAmount, setTipAmount] = useState("0");
   const [pointsToRedeem, setPointsToRedeem] = useState("0");
   // A reward from the loyalty catalogue (e.g. "Free coffee") instead of plain points.
@@ -183,18 +186,26 @@ function CounterCheckoutPanel({
   // Once any payment is on the bill the server fixes its figures and refuses
   // further adjustments, so none are sent from then on.
   const hasPayments = (live?.payments.length ?? 0) > 0;
+  const paidTotal = round2((live?.payments ?? []).reduce((n, p) => n + Number(p.amount), 0));
+  // What was still due before any discount on the balance.
+  const dueBeforeDiscount = live ? round2(Math.max(Number(live.totalAmount) - paidTotal, 0)) : 0;
+  const balanceDiscount = hasPayments
+    ? round2(Math.min(Math.max(Number(balanceDiscountText) || 0, 0), dueBeforeDiscount))
+    : 0;
+  const settledBalanceDiscount = useDebounced(balanceDiscount);
+  const lockedAdjustments = settledBalanceDiscount > 0 ? { discountFlat: settledBalanceDiscount } : {};
 
   // The server prices the bill: this is the single source for the figures on
   // screen, on the printed bill, and at checkout.
   const billQuery = useBillPreview(
     branchId,
     order.id,
-    hasPayments ? {} : settled,
+    hasPayments ? lockedAdjustments : settled,
     order.status === "OPEN",
   );
   const bill: BillPreview | undefined = billQuery.data;
   const locked = (bill?.locked ?? false) || hasPayments;
-  const repricing = adjustments !== settled;
+  const repricing = adjustments !== settled || balanceDiscount !== settledBalanceDiscount;
 
   // A coupon is checked when applied, so the bill above only ever sees a valid
   // code (or none) and never drops the happy-hour discount on an error.
@@ -235,7 +246,11 @@ function CounterCheckoutPanel({
         : 0;
   const canRestDiscount = canDiscount && restShort > 0;
   const restDiscount = canRestDiscount && restAsDiscount ? restShort : 0;
-  const payable = plan.valid || restDiscount > 0;
+  // Part-paid bill, a discount on the balance and nothing paid now: save the
+  // discount, the rest stays due.
+  const discountOnly =
+    settledBalanceDiscount > 0 && restDiscount === 0 && remainingDue > 0 && !multiPay && entered === 0;
+  const payable = plan.valid || restDiscount > 0 || discountOnly;
   const payments: { method: PaymentMethodDto; amount: number; tendered?: number }[] = multiPay
     ? multi.payments.map((p) => ({ ...p, method: p.method as PaymentMethodDto }))
     : single.applied > 0
@@ -303,10 +318,10 @@ function CounterCheckoutPanel({
     if (!bill || repricing) return;
     const dto = {
       customerId: customer?.id,
-      ...(locked ? {} : settled),
+      ...(locked ? lockedAdjustments : settled),
       giftCardCode: giftCardBalance !== null ? giftCardCode : undefined,
       payments,
-      allowPartial: (plan.partial && !restDiscount) || undefined,
+      allowPartial: ((plan.partial || discountOnly) && !restDiscount) || undefined,
       restAsDiscount: restDiscount > 0 || undefined,
     };
     checkout.mutate(
@@ -317,6 +332,7 @@ function CounterCheckoutPanel({
           setAmountText("");
           setAmountEdited(false);
           setRestAsDiscount(false);
+          setBalanceDiscountText("");
           setPayLines((ls) => ls.map((l) => ({ ...l, text: "" })));
           if (result.settlement.fullyPaid) {
             setCompleted(result);
@@ -336,7 +352,7 @@ function CounterCheckoutPanel({
   };
 
   const sendBill = useBillPrint(branchId);
-  const printBill = () => void sendBill(order.id, locked ? {} : settled);
+  const printBill = () => void sendBill(order.id, locked ? lockedAdjustments : settled);
 
   if (completed) {
     const { settlement } = completed;
@@ -499,8 +515,8 @@ function CounterCheckoutPanel({
           <p className="text-xs font-medium text-muted-foreground">Part payment details</p>
           <PaymentDetailsList payments={paidSoFar} total={live.totalAmount} />
           <p className="mt-1 text-xs text-muted-foreground">
-            Discount, tip and points are locked after a part payment. To close the bill
-            for less, enter what the guest pays now and choose &ldquo;Give as discount&rdquo;.
+            After a part payment, discount % / tip / points are locked. You can still give a
+            discount in ₹ on the balance below, or pay less and give the rest as discount.
           </p>
         </div>
       )}
@@ -508,6 +524,41 @@ function CounterCheckoutPanel({
       <CustomerPicker branchId={branchId} customer={customer} onSelect={setCustomer} />
 
       <div className="grid grid-cols-2 gap-4">
+        {hasPayments ? (
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="balance-discount">Discount on balance (₹)</Label>
+          <div className="flex gap-1.5">
+            <Input
+              id="balance-discount"
+              type="number"
+              inputMode="decimal"
+              min="0"
+              max={dueBeforeDiscount}
+              step="0.01"
+              className="h-11"
+              placeholder="0"
+              value={balanceDiscountText}
+              disabled={!canDiscount}
+              onChange={(e) => setBalanceDiscountText(e.target.value)}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 shrink-0 px-2 text-xs"
+              disabled={!canDiscount || dueBeforeDiscount <= 0}
+              onClick={() => setBalanceDiscountText(String(dueBeforeDiscount))}
+              title="Give the whole balance as discount"
+            >
+              All
+            </Button>
+          </div>
+          <p className="text-[11px] text-muted-foreground">
+            {canDiscount
+              ? `Up to ${formatCurrency(dueBeforeDiscount)} (the balance).`
+              : "Your role cannot apply discounts."}
+          </p>
+        </div>
+        ) : (
         <div className="flex flex-col gap-2">
           <Label htmlFor="discount">Discount %</Label>
           <Input
@@ -524,6 +575,7 @@ function CounterCheckoutPanel({
             <p className="text-[11px] text-muted-foreground">Your role cannot apply discounts.</p>
           )}
         </div>
+        )}
         <div className="flex flex-col gap-2">
           <Label htmlFor="tip">Tip</Label>
           <Input
@@ -899,6 +951,8 @@ function CounterCheckoutPanel({
             ? "Processing…"
             : restDiscount > 0
               ? `Complete payment · ${formatCurrency(restDiscount)} discount`
+              : discountOnly
+              ? `Save discount · ${formatCurrency(remainingDue)} stays due`
               : plan.partial
               ? partialLabel
               : plan.change > 0

@@ -197,7 +197,7 @@ export class OrdersController {
   async listForManagement(
     @CurrentUser() user: SessionUser,
     @Query('branchId') branchId: string,
-    @Query('tab') tab?: 'pending' | 'active' | 'history',
+    @Query('tab') tab?: 'pending' | 'active' | 'due' | 'history',
     @Query('channel') channel?: 'STAFF' | 'ONLINE',
     @Query('type') type?: string,
   ) {

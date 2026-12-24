@@ -749,7 +749,7 @@ export class OrdersService {
   async listForManagement(
     branchId: string,
     filters: {
-      tab?: 'pending' | 'active' | 'history';
+      tab?: 'pending' | 'active' | 'due' | 'history';
       channel?: 'STAFF' | 'ONLINE';
       type?: string;
     },
@@ -758,18 +758,21 @@ export class OrdersService {
     const statusWhere: Prisma.OrderWhereInput =
       tab === 'pending'
         ? { status: 'OPEN', acceptance: 'PENDING' }
-        : tab === 'active'
-          ? {
-              status: { in: ['OPEN', 'BILLED'] },
-              acceptance: { not: 'PENDING' },
-            }
-          : {
-              OR: [
-                { status: { in: ['PAID', 'CANCELLED'] } },
-                { acceptance: 'REJECTED' },
-              ],
-              createdAt: { gte: new Date(Date.now() - 7 * 86_400_000) },
-            };
+        : // Part-paid bills still open, however old: settle or discount the rest.
+          tab === 'due'
+          ? { status: 'OPEN', payments: { some: {} } }
+          : tab === 'active'
+            ? {
+                status: { in: ['OPEN', 'BILLED'] },
+                acceptance: { not: 'PENDING' },
+              }
+            : {
+                OR: [
+                  { status: { in: ['PAID', 'CANCELLED'] } },
+                  { acceptance: 'REJECTED' },
+                ],
+                createdAt: { gte: new Date(Date.now() - 7 * 86_400_000) },
+              };
     return this.prisma.order.findMany({
       where: {
         branchId,
@@ -782,6 +785,7 @@ export class OrdersService {
         customer: true,
         items: true,
         aggregatorAccount: { select: { id: true, name: true, color: true } },
+        payments: { select: { amount: true } },
       },
       orderBy: { createdAt: 'desc' },
       take: 200,
@@ -1601,7 +1605,9 @@ export class OrdersService {
   // Everything that decides what a bill comes to, from the order as it stands
   // plus what the cashier entered. Once a payment has been taken the figures
   // are locked to what was stored then (a later round of payments must settle
-  // the same bill), and further adjustments are refused rather than ignored.
+  // the same bill). The one adjustment still taken then is a flat discount on
+  // what is left to pay (`discountFlat`, at most the balance); anything else
+  // is refused rather than ignored.
   private async resolveBill(
     branchId: string,
     order: Prisma.OrderGetPayload<{
@@ -1614,21 +1620,19 @@ export class OrdersService {
       order.payments.reduce((sum, p) => sum + Number(p.amount), 0),
     );
     const locked = order.payments.length > 0;
-    const asked =
-      (adj.discountPercent ?? 0) > 0 ||
-      (adj.discountFlat ?? 0) > 0 ||
-      (adj.tipAmount ?? 0) > 0 ||
-      (adj.loyaltyPointsToRedeem ?? 0) > 0 ||
-      !!adj.loyaltyRewardId ||
-      !!adj.couponCode;
-
     if (locked) {
-      if (asked) {
+      const otherAsked =
+        (adj.discountPercent ?? 0) > 0 ||
+        (adj.tipAmount ?? 0) > 0 ||
+        (adj.loyaltyPointsToRedeem ?? 0) > 0 ||
+        !!adj.loyaltyRewardId ||
+        !!adj.couponCode;
+      if (otherAsked) {
         throw new BadRequestException(
-          'Discount, tip and loyalty points are locked once a payment has been taken on this bill',
+          'After a part payment only a discount in ₹ on the balance can be given - discount %, tip, coupons and loyalty points are locked',
         );
       }
-      const bill: Bill = {
+      const stored: Bill = {
         subtotal: Number(order.subtotal),
         discountAmount: Number(order.discountAmount),
         discountPercent: discountPercentOf(
@@ -1642,9 +1646,31 @@ export class OrdersService {
         takeawayCharge: Number(order.takeawayCharge),
         totalDue: Number(order.totalAmount),
       };
+      const due = round2(Math.max(stored.totalDue - paid, 0));
+      const askedFlat = round2(adj.discountFlat ?? 0);
+      if (askedFlat > due) {
+        throw new BadRequestException(
+          `The discount (${askedFlat}) cannot be more than the balance due (${due})`,
+        );
+      }
+      let bill = stored;
+      if (askedFlat > 0) {
+        const after = withRestAsDiscount(stored, askedFlat);
+        bill = {
+          ...stored,
+          discountAmount: after.discountAmount,
+          discountPercent: discountPercentOf(
+            stored.subtotal,
+            after.discountAmount,
+          ),
+          taxAmount: after.taxAmount,
+          totalDue: after.totalAmount,
+        };
+      }
       return {
         bill,
         locked,
+        balanceDiscount: askedFlat,
         paid,
         auto: { amount: 0 } as {
           amount: number;
@@ -1713,6 +1739,7 @@ export class OrdersService {
     return {
       bill,
       locked,
+      balanceDiscount: 0,
       paid,
       auto,
       pointsToRedeem: redeem.points,
@@ -1967,8 +1994,16 @@ export class OrdersService {
       effectiveCustomerId = customer.id;
     }
 
-    const { bill, locked, paid, auto, pointsToRedeem, rewardId, rewardName } =
-      await this.resolveBill(branchId, order, dto, effectiveCustomerId);
+    const {
+      bill,
+      locked,
+      balanceDiscount,
+      paid,
+      auto,
+      pointsToRedeem,
+      rewardId,
+      rewardName,
+    } = await this.resolveBill(branchId, order, dto, effectiveCustomerId);
     const balance = round2(bill.totalDue - paid);
     const entry = manualDiscountEntry(
       dto.discountPercent ?? 0,
@@ -2069,12 +2104,29 @@ export class OrdersService {
         restDiscount = dto.restAsDiscount
           ? round2(Math.max(balance - manualTotal - giftCardApplied, 0))
           : 0;
-        settlement = settlePayments({
-          balance: round2(balance - restDiscount),
-          payments: dto.payments,
-          giftCardApplied,
-          allowPartial: dto.allowPartial && !restDiscount,
-        });
+        // Only a discount on a part-paid bill's balance, nothing paid now:
+        // the balance goes down and the bill stays open.
+        const discountOnly =
+          balanceDiscount > 0 &&
+          dto.payments.length === 0 &&
+          giftCardApplied === 0 &&
+          !restDiscount &&
+          balance > 0 &&
+          !!dto.allowPartial;
+        settlement = discountOnly
+          ? {
+              payments: [],
+              paidNow: 0,
+              balanceAfter: balance,
+              changeDue: 0,
+              fullyPaid: false,
+            }
+          : settlePayments({
+              balance: round2(balance - restDiscount),
+              payments: dto.payments,
+              giftCardApplied,
+              allowPartial: dto.allowPartial && !restDiscount,
+            });
 
         const paymentRows = settlement.payments.map((p, i) => ({
           method: p.method as never,
@@ -2099,9 +2151,17 @@ export class OrdersService {
         }
 
         // The bill's figures are fixed by the first payment, whether or not
-        // it settles the bill.
+        // it settles the bill. Later, only a discount on the balance changes them.
         const lockedFigures = locked
-          ? {}
+          ? balanceDiscount > 0
+            ? {
+                discountAmount: bill.discountAmount,
+                taxAmount: bill.taxAmount,
+                totalAmount: bill.totalDue,
+                discountType: 'FIXED' as const,
+                discountValue: bill.discountAmount,
+              }
+            : {}
           : {
               ...(effectiveCustomerId && !order.customerId
                 ? { customerId: effectiveCustomerId }
@@ -2285,6 +2345,7 @@ export class OrdersService {
         amountDue: bill.totalDue,
         paidNow: settlement.paidNow,
         balanceAfter: settlement.balanceAfter,
+        ...(balanceDiscount > 0 ? { balanceDiscount } : {}),
         // Unpaid rest given as a discount to close the bill.
         ...(restDiscount > 0 ? { restAsDiscount: restDiscount } : {}),
         changeDue: settlement.changeDue,
