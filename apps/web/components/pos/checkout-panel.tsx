@@ -125,6 +125,9 @@ function CounterCheckoutPanel({
   const [splitCount, setSplitCount] = useState("1");
   // Several methods on one bill (e.g. ₹100 UPI + ₹50 cash), recorded together.
   const [multiPay, setMultiPay] = useState(false);
+  // Short payment: keep the rest due (default) or give it as a discount and
+  // close the bill (as on Petpooja).
+  const [restAsDiscount, setRestAsDiscount] = useState(false);
   // Part payment: one fixed row per method, like the counter's paper slip.
   const [payLines, setPayLines] = useState<{ method: PaymentMethodDto; text: string }[]>(
     PART_METHODS.map((m) => ({ method: m, text: "" })),
@@ -222,6 +225,17 @@ function CounterCheckoutPanel({
   const plan = multiPay
     ? { valid: multi.valid, applied: multi.applied, change: multi.change, partial: multi.partial, balanceAfter: multi.balanceAfter }
     : single;
+  // What a short payment leaves unpaid. Typing 0 on a part-paid bill means
+  // "take nothing more": the whole balance can then go to discount.
+  const restShort =
+    plan.valid && plan.partial
+      ? plan.balanceAfter
+      : !multiPay && entered === 0 && remainingDue > 0
+        ? remainingDue
+        : 0;
+  const canRestDiscount = canDiscount && restShort > 0;
+  const restDiscount = canRestDiscount && restAsDiscount ? restShort : 0;
+  const payable = plan.valid || restDiscount > 0;
   const payments: { method: PaymentMethodDto; amount: number; tendered?: number }[] = multiPay
     ? multi.payments.map((p) => ({ ...p, method: p.method as PaymentMethodDto }))
     : single.applied > 0
@@ -292,7 +306,8 @@ function CounterCheckoutPanel({
       ...(locked ? {} : settled),
       giftCardCode: giftCardBalance !== null ? giftCardCode : undefined,
       payments,
-      allowPartial: plan.partial || undefined,
+      allowPartial: (plan.partial && !restDiscount) || undefined,
+      restAsDiscount: restDiscount > 0 || undefined,
     };
     checkout.mutate(
       { orderId: order.id, dto: { ...dto, requestId: requestIdFor(dto) } },
@@ -301,6 +316,7 @@ function CounterCheckoutPanel({
           attempt.current = null;
           setAmountText("");
           setAmountEdited(false);
+          setRestAsDiscount(false);
           setPayLines((ls) => ls.map((l) => ({ ...l, text: "" })));
           if (result.settlement.fullyPaid) {
             setCompleted(result);
@@ -483,7 +499,8 @@ function CounterCheckoutPanel({
           <p className="text-xs font-medium text-muted-foreground">Part payment details</p>
           <PaymentDetailsList payments={paidSoFar} total={live.totalAmount} />
           <p className="mt-1 text-xs text-muted-foreground">
-            Discount, tip and points are locked until this bill is settled.
+            Discount, tip and points are locked after a part payment. To close the bill
+            for less, enter what the guest pays now and choose &ldquo;Give as discount&rdquo;.
           </p>
         </div>
       )}
@@ -732,7 +749,7 @@ function CounterCheckoutPanel({
                   Change due {formatCurrency(multi.change)}
                 </p>
               )}
-              {multi.valid && multi.partial && (
+              {multi.valid && multi.partial && !restDiscount && (
                 <p className="rounded-lg bg-warning/10 px-3 py-2 text-sm text-warning" role="status">
                   {formatCurrency(multi.balanceAfter)} will stay due and the order stays open.
                 </p>
@@ -767,7 +784,7 @@ function CounterCheckoutPanel({
                   Change due {formatCurrency(single.change)}
                 </p>
               )}
-              {single.valid && single.partial && (
+              {single.valid && single.partial && !restDiscount && (
                 <p className="rounded-lg bg-warning/10 px-3 py-2 text-sm text-warning" role="status">
                   Part payment — {formatCurrency(single.balanceAfter)} will stay due and the table stays open.
                 </p>
@@ -775,6 +792,39 @@ function CounterCheckoutPanel({
               {single.clamped && (
                 <p className="text-xs text-muted-foreground" role="status">
                   {method} can only pay the balance ({formatCurrency(remainingDue)}); only that will be charged.
+                </p>
+              )}
+            </div>
+          )}
+
+          {canRestDiscount && (
+            <div className="flex flex-col gap-2 rounded-xl border border-border p-3" role="group" aria-label="What to do with the unpaid rest">
+              <p className="text-sm font-medium">
+                {formatCurrency(restShort)} not paid. What should happen to it?
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  type="button"
+                  variant={restAsDiscount ? "outline" : "default"}
+                  className="h-auto min-h-11 whitespace-normal py-2 text-xs"
+                  aria-pressed={!restAsDiscount}
+                  onClick={() => setRestAsDiscount(false)}
+                >
+                  Keep it due
+                </Button>
+                <Button
+                  type="button"
+                  variant={restAsDiscount ? "default" : "outline"}
+                  className="h-auto min-h-11 whitespace-normal py-2 text-xs"
+                  aria-pressed={restAsDiscount}
+                  onClick={() => setRestAsDiscount(true)}
+                >
+                  Give as discount and close the bill
+                </Button>
+              </div>
+              {restAsDiscount && (
+                <p className="text-xs text-muted-foreground" role="status">
+                  {formatCurrency(restShort)} is added to the bill&apos;s discount and the bill is settled.
                 </p>
               )}
             </div>
@@ -842,12 +892,14 @@ function CounterCheckoutPanel({
 
         <Button
           className="h-12 text-base"
-          disabled={checkout.isPending || !bill || repricing || !plan.valid}
+          disabled={checkout.isPending || !bill || repricing || !payable}
           onClick={handleCheckout}
         >
           {checkout.isPending
             ? "Processing…"
-            : plan.partial
+            : restDiscount > 0
+              ? `Complete payment · ${formatCurrency(restDiscount)} discount`
+              : plan.partial
               ? partialLabel
               : plan.change > 0
                 ? `Complete payment · change ${formatCurrency(plan.change)}`

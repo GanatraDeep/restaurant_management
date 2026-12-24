@@ -5,6 +5,7 @@ import {
   discountPercentOf,
   manualDiscountEntry,
   settlePayments,
+  withRestAsDiscount,
 } from './settlement';
 
 const line = (price: number, qty = 1, tax = 0) =>
@@ -247,5 +248,36 @@ describe('settlePayments', () => {
       ],
     });
     expect(s.fullyPaid).toBe(true);
+  });
+});
+
+describe('withRestAsDiscount', () => {
+  it('adds the unpaid rest to the discount and shrinks the tax with it', () => {
+    // ₹980 bill (5% GST inclusive: tax 46.67), ₹798.74 paid, ₹181.26 written off.
+    const r = withRestAsDiscount(
+      { subtotal: 980, discountAmount: 0, taxAmount: 46.67, totalDue: 980 },
+      181.26,
+    );
+    expect(r).toEqual({
+      discountAmount: 181.26,
+      taxAmount: 38.04,
+      totalAmount: 798.74,
+      discountType: 'FIXED',
+      discountValue: 181.26,
+    });
+  });
+
+  it('adds to a discount already on the bill', () => {
+    const r = withRestAsDiscount(
+      { subtotal: 200, discountAmount: 20, taxAmount: 8.57, totalDue: 180 },
+      30,
+    );
+    expect(r.discountAmount).toBe(50);
+    expect(r.totalAmount).toBe(150);
+  });
+
+  it('closes a bill with nothing left to pay when the whole rest is written off', () => {
+    const s = settlePayments({ balance: 0, payments: [] });
+    expect(s).toMatchObject({ fullyPaid: true, paidNow: 0 });
   });
 });

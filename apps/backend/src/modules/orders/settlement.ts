@@ -85,6 +85,36 @@ export function computeBill(input: BillInput): Bill {
   };
 }
 
+/**
+ * A bill closed short: `amount` (what was not paid) is added to its discount.
+ * Prices include tax, so the tax breakup shrinks with the discounted goods,
+ * as computeBill does for any other discount.
+ */
+export function withRestAsDiscount(
+  bill: {
+    subtotal: number;
+    discountAmount: number;
+    taxAmount: number;
+    totalDue: number;
+  },
+  amount: number,
+) {
+  const rest = round2(Math.max(amount, 0));
+  const goods = round2(bill.subtotal - bill.discountAmount);
+  const discountAmount = round2(bill.discountAmount + rest);
+  const taxAmount =
+    goods > 0
+      ? round2((bill.taxAmount * Math.max(goods - rest, 0)) / goods)
+      : bill.taxAmount;
+  return {
+    discountAmount,
+    taxAmount,
+    totalAmount: round2(Math.max(bill.totalDue - rest, 0)),
+    discountType: 'FIXED' as const,
+    discountValue: discountAmount,
+  };
+}
+
 /** The percentage equivalent of a currency discount, to 2 decimals. */
 export function discountPercentOf(
   subtotal: number,
