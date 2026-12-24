@@ -1,7 +1,8 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Download, Printer } from "lucide-react";
+import { Download, Printer, Store } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -114,6 +115,9 @@ export default function ReportsPage() {
       <div className="print:hidden">
         <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-[32px]">Reports</h1>
         <p className="text-sm text-muted-foreground">Filter by date, print, export to Excel, PDF or CSV, or email on a schedule</p>
+        <Link href="/reports/food-apps" className="mt-2 inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline">
+          <Store className="h-4 w-4" /> Food app payouts: commission, expected vs received, adjustments
+        </Link>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[220px_1fr] print:block">

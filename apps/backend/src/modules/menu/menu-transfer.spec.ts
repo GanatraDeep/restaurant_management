@@ -341,3 +341,82 @@ describe('menu variants', () => {
     ]);
   });
 });
+
+describe('food-app price columns', () => {
+  it('adds a column per app and reads it back', async () => {
+    const buf = await buildMenuWorkbook(
+      [
+        {
+          category: 'Starters',
+          name: 'Paneer Tikka',
+          price: 250,
+          appPrices: { Zomato: { price: 289, isAvailable: true } },
+        },
+        {
+          category: 'Drinks',
+          name: 'Water',
+          price: 20,
+          appPrices: {
+            Zomato: { price: null, isAvailable: false },
+            Swiggy: { price: null, isAvailable: false },
+          },
+        },
+      ],
+      { restaurantName: 'T', apps: ['Zomato', 'Swiggy'] },
+    );
+    const { rows, errors, appColumns } = await parseMenuFile(buf, 'menu.xlsx', [
+      'Zomato',
+      'Swiggy',
+    ]);
+    expect(errors).toEqual([]);
+    expect(appColumns).toEqual(['Zomato', 'Swiggy']);
+    expect(rows[0].appPrices).toEqual({
+      Zomato: { price: 289, isAvailable: true },
+    });
+    expect(rows[1].appPrices).toEqual({
+      Zomato: { price: null, isAvailable: false },
+      Swiggy: { price: null, isAvailable: false },
+    });
+  });
+
+  it('reads markups, Menu and No, and flags nonsense', async () => {
+    const buf = await sheet([
+      ['Category', 'Item name', 'Price', 'Zomato price', 'Swiggy'],
+      ['Mains', 'Dal', 200, '+15%', 'menu'],
+      ['Mains', 'Rice', 100, 'No', ''],
+      ['Mains', 'Roti', 30, 'cheap', 35],
+    ]);
+    const { rows, errors } = await parseMenuFile(buf, 'x.xlsx', [
+      'Zomato',
+      'Swiggy',
+    ]);
+    expect(rows[0].appPrices).toEqual({
+      Zomato: { price: 230, isAvailable: true },
+      Swiggy: { price: null, isAvailable: true },
+    });
+    expect(rows[1].appPrices).toEqual({
+      Zomato: { price: null, isAvailable: false },
+    });
+    expect(errors).toHaveLength(1);
+    expect(errors[0].message).toMatch(/Zomato price/);
+  });
+
+  it('keeps app prices out of the item fields', () => {
+    const plan = planMenuImport(
+      [
+        {
+          row: 2,
+          category: 'Mains',
+          name: 'Dal',
+          price: 200,
+          appPrices: { Zomato: { price: 230, isAvailable: true } },
+        },
+      ],
+      { categories: [], stations: [], items: [] },
+    );
+    expect(plan.creates[0].data).not.toHaveProperty('appPrices');
+    expect(plan.creates[0].appPrices).toEqual({
+      Zomato: { price: 230, isAvailable: true },
+    });
+  });
+});

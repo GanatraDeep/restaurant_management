@@ -27,3 +27,4 @@ export * from "./releases";
 export * from "./webhooks";
 export * from "./loyalty";
 export * from "./storefront";
+export * from "./manual-aggregators";

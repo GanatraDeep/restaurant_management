@@ -27,6 +27,8 @@ export interface RestaurantTable {
   qrToken: string | null;
   /** Floor colour (Blank / Running / Running KOT / Printed / Paid …). */
   display?: import("@/lib/table-colors").TableDisplay;
+  /** Running bill of the table's open order(s), items so far; null when none. */
+  runningTotal?: number | null;
   assignedWaiter: { id: string; name: string } | null;
 }
 

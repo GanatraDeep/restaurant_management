@@ -26,6 +26,7 @@ export const REPORT_CATALOG = [
   { key: 'slow-movers', title: 'Slow movers', group: 'Sales' },
   { key: 'payment-methods', title: 'Payment methods', group: 'Sales' },
   { key: 'discounts', title: 'Discounts & coupons', group: 'Sales' },
+  { key: 'food-apps', title: 'Food apps (aggregators)', group: 'Sales' },
   { key: 'tax', title: 'Tax (GST) summary', group: 'Tax' },
   { key: 'sales-by-hour', title: 'Sales by hour', group: 'Analytics' },
   { key: 'peak-hours', title: 'Peak hours', group: 'Analytics' },
@@ -375,6 +376,70 @@ export class ReportsService {
             r.method,
             r._count._all,
             round2(Number(r._sum.amount ?? 0)),
+          ]),
+        );
+      }
+
+      case 'food-apps': {
+        // Food-app orders entered by hand: what each app kept and should pay.
+        const orders = await this.prisma.order.findMany({
+          where: {
+            branchId,
+            status: 'PAID',
+            billedAt: range,
+            aggregatorAccountId: { not: null },
+          },
+          select: {
+            totalAmount: true,
+            tipAmount: true,
+            aggCommission: true,
+            aggCommissionTax: true,
+            aggFee: true,
+            aggTaxRetained: true,
+            aggExpectedPayout: true,
+            aggregatorAccount: { select: { name: true } },
+            aggAdjustments: { select: { amount: true } },
+          },
+        });
+        const byApp = new Map<string, number[]>();
+        for (const o of orders) {
+          const k = o.aggregatorAccount?.name ?? 'Food app';
+          const r = byApp.get(k) ?? [0, 0, 0, 0, 0, 0, 0];
+          const adj = o.aggAdjustments.reduce(
+            (sum, a) => sum + Number(a.amount),
+            0,
+          );
+          const add = [
+            1,
+            Number(o.totalAmount) - Number(o.tipAmount),
+            Number(o.aggTaxRetained ?? 0),
+            Number(o.aggCommission ?? 0) + Number(o.aggCommissionTax ?? 0),
+            Number(o.aggFee ?? 0),
+            Number(o.aggExpectedPayout ?? 0),
+            adj,
+          ];
+          byApp.set(
+            k,
+            r.map((v, i) => v + add[i]),
+          );
+        }
+        return out(
+          [
+            'App',
+            'Orders',
+            'Invoice value',
+            'GST paid by app',
+            'Commission + GST',
+            'Fees',
+            'Expected payout',
+            'Adjustments',
+            'Net payout',
+          ],
+          [...byApp.entries()].map(([k, r]) => [
+            k,
+            r[0],
+            ...r.slice(1).map(round2),
+            round2(r[5] + r[6]),
           ]),
         );
       }

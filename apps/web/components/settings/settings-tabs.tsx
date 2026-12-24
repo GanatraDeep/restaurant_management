@@ -28,6 +28,7 @@ const TABS: SettingsTab[] = [
   { label: "API Keys", href: "/settings/api-keys" },
   { label: "Security", href: "/settings/security" },
   { label: "Webhooks", href: "/settings/webhooks", permission: "settings.manage" },
+  { label: "Food apps", href: "/settings/food-apps", permission: "settings.manage" },
   { label: "Zomato & Swiggy", href: "/settings/aggregators", permission: "settings.manage" },
   { label: "WhatsApp", href: "/settings/whatsapp", permission: "settings.manage" },
   { label: "Billing", href: "/settings/billing", permission: "settings.manage" },

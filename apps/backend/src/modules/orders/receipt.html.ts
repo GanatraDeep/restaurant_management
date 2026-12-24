@@ -16,7 +16,11 @@
 import QRCode from 'qrcode';
 import { qrSvg } from '../verifactu/verifactu.qr';
 import { kotDateTime } from './kot.html';
-import type { ReceiptVerifactu } from './escpos-receipt';
+import {
+  paidLabel,
+  type ReceiptApp,
+  type ReceiptVerifactu,
+} from './escpos-receipt';
 import {
   resolveTaxIdLabel,
   resolveTaxLabel,
@@ -43,6 +47,8 @@ export function esc(value: string | number | null | undefined): string {
 }
 
 export interface ReceiptOrder {
+  /** A food-app order entered by hand (see escpos-receipt.ts ReceiptApp). */
+  app?: ReceiptApp | null;
   /** Spain VERI*FACTU invoice QR, printed on a paid receipt. */
   verifactu?: ReceiptVerifactu | null;
   orderNumber: string;
@@ -210,8 +216,11 @@ export function buildReceiptHtml({
     timeZone,
   ).split(' ');
   const totalQty = order.items.reduce((n, i) => n + i.quantity, 0);
-  const service =
-    order.type === 'DINE_IN' || order.type === 'QR_ORDER'
+  const app = order.app ?? null;
+  const hide = !!app?.hidePrices;
+  const service = app
+    ? `${app.name}${app.ref ? ` #${app.ref}` : ''}`
+    : order.type === 'DINE_IN' || order.type === 'QR_ORDER'
       ? `Dine In${order.table ? `: ${order.table.label.replace(/^T(?=\d)/, '')}` : ''}`
       : order.type === 'DELIVERY'
         ? 'Delivery'
@@ -220,8 +229,9 @@ export function buildReceiptHtml({
   const due = order.isProvisional
     ? (order.balanceDue ?? order.totalAmount)
     : (order.balanceDue ?? 0);
+  // A food-app order is paid on the app: never a Scan & Pay QR.
   const upiLink =
-    upi?.vpa && due > 0
+    upi?.vpa && due > 0 && !app
       ? `upi://pay?pa=${encodeURIComponent(upi.vpa)}&pn=${encodeURIComponent(upi.payeeName.slice(0, 60))}&am=${due.toFixed(2)}&cu=INR&tn=${encodeURIComponent(`Bill ${order.orderNumber}`)}`
       : null;
   // Text-only printing (the Android Bluetooth app) drops the SVG; it reads the
@@ -255,11 +265,17 @@ export function buildReceiptHtml({
     })
     .join('');
 
+  const packingRows = order.items
+    .map(
+      (item) =>
+        `<tr><td>${esc(item.nameSnapshot)}${item.modifiers.map((m) => `<div class="sub">+ ${esc(m.nameSnapshot)}</div>`).join('')}</td><td class="q">${item.quantity}</td></tr>`,
+    )
+    .join('');
   const totalRows = receiptTotalRows(branch, order, money, taxLabel);
 
   const paymentRows = order.payments.flatMap((p) => {
     const rows = [
-      `<tr><td>Paid (${esc(p.method)})</td><td class="num">${money(p.amount)}</td></tr>`,
+      `<tr><td>${esc(paidLabel(p.method, app))}</td><td class="num">${money(p.amount)}</td></tr>`,
     ];
     if (p.tendered != null && p.changeGiven != null && p.changeGiven > 0) {
       rows.push(
@@ -329,7 +345,7 @@ export function buildReceiptHtml({
     if (/[?&]autoprint=1/.test(location.search)) window.addEventListener('load', function () { if (!document.body.hasAttribute('data-noprint')) window.print(); });
   </script>
   ${payQr ? `<div class="pay" data-escpos-qr="${esc(upiLink)}"><p class="scan">Scan &amp; Pay ${money(due)}</p>${payQr}</div>` : ''}
-  <p class="doc">${taxIdValue ? 'TAX INVOICE' : 'RETAIL INVOICE'}</p>
+  <p class="doc">${hide ? 'PACKING SLIP' : taxIdValue ? 'TAX INVOICE' : 'RETAIL INVOICE'}</p>
   <h1>${esc(restaurantName)}</h1>
   <p class="addr">
     ${branch.address ? esc(branch.address) : esc(branch.name)}
@@ -347,10 +363,19 @@ export function buildReceiptHtml({
   </table>
   <hr class="rule">
   <table class="items">
-    <thead><tr><th>Item</th><th class="q">Qty.</th><th class="r">Price</th><th class="r">Amount</th></tr></thead>
-    <tbody>${itemRows}</tbody>
+    ${
+      hide
+        ? `<thead><tr><th>Item</th><th class="q">Qty.</th></tr></thead>
+    <tbody>${packingRows}</tbody>`
+        : `<thead><tr><th>Item</th><th class="q">Qty.</th><th class="r">Price</th><th class="r">Amount</th></tr></thead>
+    <tbody>${itemRows}</tbody>`
+    }
   </table>
   <hr class="rule">
+  ${
+    hide && app
+      ? `<p class="center"><strong>Paid on ${esc(app.name)}</strong></p>`
+      : `
   <table class="totals">
     <tr><td>Total Qty: ${totalQty}</td><td class="r">${esc(subLabel)}</td><td class="r">${esc(subValue.replace(sym, ''))}</td></tr>
     ${totalRows
@@ -369,14 +394,16 @@ export function buildReceiptHtml({
       ? `<table class="totals">${paymentRows.join('')}</table>`
       : ''
   }
-  ${settlementRows}
+  ${settlementRows}`
+  }
   ${
     order.verifactu && !order.isProvisional
       ? `<hr class="rule"><div class="vf"><strong>Factura simplificada ${esc(order.verifactu.invoiceNumber)}</strong><div>${esc(order.verifactu.heading)}</div>${qrSvg(order.verifactu.url, '35mm')}<div>${esc(order.verifactu.legend)}</div><strong>${esc(order.verifactu.short)}</strong></div>`
       : ''
   }
+  ${app?.gstByApp && !hide && order.taxAmount > 0 ? `<p class="note">${esc(taxLabel)} on this order is paid by ${esc(app.name)} (section 9(5), CGST Act).</p>` : ''}
   <p class="footer">${esc(footer?.trim() || 'Thank you! Visit again.')}</p>
-  ${order.isProvisional ? '<p class="note">Bill only &mdash; not a receipt. Payment pending.</p>' : ''}
+  ${order.isProvisional && !app ? '<p class="note">Bill only &mdash; not a receipt. Payment pending.</p>' : ''}
 </body>
 </html>`;
 }

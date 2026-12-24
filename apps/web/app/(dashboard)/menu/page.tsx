@@ -1,5 +1,6 @@
 "use client";
 
+import { FoodAppMenusButton } from "@/components/food-apps/food-app-menus-button";
 import { EyeOff, Layers, Leaf, Pencil, Star, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -121,6 +122,7 @@ export default function MenuPage() {
         <div className="flex flex-wrap gap-2">
           {branchId && canManage && <AddOnsDialog branchId={branchId} />}
           {branchId && canManage && <StationsDialog branchId={branchId} />}
+          {branchId && canManage && <FoodAppMenusButton branchId={branchId} />}
           {branchId && <MenuTransferMenu branchId={branchId} canManage={canManage} />}
         </div>
       </div>

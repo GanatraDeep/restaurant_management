@@ -58,6 +58,11 @@ import { earnKind } from '../loyalty/loyalty-rules';
 import { itemVariants } from '../menu/menu-variants';
 import { finishKitchenTickets } from '../kds/finish-kitchen';
 import {
+  appSplitFields,
+  withAppPrice,
+  type PricedItem,
+} from '../manual-aggregators/split';
+import {
   AggregatorStatusService,
   KOT_TO_AGGREGATOR_STATUS,
 } from '../aggregators/aggregator-status.service';
@@ -116,6 +121,7 @@ export class OrdersService {
         payments: {
           select: { id: true, method: true, amount: true, createdAt: true },
         },
+        aggregatorAccount: { select: { id: true, name: true, color: true } },
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -130,6 +136,7 @@ export class OrdersService {
         items: { include: { modifiers: true, menuItem: true } },
         kots: { include: { items: true, station: true } },
         payments: true,
+        aggregatorAccount: { select: { id: true, name: true, color: true } },
       },
     });
     if (!order) throw new NotFoundException('Order not found');
@@ -162,6 +169,9 @@ export class OrdersService {
         payments: true,
         createdBy: { select: { name: true } },
         branch: { include: { restaurant: true } },
+        aggregatorAccount: {
+          select: { name: true, hideBillPrices: true, gstByAggregator: true },
+        },
       },
     });
     if (!order) throw new NotFoundException('Order not found');
@@ -315,7 +325,14 @@ export class OrdersService {
     // Switched off on the Menu page (sold out, seasonal). A marketplace order
     // was already taken by Zomato/Swiggy, so it isn't refused here.
     if (!options.aggregator) this.assertAvailable(menuItems);
-    const menuItemById = new Map(menuItems.map((m) => [m.id, m]));
+    // A food-app order punched in by hand: sold at the app's prices.
+    const app = dto.aggregatorAccountId
+      ? await this.appPricing(branchId, dto.aggregatorAccountId, menuItems)
+      : null;
+    if (app) dto = { ...dto, type: 'TAKEAWAY', tableId: undefined };
+    const menuItemById = new Map(
+      (app?.items ?? menuItems).map((m) => [m.id, m]),
+    );
     const taxMode = await this.getBranchTaxMode(branchId);
 
     const modifierIds = [...new Set(dto.items.flatMap((i) => i.modifierIds))];
@@ -462,6 +479,8 @@ export class OrdersService {
           notes: dto.notes,
           clientRequestId: options.clientRequestId,
           aggregator: options.aggregator,
+          aggregatorAccountId: app?.account.id,
+          aggregatorRef: app ? dto.aggregatorRef || null : undefined,
           payFirst: options.payFirst ?? false,
           ...(options.storefront
             ? {
@@ -632,7 +651,12 @@ export class OrdersService {
       );
     }
     this.assertAvailable(menuItems);
-    const menuItemById = new Map(menuItems.map((m) => [m.id, m]));
+    const app = order.aggregatorAccountId
+      ? await this.appPricing(branchId, order.aggregatorAccountId, menuItems)
+      : null;
+    const menuItemById = new Map(
+      (app?.items ?? menuItems).map((m) => [m.id, m]),
+    );
     const taxMode = await this.getBranchTaxMode(branchId);
 
     const modifierIds = [...new Set(items.flatMap((i) => i.modifierIds))];
@@ -752,7 +776,12 @@ export class OrdersService {
         ...(filters.channel ? { channel: filters.channel } : {}),
         ...(filters.type ? { type: filters.type as never } : {}),
       },
-      include: { table: true, customer: true, items: true },
+      include: {
+        table: true,
+        customer: true,
+        items: true,
+        aggregatorAccount: { select: { id: true, name: true, color: true } },
+      },
       orderBy: { createdAt: 'desc' },
       take: 200,
     });
@@ -1642,14 +1671,19 @@ export class OrdersService {
     );
     // Coupon / happy-hour discount, worked out on the bill's own subtotal and
     // added to any manual discount. A bad coupon code throws here, before
-    // anything is charged.
-    const auto = await this.marketing.resolveCheckoutDiscount(
-      branchId,
-      round2(lines.reduce((sum, l) => sum + l.lineTotal, 0)),
-      adj.couponCode,
-      new Date(),
-      this.discountContext(order, customerId),
-    );
+    // anything is charged. A food-app order is priced by the app: the
+    // restaurant's own offers never apply to it.
+    const auto: Awaited<
+      ReturnType<MarketingService['resolveCheckoutDiscount']>
+    > = order.aggregatorAccountId
+      ? { amount: 0 }
+      : await this.marketing.resolveCheckoutDiscount(
+          branchId,
+          round2(lines.reduce((sum, l) => sum + l.lineTotal, 0)),
+          adj.couponCode,
+          new Date(),
+          this.discountContext(order, customerId),
+        );
     const billInput = {
       lines,
       discountPercent: adj.discountPercent,
@@ -1658,9 +1692,10 @@ export class OrdersService {
       tip: adj.tipAmount,
       deliveryFee: Number(order.deliveryFee),
       // Zomato / Swiggy orders are priced and paid on the aggregator's side.
-      takeawayCharge: order.aggregator
-        ? 0
-        : await this.takeawayChargeFor(order.id, order.type, branch),
+      takeawayCharge:
+        order.aggregator || order.aggregatorAccountId
+          ? 0
+          : await this.takeawayChargeFor(order.id, order.type, branch),
     };
     // Points / a reward are checked against the program's rules (minimum,
     // balance, most of the bill they may pay for) on the discounted bill.
@@ -1886,6 +1921,26 @@ export class OrdersService {
       throw new ConflictException(
         'This order has not been accepted yet - accept it before taking payment',
       );
+    }
+
+    // Food-app orders are paid on the app: settled only as "Paid via app",
+    // and that method means nothing on any other bill.
+    const viaApp = dto.payments.some((p) => p.method === 'AGGREGATOR');
+    const app = order.aggregatorAccountId
+      ? await this.prisma.aggregatorAccount.findUniqueOrThrow({
+          where: { id: order.aggregatorAccountId },
+        })
+      : null;
+    if (app) {
+      if (
+        dto.giftCardCode ||
+        dto.payments.some((p) => p.method !== 'AGGREGATOR')
+      )
+        throw new BadRequestException(
+          `This is a ${app.name} order: it is paid on ${app.name}, not at the counter`,
+        );
+    } else if (viaApp) {
+      throw new BadRequestException('Paid via app is only for food-app orders');
     }
 
     const branch = await this.prisma.branch.findUniqueOrThrow({
@@ -2123,6 +2178,7 @@ export class OrdersService {
             billedAt: new Date(),
             loyaltyPointsEarned,
             payments: { create: paymentRows },
+            ...(app ? appSplitFields(bill, app) : {}),
           },
         });
         // Spain VERI*FACTU: the sale's fiscal record is written in this same transaction, so a sale
@@ -2443,6 +2499,10 @@ export class OrdersService {
     }
     this.assertNoPayments(target);
     this.assertNoPayments(source);
+    // A food-app order is priced and paid on its app.
+    if (target.aggregatorAccountId || source.aggregatorAccountId) {
+      throw new BadRequestException('Food-app orders cannot be merged');
+    }
 
     const updated = await this.prisma.$transaction(async (tx) => {
       await tx.orderItem.updateMany({
@@ -2500,6 +2560,42 @@ export class OrdersService {
       id: sourceOrderId,
     });
     return this.getOrder(branchId, updated.id);
+  }
+
+  /**
+   * A food app's prices for these items (its own price, or the normal one),
+   * refusing items switched off on that app.
+   */
+  private async appPricing<T extends { id: string; name: string } & PricedItem>(
+    branchId: string,
+    accountId: string,
+    items: T[],
+  ) {
+    const account = await this.prisma.aggregatorAccount.findFirst({
+      where: { id: accountId, branchId },
+    });
+    if (!account) throw new BadRequestException('Unknown food app');
+    if (!account.isActive)
+      throw new BadRequestException(`${account.name} is switched off`);
+    const rows = await this.prisma.aggregatorItemPrice.findMany({
+      where: {
+        aggregatorAccountId: accountId,
+        menuItemId: { in: items.map((i) => i.id) },
+      },
+    });
+    const byItem = new Map(rows.map((r) => [r.menuItemId, r]));
+    const off = items.filter((i) => byItem.get(i.id)?.isAvailable === false);
+    if (off.length)
+      throw new BadRequestException(
+        `Not on ${account.name}: ${off.map((i) => i.name).join(', ')}`,
+      );
+    return {
+      account,
+      items: items.map((i) => {
+        const p = byItem.get(i.id)?.price;
+        return withAppPrice(i, p == null ? null : Number(p));
+      }),
+    };
   }
 
   private buildLine(

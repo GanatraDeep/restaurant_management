@@ -4,6 +4,7 @@ import { Users } from "lucide-react";
 import { TileActions } from "@/components/tables/tile-actions";
 import { useState } from "react";
 import { ElapsedTimer } from "@/components/tables/elapsed-timer";
+import { formatCurrency } from "@/lib/format";
 import { ResponsiveTabs } from "@/components/ui/nav-picker";
 import { QueryError } from "@/components/ui/query-error";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -182,6 +183,12 @@ export function PosTablePicker({
                             />
                           )}
                         </span>
+                        {/* Running bill, as on Petpooja's table view. */}
+                        {occupied && table.runningTotal != null && (
+                          <span className="max-w-full truncate text-xs font-bold tabular-nums">
+                            {formatCurrency(table.runningTotal)}
+                          </span>
+                        )}
                       </button>
                       {occupied && (
                         <TileActions

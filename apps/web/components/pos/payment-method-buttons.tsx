@@ -6,6 +6,7 @@ import {
   CreditCard,
   Gift,
   QrCode,
+  Store,
   Undo2,
   Wallet,
   type LucideIcon,
@@ -21,6 +22,7 @@ const META: Record<string, { label: string; Icon: LucideIcon }> = {
   GIFT_CARD: { label: "Gift card", Icon: Gift },
   STORE_CREDIT: { label: "Store credit", Icon: Undo2 },
   OTHER: { label: "Other", Icon: Wallet },
+  AGGREGATOR: { label: "Food app", Icon: Store },
 };
 
 // One-tap payment method picker (replaces the dropdowns): big icon buttons

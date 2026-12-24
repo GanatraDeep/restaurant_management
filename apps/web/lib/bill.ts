@@ -151,6 +151,7 @@ const METHOD_LABELS: Record<string, string> = {
   GIFT_CARD: "Gift card",
   STORE_CREDIT: "Store credit",
   OTHER: "Other",
+  AGGREGATOR: "Paid via food app",
 };
 
 export function paymentMethodLabel(method: string): string {

@@ -68,7 +68,14 @@ export function RunningOrders({
                   <p className="flex items-center gap-1.5 whitespace-nowrap text-sm font-semibold text-foreground">
                     <Icon className="h-4 w-4 shrink-0" aria-hidden />
                     {token ? `Token ${token}` : `#${o.orderNumber.split("-").pop()}`}
-                    <span className="truncate font-normal text-muted-foreground">· {o.type === "DELIVERY" ? t("pos.delivery") : t("pos.takeaway")}</span>
+                    <span className="truncate font-normal text-muted-foreground">
+                      ·{" "}
+                      {o.aggregatorAccount
+                        ? `${o.aggregatorAccount.name}${o.aggregatorRef ? ` #${o.aggregatorRef}` : ""}`
+                        : o.type === "DELIVERY"
+                          ? t("pos.delivery")
+                          : t("pos.takeaway")}
+                    </span>
                   </p>
                   {(pending || online) && (
                     <p className="flex items-center gap-1 text-[11px] font-semibold text-amber-700 dark:text-amber-400">

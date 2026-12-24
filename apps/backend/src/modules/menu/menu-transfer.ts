@@ -217,9 +217,55 @@ export interface MenuRow {
   counterSlip?: boolean;
 }
 
+/**
+ * One food app's price for an item, read from its "<App> price" column:
+ * price null = the menu price; isAvailable false = not sold on that app.
+ */
+export interface AppPriceCell {
+  price: number | null;
+  isAvailable: boolean;
+}
+
 export interface ParsedRow extends MenuRow {
   /** Spreadsheet row number, for error messages. */
   row: number;
+  /** Food-app columns the row filled in, by app name (blank cells are left out). */
+  appPrices?: Record<string, AppPriceCell>;
+}
+
+/** The heading of a food app's price column. */
+export const appColumnHeader = (app: string) => `${app} price`;
+
+/**
+ * A food-app price cell: a price ("110"), a markup on the menu price
+ * ("+15%" or "15%"), "No" (not sold on the app) or "Menu" (the menu price).
+ * Blank = leave as it is (undefined).
+ */
+export function parseAppPriceCell(
+  text: string,
+  menuPrice: number,
+): AppPriceCell | undefined | { error: string } {
+  const v = text.trim().toLowerCase();
+  if (v === '') return undefined;
+  if (/^(n|no|off|false|not sold|unavailable|hidden|x|-)$/.test(v))
+    return { price: null, isAvailable: false };
+  if (/^(menu|same|menu price|default|yes|y|on)$/.test(v))
+    return { price: null, isAvailable: true };
+  if (v.includes('%')) {
+    const pct = Number(v.replace(/[%+\s]/g, ''));
+    if (!Number.isFinite(pct) || pct < -90 || pct > 300)
+      return { error: `"${text}" is not a markup like +15%` };
+    return {
+      price: Math.round(menuPrice * (1 + pct / 100) * 100) / 100,
+      isAvailable: true,
+    };
+  }
+  const n = parseNumber(text);
+  if (n === null || Number.isNaN(n) || n < 0 || n > 1_000_000)
+    return {
+      error: `"${text}" is not a price, a markup like +15%, Menu or No`,
+    };
+  return { price: Math.round(n * 100) / 100, isAvailable: true };
 }
 
 export interface RowError {
@@ -233,18 +279,35 @@ export interface RowError {
 
 const yesNo = (v: boolean | undefined) => (v === false ? 'No' : 'Yes');
 
+const APP_COLUMN_HELP =
+  'Price on this food app. Blank = the menu price (or, when updating, leave as it is). A price (e.g. 289), a markup on the menu price (e.g. +15%), Menu to go back to the menu price, or No if the item is not sold on this app.';
+
+/** Rows for export: the item plus its price on each food app, by app name. */
+export type ExportRow = MenuRow & {
+  appPrices?: Record<string, AppPriceCell>;
+};
+
 export async function buildMenuWorkbook(
-  rows: MenuRow[],
-  opts: { restaurantName: string; example?: boolean },
+  rows: ExportRow[],
+  opts: { restaurantName: string; example?: boolean; apps?: string[] },
 ): Promise<Buffer> {
+  const apps = opts.apps ?? [];
   const wb = new ExcelJS.Workbook();
   wb.creator = 'F Cartel';
   const ws = wb.addWorksheet('Menu');
-  ws.columns = MENU_COLUMNS.map((c) => ({
-    header: c.header,
-    key: c.key,
-    width: c.width,
-  }));
+  ws.columns = [
+    ...MENU_COLUMNS.map((c) => ({
+      header: c.header,
+      key: c.key as string,
+      width: c.width,
+    })),
+    // One price column per food app, after the fixed ones.
+    ...apps.map((a, i) => ({
+      header: appColumnHeader(a),
+      key: `app${i}`,
+      width: Math.max(12, appColumnHeader(a).length + 2),
+    })),
+  ];
   const head = ws.getRow(1);
   head.font = { bold: true, color: { argb: 'FFFFFFFF' } };
   head.eachCell((cell, i) => {
@@ -252,9 +315,12 @@ export async function buildMenuWorkbook(
     cell.fill = {
       type: 'pattern',
       pattern: 'solid',
-      fgColor: { argb: col.required ? 'FFC0283A' : 'FF444444' },
+      // Food-app columns in blue, so they stand apart from the menu's own.
+      fgColor: {
+        argb: col ? (col.required ? 'FFC0283A' : 'FF444444') : 'FF1C5FA8',
+      },
     };
-    cell.note = col.help;
+    cell.note = col ? col.help : APP_COLUMN_HELP;
   });
   ws.views = [{ state: 'frozen', ySplit: 1 }];
 
@@ -319,8 +385,25 @@ export async function buildMenuWorkbook(
         },
       ]
     : rows;
+  const appCell = (c: AppPriceCell | undefined) =>
+    !c ? null : !c.isAvailable ? 'No' : c.price;
   for (const r of sample) {
+    const own = (r as ExportRow).appPrices ?? {};
+    // The template shows the markup idea on the first app.
+    const appCells = Object.fromEntries(
+      apps.map((a, i) => [
+        `app${i}`,
+        opts.example
+          ? i === 0
+            ? r.sendToKitchen === false
+              ? 'No'
+              : '+15%'
+            : null
+          : appCell(own[a]),
+      ]),
+    );
     ws.addRow({
+      ...appCells,
       category: safeCell(r.category),
       name: safeCell(r.name),
       price: r.price,
@@ -377,6 +460,9 @@ export async function buildMenuWorkbook(
   help.getRow(1).font = { bold: true };
   for (const c of MENU_COLUMNS) {
     help.addRow({ c: c.header, r: c.required ? 'Yes' : '', h: c.help });
+  }
+  for (const a of apps) {
+    help.addRow({ c: appColumnHeader(a), r: '', h: APP_COLUMN_HELP });
   }
   help.addRow({});
   for (const line of [
@@ -437,25 +523,40 @@ function parseSpice(s: string): SpiceLevel | null | undefined {
 export async function parseMenuFile(
   buf: Buffer,
   fileName: string,
-): Promise<{ rows: ParsedRow[]; errors: RowError[] }> {
+  /** The branch's food apps: "<App> price" (or just "<App>") columns are read. */
+  apps: string[] = [],
+): Promise<{ rows: ParsedRow[]; errors: RowError[]; appColumns: string[] }> {
   const ws = await loadSheet(buf, fileName, 'Menu');
 
   // Find the heading row (the first row that names both Category and Item name)
   // so a title line or two above the table doesn't matter.
   let headRow = 0;
   const colOf = new Map<ColumnKey, number>();
+  const appCol = new Map<string, number>();
   for (let r = 1; r <= Math.min(10, ws.rowCount) && !headRow; r++) {
     const found = new Map<ColumnKey, number>();
+    const foundApps = new Map<string, number>();
     ws.getRow(r).eachCell((cell, c) => {
       const h = normHeading(cellText(cell.value));
       const col = MENU_COLUMNS.find(
         (m) => normHeading(m.header) === h || m.aliases.includes(h),
       );
-      if (col && !found.has(col.key)) found.set(col.key, c);
+      if (col && !found.has(col.key)) {
+        found.set(col.key, c);
+        return;
+      }
+      const app = apps.find(
+        (a) =>
+          normHeading(appColumnHeader(a)) === h ||
+          normHeading(a) === h ||
+          normHeading(`${a} rate`) === h,
+      );
+      if (app && !foundApps.has(app)) foundApps.set(app, c);
     });
     if (found.has('category') && found.has('name')) {
       headRow = r;
       found.forEach((v, k) => colOf.set(k, v));
+      foundApps.forEach((v, k) => appCol.set(k, v));
     }
   }
   if (!headRow) {
@@ -560,6 +661,20 @@ export async function parseMenuFile(
         `Spice level should be None, Mild, Medium, Hot or Extra hot, not "${get('spiceLevel')}"`,
       );
 
+    let appPrices: Record<string, AppPriceCell> | undefined;
+    for (const [app, c] of appCol) {
+      const cell = parseAppPriceCell(
+        cellText(row.getCell(c).value),
+        price ?? 0,
+      );
+      if (cell === undefined) continue;
+      if ('error' in cell) {
+        problems.push(`${appColumnHeader(app)}: ${cell.error}`);
+        continue;
+      }
+      (appPrices ??= {})[app] = cell;
+    }
+
     if (problems.length) {
       errors.push({ row: r, message: problems.join('; ') });
       continue;
@@ -585,6 +700,7 @@ export async function parseMenuFile(
       isFavorite: isFavorite ?? undefined,
       sendToKitchen: sendToKitchen ?? undefined,
       counterSlip: counterSlip ?? undefined,
+      ...(appPrices ? { appPrices } : {}),
     });
   }
 
@@ -605,6 +721,7 @@ export async function parseMenuFile(
   return {
     rows: rows.filter((r) => !dupRows.has(r.row)),
     errors: errors.sort((a, b) => a.row - b.row),
+    appColumns: [...appCol.keys()],
   };
 }
 
@@ -628,6 +745,7 @@ export interface ImportPlan {
     category: string;
     station?: string;
     data: ItemFields;
+    appPrices?: Record<string, AppPriceCell>;
   }[];
   updates: {
     row: number;
@@ -635,6 +753,7 @@ export interface ImportPlan {
     category: string;
     station?: string;
     data: Partial<ItemFields>;
+    appPrices?: Record<string, AppPriceCell>;
   }[];
 }
 
@@ -697,7 +816,7 @@ export function planMenuImport(
     }
     if (match && used.has(match.id)) match = undefined;
 
-    const { row, category, ...rest } = r;
+    const { row, category, appPrices, ...rest } = r;
     const station = rest.station ?? undefined;
     delete rest.station;
     const fields: ItemFields = rest;
@@ -707,9 +826,16 @@ export function planMenuImport(
       const data = Object.fromEntries(
         Object.entries(fields).filter(([, v]) => v !== undefined),
       ) as Partial<ItemFields>;
-      plan.updates.push({ row, id: match.id, category, station, data });
+      plan.updates.push({
+        row,
+        id: match.id,
+        category,
+        station,
+        data,
+        appPrices,
+      });
     } else {
-      plan.creates.push({ row, category, station, data: fields });
+      plan.creates.push({ row, category, station, data: fields, appPrices });
     }
   }
   return plan;

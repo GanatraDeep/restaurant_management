@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { QueryError } from "@/components/ui/query-error";
 import { PaymentMethodButtons } from "@/components/pos/payment-method-buttons";
+import { FoodAppCheckout } from "@/components/pos/food-app-checkout";
 import { CustomerPicker } from "@/components/pos/customer-picker";
 import { SendBillWhatsApp } from "@/components/orders/send-bill-whatsapp";
 import type { Customer } from "@/hooks/use-customers";
@@ -63,7 +64,24 @@ function useDebounced<T>(value: T, ms = 300): T {
   return debounced;
 }
 
-export function CheckoutPanel({
+type CheckoutPanelProps = {
+  order: CreatedOrder;
+  branchId: string | null;
+  initialCustomer?: Customer | null;
+  onDone: () => void;
+  /** Back to the order (items) without paying; defaults to onDone. */
+  onBack?: () => void;
+};
+
+/** Payment for an order: at the counter, or "paid via the app" for a food-app order. */
+export function CheckoutPanel(props: CheckoutPanelProps) {
+  if (props.order.aggregatorAccountId) {
+    return <FoodAppCheckout order={props.order} branchId={props.branchId} onDone={props.onDone} onBack={props.onBack} />;
+  }
+  return <CounterCheckoutPanel {...props} />;
+}
+
+function CounterCheckoutPanel({
   order: orderSnapshot,
   branchId,
   initialCustomer = null,

@@ -56,7 +56,26 @@ export interface ReceiptVerifactu {
   invoiceNumber: string;
 }
 
+/** A food-app order entered by hand (Zomato, Swiggy...). */
+export interface ReceiptApp {
+  name: string;
+  /** The app's own order id. */
+  ref: string | null;
+  /** Print as a packing slip: items and quantities, no prices. */
+  hidePrices: boolean;
+  /** The app collects and pays the bill's GST (section 9(5)). */
+  gstByApp: boolean;
+}
+
+/** "Paid (AGGREGATOR)" reads as "Paid via Zomato". */
+export function paidLabel(method: string, app?: ReceiptApp | null) {
+  return method === 'AGGREGATOR' && app
+    ? `Paid via ${app.name}`
+    : `Paid (${method})`;
+}
+
 export interface EscposReceiptOrder {
+  app?: ReceiptApp | null;
   /** Spain VERI*FACTU invoice QR, printed on a paid receipt. */
   verifactu?: ReceiptVerifactu | null;
   orderNumber: string;
@@ -158,12 +177,32 @@ export function buildReceiptEscPosJob({
   w.text(stamp(order.createdAt, { timeZone, locale }));
   w.text(`Order: #${order.orderNumber} - ${order.type.replace('_', ' ')}`);
   if (order.table) w.text(`Table: ${order.table.label}`);
+  if (order.app) {
+    w.text(`${order.app.name}${order.app.ref ? ` #${order.app.ref}` : ''}`, {
+      bold: true,
+      size: 'tall',
+    });
+  }
   if (order.customer) {
     w.text(
       `Guest: ${order.customer.name}${order.customer.phone ? ` - ${order.customer.phone}` : ''}`,
     );
   }
   w.rule();
+
+  // Packing slip for a food app: what is in the bag, no money.
+  if (order.app?.hidePrices) {
+    for (const item of order.items) {
+      w.row(item.nameSnapshot, `x${item.quantity}`, { bold: true });
+      for (const mod of item.modifiers) w.text(`  + ${mod.nameSnapshot}`);
+    }
+    w.rule();
+    w.text(`Paid on ${order.app.name}`, { align: 'center', bold: true });
+    return {
+      buffer: w.finish({ drawer: false }),
+      unsupportedChars: [...w.unsupported],
+    };
+  }
 
   for (const item of order.items) {
     w.text(item.nameSnapshot, { bold: true });
@@ -229,7 +268,7 @@ export function buildReceiptEscPosJob({
   if (order.payments.length > 0) {
     w.rule();
     for (const p of order.payments) {
-      w.row(`Paid (${p.method})`, money(p.amount));
+      w.row(paidLabel(p.method, order.app), money(p.amount));
       if (p.tendered != null && p.changeGiven != null && p.changeGiven > 0) {
         w.row(`  Received`, money(p.tendered));
         w.row(`  Change`, money(p.changeGiven));
@@ -254,9 +293,17 @@ export function buildReceiptEscPosJob({
     w.text(order.verifactu.short, { align: 'center', bold: true });
   }
 
+  if (order.app?.gstByApp && order.taxAmount > 0) {
+    w.rule();
+    w.text(`${taxLabel} on this order is paid by ${order.app.name}`, {
+      align: 'center',
+    });
+    w.text('(section 9(5), CGST Act)', { align: 'center' });
+  }
+
   w.rule();
   w.text(
-    order.isProvisional
+    order.isProvisional && !order.app
       ? 'Bill only - not a receipt. Payment pending.'
       : 'Thank you! Visit again.',
     { align: 'center' },

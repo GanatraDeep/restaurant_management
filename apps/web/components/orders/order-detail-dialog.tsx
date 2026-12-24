@@ -8,7 +8,7 @@ import { useState } from "react";
 import { StatusNote, useNoteToast } from "@/components/ui/status-note";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { AggregatorBadge, ChannelBadge, TypeBadge } from "@/components/orders/channel-badges";
+import { AggregatorBadge, ChannelBadge, FoodAppBadge, TypeBadge } from "@/components/orders/channel-badges";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CancelOrderDialog, useCanCancelOrders } from "@/components/orders/cancel-order-dialog";
@@ -78,6 +78,7 @@ export function OrderDetailDialog({
             {order ? `Order #${order.orderNumber}` : "Order details"}
             {order && <ChannelBadge channel={order.channel} />}
             {order && <AggregatorBadge aggregator={order.aggregator} />}
+            {order && <FoodAppBadge app={order.aggregatorAccount} appRef={order.aggregatorRef} />}
           </DialogTitle>
         </DialogHeader>
         <StatusNote note={note} onClear={clearNote} />

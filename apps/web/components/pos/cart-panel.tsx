@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { PaymentDetailsButton } from "@/components/orders/payment-details";
-import { ChefHat, ChevronLeft, CreditCard, Minus, Pencil, Plus, Printer, Save, ShoppingCart, Trash2, UserRound } from "lucide-react";
+import { ChefHat, ChevronLeft, CreditCard, Info, Minus, Pencil, Plus, Printer, Save, ShoppingCart, Store, Trash2, UserRound } from "lucide-react";
 import { Fragment, useEffect, useRef } from "react";
 import { ItemNote } from "@/components/order/item-note";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { CartLine } from "@/components/pos/cart-line";
 import type { OpenOrder } from "@/hooks/use-orders";
+import { FOOD_APP_DISCLAIMER, type FoodApp } from "@/hooks/use-food-apps";
 type SavedItem = NonNullable<OpenOrder["items"]>[number];
 import type { RestaurantTable } from "@/hooks/use-tables";
 import { api } from "@/lib/api";
@@ -145,6 +146,11 @@ export function CartPanel({
   scheduledFor,
   onScheduledForChange,
   takeawayCharge = 0,
+  apps = [],
+  app = null,
+  onAppChange,
+  appRef = "",
+  onAppRefChange,
 }: {
   lines: CartLine[];
   orderType: PosOrderType;
@@ -195,6 +201,14 @@ export function CartPanel({
   onScheduledForChange: (v: string) => void;
   /** Takeaway (packing) charge this bill will carry; 0 = none. */
   takeawayCharge?: number;
+  /** Food apps whose orders are punched in by hand (active ones). */
+  apps?: FoodApp[];
+  /** The food app this order is for (null = the restaurant's own order). */
+  app?: FoodApp | null;
+  onAppChange?: (id: string | null) => void;
+  /** The app's own order id, typed in from the app. */
+  appRef?: string;
+  onAppRefChange?: (v: string) => void;
 }) {
   const { t } = useI18n();
   const subtotal = subtotalOf(lines.map((l) => l.unitPrice * l.quantity));
@@ -206,7 +220,7 @@ export function CartPanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4">
-      <Tabs value={orderType} onValueChange={(v) => onOrderTypeChange(v as PosOrderType)}>
+      <Tabs value={app ? "" : orderType} onValueChange={(v) => onOrderTypeChange(v as PosOrderType)}>
         <TabsList className="w-full">
           <TabsTrigger value="DINE_IN" className="flex-1">
             {t("pos.dineIn")}
@@ -219,6 +233,31 @@ export function CartPanel({
           </TabsTrigger>
         </TabsList>
       </Tabs>
+      {apps.length > 0 && onAppChange && (!existingOrder || app) && (
+        <div className="-mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Food apps">
+          {apps.map((a) => {
+            const on = app?.id === a.id;
+            return (
+              <button
+                key={a.id}
+                type="button"
+                aria-pressed={on}
+                disabled={!!existingOrder && !on}
+                onClick={() => onAppChange(on ? null : a.id)}
+                className={
+                  on
+                    ? "flex h-8 items-center gap-1.5 rounded-lg border border-transparent px-2.5 text-xs font-semibold text-white"
+                    : "flex h-8 items-center gap-1.5 rounded-lg border border-border px-2.5 text-xs font-medium text-muted-foreground hover:bg-secondary hover:text-foreground"
+                }
+                style={on ? { background: a.color || "var(--primary)" } : undefined}
+              >
+                <Store className="h-3.5 w-3.5" />
+                {a.name}
+              </button>
+            );
+          })}
+        </div>
+      )}
 
       {onBackToTables && ((orderType === "DINE_IN" && tableId) || (orderType !== "DINE_IN" && existingOrder)) ? (
         <div className="flex items-center gap-2">
@@ -226,7 +265,9 @@ export function CartPanel({
             <ChevronLeft className="h-4 w-4" /> {t("pos.allTables")}
           </Button>
           <p className="min-w-0 flex-1 truncate text-right text-sm font-semibold text-foreground">
-            {orderType !== "DINE_IN"
+            {app
+              ? app.name
+              : orderType !== "DINE_IN"
               ? orderType === "DELIVERY"
                 ? t("pos.delivery")
                 : t("pos.takeaway")
@@ -295,7 +336,31 @@ export function CartPanel({
       )
       )}
 
-      {orderType !== "DINE_IN" && !existingOrder && onGuestChange && (
+      {app && (
+        <div className="flex flex-col gap-2 rounded-xl border border-border p-3">
+          <p className="flex items-start gap-1.5 text-xs text-muted-foreground">
+            <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" />
+            {FOOD_APP_DISCLAIMER}
+          </p>
+          {existingOrder ? (
+            existingOrder.aggregatorRef && (
+              <p className="text-sm font-medium">
+                {app.name} order #{existingOrder.aggregatorRef}
+              </p>
+            )
+          ) : (
+            <Input
+              placeholder={`${app.name} order ID (optional)`}
+              aria-label={`${app.name} order ID`}
+              value={appRef}
+              maxLength={60}
+              onChange={(e) => onAppRefChange?.(e.target.value)}
+            />
+          )}
+        </div>
+      )}
+
+      {!app && orderType !== "DINE_IN" && !existingOrder && onGuestChange && (
         <GuestFields
           branchId={branchId}
           guest={guest}
@@ -312,7 +377,7 @@ export function CartPanel({
         </p>
       )}
 
-      {orderType === "DELIVERY" && (
+      {!app && orderType === "DELIVERY" && (
         <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-2">
           <Input
             placeholder="Delivery address"
@@ -328,7 +393,7 @@ export function CartPanel({
         </div>
       )}
 
-      {orderType !== "DINE_IN" && (
+      {!app && orderType !== "DINE_IN" && (
         <label className="flex flex-col gap-1 text-xs text-muted-foreground">
           Schedule for later (optional)
           <Input
