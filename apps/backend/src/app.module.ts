@@ -14,6 +14,7 @@ import { MenuModule } from './modules/menu/menu.module';
 import { AttendanceModule } from './modules/attendance/attendance.module';
 import { DeliveryModule } from './modules/delivery/delivery.module';
 import { HrModule } from './modules/hr/hr.module';
+import { PayrollModule } from './modules/payroll/payroll.module';
 import { AccountingModule } from './modules/accounting/accounting.module';
 import { MarketingModule } from './modules/marketing/marketing.module';
 import { ReportsModule } from './modules/reports/reports.module';
@@ -71,6 +72,7 @@ import { ReleasesModule } from './modules/releases/releases.module';
     AttendanceModule,
     DeliveryModule,
     HrModule,
+    PayrollModule,
     AccountingModule,
     MarketingModule,
     ReportsModule,

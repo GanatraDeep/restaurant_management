@@ -126,6 +126,9 @@ model Branch {
   shifts                Shift[]
   leaveRequests         LeaveRequest[]
   payrollRuns           PayrollRun[]
+  employees             Employee[]
+  empPunches            EmpPunch[]
+  payRuns               PayRun[]
   expenses              Expense[]
   budgets               Budget[]
   bankTransactions      BankTransaction[]
@@ -372,6 +375,7 @@ model User {
   stockMovementsCreated StockMovement[] @relation("StockMovementCreatedBy")
   wasteLogsCreated      WasteLog[]      @relation("WasteLogCreatedBy")
   attendance            Attendance[]
+  employeeProfile       Employee?       @relation("EmployeeLogin")
   deliveriesDriven      Order[]         @relation("OrderDriver")
   shifts                Shift[]
   leaveRequests         LeaveRequest[]  @relation("LeaveRequester")
@@ -3504,4 +3508,228 @@ model BillPrintRequest {
 
   @@index([branchId, printedAt, createdAt])
   @@map("bill_print_requests")
+}
+
+// ---------------------------------------------------------------------------
+// Rasoi OS payroll: employees (with or without a login), punches, advances /
+// dues, and payroll runs for any date range with a full breakdown per person.
+// ---------------------------------------------------------------------------
+
+enum EmpPayType {
+  MONTHLY
+  DAILY
+  HOURLY
+}
+
+enum EmpPunchSource {
+  SELF
+  PIN
+  MANUAL
+}
+
+// A whole day off or away, on top of punches: decides payable days.
+enum EmpDayKind {
+  PAID_LEAVE
+  UNPAID_LEAVE
+  HOLIDAY
+  ABSENT
+}
+
+// Money between the restaurant and an employee outside the salary.
+// ADVANCE is recovered from payroll (RECOVERY rows are written by payroll);
+// BONUS / DUE / OTHER_EARNING are added to pay, FINE / OTHER_DEDUCTION taken off.
+enum EmpLedgerType {
+  ADVANCE
+  RECOVERY
+  BONUS
+  DUE
+  FINE
+  OTHER_EARNING
+  OTHER_DEDUCTION
+}
+
+enum PayRunStatus {
+  DRAFT
+  FINALIZED
+  PAID
+}
+
+model Employee {
+  id       String  @id @default(cuid())
+  branchId String
+  branch   Branch  @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  // Staff who also sign in can punch from their own phone.
+  userId   String? @unique
+  user     User?   @relation("EmployeeLogin", fields: [userId], references: [id], onDelete: SetNull)
+
+  code        String?
+  name        String
+  phone       String?
+  designation String?
+  joinedOn    DateTime? @db.Date
+  leftOn      DateTime? @db.Date
+  isActive    Boolean   @default(true)
+  // 4-6 digit PIN for the shared punch screen (bcrypt hash).
+  pinHash     String?
+
+  payType      EmpPayType @default(MONTHLY)
+  // MONTHLY: salary for a full month; DAILY: per day present; HOURLY: per hour.
+  rate         Decimal    @default(0) @db.Decimal(12, 2)
+  // Days a month's salary is spread over for a day's pay (0 = calendar days).
+  monthDays    Int        @default(0)
+  // Weekly offs, 0 = Sunday .. 6 = Saturday. Not counted as absent.
+  weeklyOffs   Int[]      @default([])
+  // Monthly staff: a working day with no punch and no leave is unpaid.
+  deductAbsent Boolean    @default(false)
+  shiftHours   Decimal    @default(9) @db.Decimal(5, 2)
+  // Per hour beyond shiftHours in a day (0 = no overtime).
+  overtimeRate Decimal    @default(0) @db.Decimal(12, 2)
+
+  pfEnabled          Boolean @default(false)
+  pfPercent          Decimal @default(12) @db.Decimal(5, 2)
+  pfEmployerPercent  Decimal @default(12) @db.Decimal(5, 2)
+  // PF wages capped at this a month (0 = no cap).
+  pfWageCap          Decimal @default(15000) @db.Decimal(12, 2)
+  esiEnabled         Boolean @default(false)
+  esiPercent         Decimal @default(0.75) @db.Decimal(5, 2)
+  esiEmployerPercent Decimal @default(3.25) @db.Decimal(5, 2)
+  tdsPercent         Decimal @default(0) @db.Decimal(5, 2)
+  // Fixed monthly amounts, pro-rated for shorter runs.
+  professionalTax    Decimal @default(0) @db.Decimal(12, 2)
+  insurance          Decimal @default(0) @db.Decimal(12, 2)
+
+  // Owner-defined allowances and deductions: [{name, kind, amount, percent}].
+  components Json @default("[]")
+
+  bankName    String?
+  bankAccount String?
+  ifsc        String?
+  upiId       String?
+  pan         String?
+  uan         String?
+  notes       String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  punches  EmpPunch[]
+  days     EmpDay[]
+  ledger   EmpLedger[]
+  payLines PayRunLine[]
+
+  @@index([branchId, isActive])
+  @@map("employees")
+}
+
+model EmpPunch {
+  id         String         @id @default(cuid())
+  branchId   String
+  branch     Branch         @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  employeeId String
+  employee   Employee       @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  inAt       DateTime
+  outAt      DateTime?
+  source     EmpPunchSource @default(SELF)
+  note       String?
+  editedById String?
+  createdAt  DateTime       @default(now())
+
+  @@index([branchId, inAt])
+  @@index([employeeId, inAt])
+  @@map("emp_punches")
+}
+
+model EmpDay {
+  id         String     @id @default(cuid())
+  employeeId String
+  employee   Employee   @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  date       DateTime   @db.Date
+  kind       EmpDayKind
+  note       String?
+
+  @@unique([employeeId, date])
+  @@map("emp_days")
+}
+
+model EmpLedger {
+  id          String        @id @default(cuid())
+  employeeId  String
+  employee    Employee      @relation(fields: [employeeId], references: [id], onDelete: Cascade)
+  date        DateTime      @db.Date
+  type        EmpLedgerType
+  amount      Decimal       @db.Decimal(12, 2)
+  note        String?
+  // ADVANCE: taken back this much per payroll (null = all at the next one).
+  installment Decimal?      @db.Decimal(12, 2)
+  // RECOVERY: the ADVANCE it pays back.
+  refId       String?
+  // The payroll run that paid / recovered it (null = still open).
+  runId       String?
+  run         PayRun?       @relation(fields: [runId], references: [id], onDelete: SetNull)
+  createdById String?
+  createdAt   DateTime      @default(now())
+
+  @@index([employeeId, date])
+  @@index([runId])
+  @@map("emp_ledger")
+}
+
+model PayRun {
+  id                String       @id @default(cuid())
+  branchId          String
+  branch            Branch       @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  name              String
+  periodStart       DateTime     @db.Date
+  periodEnd         DateTime     @db.Date
+  status            PayRunStatus @default(DRAFT)
+  totalGross        Decimal      @default(0) @db.Decimal(12, 2)
+  totalDeductions   Decimal      @default(0) @db.Decimal(12, 2)
+  totalNet          Decimal      @default(0) @db.Decimal(12, 2)
+  totalEmployerCost Decimal      @default(0) @db.Decimal(12, 2)
+  roundNet          Boolean      @default(true)
+  note              String?
+  createdById       String?
+  createdAt         DateTime     @default(now())
+  finalizedAt       DateTime?
+  paidAt            DateTime?
+  paidVia           String?
+
+  lines  PayRunLine[]
+  ledger EmpLedger[]
+
+  @@index([branchId, periodStart])
+  @@map("pay_runs")
+}
+
+model PayRunLine {
+  id         String   @id @default(cuid())
+  runId      String
+  run        PayRun   @relation(fields: [runId], references: [id], onDelete: Cascade)
+  employeeId String
+  employee   Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+
+  // Snapshot of how this person was paid, for the payslip.
+  payType        EmpPayType
+  rate           Decimal    @db.Decimal(12, 2)
+  periodDays     Int
+  payableDays    Decimal    @db.Decimal(6, 2)
+  presentDays    Int
+  hours          Decimal    @db.Decimal(8, 2)
+  overtimeHours  Decimal    @db.Decimal(8, 2)
+  gross          Decimal    @db.Decimal(12, 2)
+  deductions     Decimal    @db.Decimal(12, 2)
+  net            Decimal    @db.Decimal(12, 2)
+  employerCost   Decimal    @db.Decimal(12, 2)
+  // [{code, label, amount, note}] — every line of the payslip.
+  earnings       Json
+  deductionItems Json
+  employer       Json
+  // Days: {present, paidLeave, unpaidLeave, holiday, absent, weeklyOff}.
+  attendance     Json
+  // Owner's one-off changes on the draft: [{label, kind, amount}].
+  adjustments    Json       @default("[]")
+  warnings       String[]   @default([])
+
+  @@unique([runId, employeeId])
+  @@map("pay_run_lines")
 }

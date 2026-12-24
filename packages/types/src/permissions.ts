@@ -34,6 +34,7 @@ export const PERMISSIONS = [
   { key: "attendance.manage", label: "Manage Staff Attendance", category: "Staff" },
   { key: "delivery.manage", label: "Manage Deliveries", category: "Delivery" },
   { key: "staff.manage", label: "Manage Staff Schedules, Leave & Payroll", category: "Staff" },
+  { key: "payroll.manage", label: "Manage Salaries, Advances & Payroll", category: "Staff" },
   { key: "accounting.manage", label: "Manage Accounting", category: "Accounting" },
   { key: "marketing.manage", label: "Manage Coupons, Promotions & Campaigns", category: "Marketing" },
   { key: "operations.manage", label: "Manage Equipment & Documents", category: "Operations" },

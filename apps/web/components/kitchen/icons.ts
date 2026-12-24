@@ -13,6 +13,10 @@ import {
   UsersRound,
   UtensilsCrossed,
   Calculator,
+  Fingerprint,
+  IdCard,
+  CalendarCheck,
+  Wallet,
   Camera,
   ChefHat,
   ClipboardCheck,
@@ -62,6 +66,11 @@ export const SECTION_ICONS: Record<string, LucideIcon> = {
   loyalty: Sparkles,
   stock: Package,
   reports: BarChart3,
+  // Staff & payroll
+  punch: Fingerprint,
+  people: IdCard,
+  attendance: CalendarCheck,
+  payroll: Wallet,
 };
 
 /** Each section's colour (the draft's pastel families), as text and soft-background classes. */
@@ -96,4 +105,8 @@ export const SECTION_COLOR: Record<string, { text: string; soft: string }> = {
   loyalty: { text: "text-[#9a6f14] dark:text-[#f2cd7a]", soft: "bg-[#FBF0DC] dark:bg-[#3a2e14]" },
   stock: { text: "text-[#655a9c] dark:text-[#bdb3ee]", soft: "bg-[#EEECF8] dark:bg-[#26233d]" },
   reports: { text: "text-[#2f7139] dark:text-[#8fd49a]", soft: "bg-[#E7F3E8] dark:bg-[#17301b]" },
+  punch: { text: "text-[#2f7169] dark:text-[#8fd6cd]", soft: "bg-[#E4F2F0] dark:bg-[#132e2b]" },
+  people: { text: "text-[#3b6a8f] dark:text-[#a5c8e6]", soft: "bg-[#E8F0F6] dark:bg-[#17283a]" },
+  attendance: { text: "text-[#3b7f55] dark:text-[#93dbad]", soft: "bg-[#E3F3E8] dark:bg-[#15301f]" },
+  payroll: { text: "text-[#8B6508] dark:text-[#f2cd7a]", soft: "bg-[#FBF0DC] dark:bg-[#3a2e14]" },
 };

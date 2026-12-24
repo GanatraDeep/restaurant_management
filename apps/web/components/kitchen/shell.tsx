@@ -23,11 +23,11 @@ import { useI18n } from "@/lib/i18n/context";
 import { ltext } from "@/lib/sop";
 import { cn } from "@/lib/utils";
 
-type NavGroup = "kitchen" | "pos" | "app";
+type NavGroup = "kitchen" | "pos" | "staff" | "app";
 
 interface ShellNavItem {
   key: string;
-  /** Kitchen SOPs, the POS, or both (settings / admin). */
+  /** Kitchen SOPs, the POS, staff & payroll, or all (settings / admin). */
   group: NavGroup;
   href: string;
   label: LText;
@@ -70,6 +70,10 @@ export const SHELL_NAV: ShellNavItem[] = [
   { key: "stock", group: "pos", href: "/inventory", label: { en: "Stock", hi: "स्टॉक" }, short: "STOCK", permission: "inventory.manage" },
   { key: "sales", group: "pos", href: "/dashboard", label: { en: "Sales Dashboard", hi: "सेल्स डैशबोर्ड" }, short: "SALES", permission: "dashboard.sales.view" },
   { key: "reports", group: "pos", href: "/reports", label: { en: "Reports", hi: "रिपोर्ट" }, short: "REPORTS", permission: "reports.access" },
+  { key: "punch", group: "staff", href: "/staff/punch", label: { en: "Punch In / Out", hi: "पंच इन / आउट" }, short: "PUNCH" },
+  { key: "people", group: "staff", href: "/staff/people", label: { en: "Staff & Pay", hi: "स्टाफ और वेतन" }, short: "STAFF", permission: "payroll.manage" },
+  { key: "attendance", group: "staff", href: "/staff/attendance", label: { en: "Attendance", hi: "हाज़िरी" }, short: "ATTEND", permission: "payroll.manage" },
+  { key: "payroll", group: "staff", href: "/staff/payroll", label: { en: "Payroll & Payslips", hi: "पेरोल और पे-स्लिप" }, short: "PAYROLL", permission: "payroll.manage", match: ["/staff/payslip"] },
   { key: "settings", group: "app", href: "/settings", label: { en: "Settings", hi: "सेटिंग्स" }, short: "SETTINGS", permission: "settings.manage" },
   { key: "admin", group: "app", href: "/admin", label: { en: "Admin console", hi: "एडमिन" }, short: "ADMIN", superAdmin: true },
 ];
@@ -77,10 +81,14 @@ export const SHELL_NAV: ShellNavItem[] = [
 const GROUP_LABEL: Record<Exclude<NavGroup, "app">, LText> = {
   kitchen: { en: "Kitchen", hi: "किचन" },
   pos: { en: "POS & Sales", hi: "बिलिंग और बिक्री" },
+  staff: { en: "Staff & Payroll", hi: "स्टाफ और पेरोल" },
 };
 
 /** Routes the shell lets people open, with the permission each needs (route guard). */
-export const SHELL_ROUTES = SHELL_NAV.filter((n) => !n.superAdmin).map((n) => ({ href: n.href, permission: n.permission }));
+export const SHELL_ROUTES = [
+  ...SHELL_NAV.filter((n) => !n.superAdmin).map((n) => ({ href: n.href, permission: n.permission })),
+  { href: "/staff/payslip", permission: "payroll.manage" },
+];
 
 function isActive(item: ShellNavItem, path: string) {
   if (item.href === "/sop") return path === "/sop" || (/^\/sop\/[^/]+(\/edit)?$/.test(path) && !SHELL_NAV.some((n) => n.href !== "/sop" && path.startsWith(n.href)));
@@ -163,12 +171,20 @@ export function KitchenShell({ user, children }: { user: SessionUser; children: 
   const activeItem = items.find((n) => isActive(n, pathname));
   const kitchenItems = items.filter((n) => n.group === "kitchen");
   const posItems = items.filter((n) => n.group === "pos");
+  const staffItems = items.filter((n) => n.group === "staff");
   const appItems = items.filter((n) => n.group === "app");
+  const lists: Record<Exclude<NavGroup, "app">, ShellNavItem[]> = { kitchen: kitchenItems, pos: posItems, staff: staffItems };
   const group: Exclude<NavGroup, "app"> =
-    activeItem?.group === "pos" || (activeItem?.group === "app" && !kitchenItems.length) || (!activeItem && !kitchenItems.length) ? "pos" : "kitchen";
-  const wide = activeItem?.group === "pos";
-  const other = group === "pos" ? kitchenItems[0] : posItems[0];
-  const phoneItems = [...(group === "pos" ? posItems : kitchenItems), ...appItems];
+    activeItem?.group === "staff"
+      ? "staff"
+      : activeItem?.group === "pos" || (activeItem?.group === "app" && !kitchenItems.length) || (!activeItem && !kitchenItems.length)
+        ? "pos"
+        : "kitchen";
+  const wide = activeItem?.group === "pos" || activeItem?.href === "/staff/attendance" || activeItem?.href === "/staff/payroll";
+  // The phone bar shows the open group; these switch to the others.
+  const others = (["kitchen", "pos", "staff"] as const).filter((g) => g !== group && lists[g].length).map((g) => ({ g, item: lists[g][0] }));
+  const phoneItems = [...lists[group], ...appItems];
+  const groupCount = (["kitchen", "pos", "staff"] as const).filter((g) => lists[g].length).length;
 
   const railLink = (n: ShellNavItem) => {
     const active = isActive(n, pathname);
@@ -230,11 +246,11 @@ export function KitchenShell({ user, children }: { user: SessionUser; children: 
         <nav aria-label="Sections" className="hidden w-[220px] shrink-0 flex-col gap-0.5 border-r border-border px-2.5 py-4 lg:flex print:hidden">
           <div className="mb-3 px-1"><BranchSwitcher /></div>
           {/* The open group first, so the POS isn't below fourteen kitchen sections while billing. */}
-          {(group === "pos" ? (["pos", "kitchen"] as const) : (["kitchen", "pos"] as const)).map((g) => {
-            const list = g === "pos" ? posItems : kitchenItems;
+          {([group, ...(["kitchen", "pos", "staff"] as const).filter((g) => g !== group)] as const).map((g) => {
+            const list = lists[g];
             return list.length ? (
               <div key={g} className="flex flex-col gap-0.5">
-                {kitchenItems.length > 0 && posItems.length > 0 && groupHead(g)}
+                {groupCount > 1 && groupHead(g)}
                 {list.map(railLink)}
               </div>
             ) : null;
@@ -250,15 +266,16 @@ export function KitchenShell({ user, children }: { user: SessionUser; children: 
       <EntityDialogHost />
 
       <nav aria-label="Sections" className="fixed inset-x-0 bottom-0 z-40 flex justify-start gap-0.5 overflow-x-auto border-t border-border bg-background/[0.98] px-1 pb-[calc(0.6rem+env(safe-area-inset-bottom))] pt-2 backdrop-blur lg:hidden print:hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {other && (
+        {others.map(({ g, item }) => (
           <Link
-            href={other.href}
+            key={g}
+            href={item.href}
             className="flex min-w-[64px] shrink-0 flex-col items-center gap-1 border-r border-border px-1.5 py-1 font-mono text-[9.5px] font-bold tracking-wide text-primary"
           >
             <ArrowLeftRight className="h-5 w-5" aria-hidden />
-            {group === "pos" ? "KITCHEN" : "POS"}
+            {g === "pos" ? "POS" : g === "staff" ? "STAFF" : "KITCHEN"}
           </Link>
-        )}
+        ))}
         {phoneItems.map((n) => {
           const active = isActive(n, pathname);
           const badge = badges[n.key];

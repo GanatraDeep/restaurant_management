@@ -28,3 +28,4 @@ export * from "./sop";
 export * from "./webhooks";
 export * from "./loyalty";
 export * from "./storefront";
+export * from "./payroll";
