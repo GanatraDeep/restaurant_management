@@ -106,17 +106,21 @@ fi
 bold "Web server for $DOMAIN"
 listeners=$(ss -ltnpH "( sport = :80 or sport = :443 )" || true)
 # A fresh server with no web server at all: install nginx and certbot.
-if [ -z "$listeners" ]; then
+fresh_nginx=0
+if [ -z "$listeners" ] && ! command -v nginx >/dev/null; then
+  fresh_nginx=1
   echo "No web server on this server yet."
   confirm "Install nginx and certbot (apt-get)?" || die "Stopped. Rasoi OS is running on 127.0.0.1:$PORT."
   apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nginx certbot python3-certbot-nginx
-  rm -f /etc/nginx/sites-enabled/default
   systemctl enable --now nginx
-  systemctl reload nginx
   sleep 1
   listeners=$(ss -ltnpH "( sport = :80 or sport = :443 )" || true)
 fi
-if ! grep -q '"nginx"' <<<"$listeners"; then
+# nginx installed and running but with no site yet (e.g. the default site
+# was removed) also counts: our site below gives it its ports.
+nginx_idle=0
+[ -z "$listeners" ] && command -v nginx >/dev/null && systemctl is-active -q nginx && nginx_idle=1
+if [ "$nginx_idle" = 0 ] && ! grep -q '"nginx"' <<<"$listeners"; then
   warn "Ports 80/443 are not served by nginx on this host:"
   echo "${listeners:-  (nothing is listening)}"
   warn "Nothing was changed. Point $DOMAIN at http://127.0.0.1:$PORT in your web server by hand — README.md → 'Not using nginx'."
@@ -136,7 +140,9 @@ if [ -f "$SITE" ]; then
   echo "$SITE already exists — leaving it exactly as it is (it may hold certbot's HTTPS lines)."
 else
   ipv6=""
-  grep -q '\[::\]:80' <<<"$listeners" && ipv6="    listen [::]:80;"
+  # Listen on IPv6 too when this server has an IPv6 address, so a domain
+  # with an AAAA record (Let's Encrypt tries IPv6 first) still reaches us.
+  { grep -q '\[::\]:80' <<<"$listeners" || ip -6 addr show scope global 2>/dev/null | grep -q inet6; } && ipv6="    listen [::]:80;"
   rendered=$(sed -e "s/__SERVER_NAMES__/$NAMES/g" -e "s/__DOMAIN__/$DOMAIN/g" -e "s/__PORT__/$PORT/g" -e "s|__IPV6_LISTEN__|$ipv6|" nginx/rasoios.conf.template)
   echo "This adds ONE new file, $SITE, answering only for $NAMES:"
   echo "----------------------------------------------------------------"
@@ -145,11 +151,13 @@ else
   confirm "Add it and reload nginx (a graceful reload; other sites keep serving)?" || die "Stopped before touching nginx. Rasoi OS is running on 127.0.0.1:$PORT."
   printf '%s\n' "$rendered" > "$SITE"
   [ -n "$LINK" ] && ln -sf "$SITE" "$LINK"
+  # A fresh install's placeholder site ("Welcome to nginx") is not needed.
+  [ "$fresh_nginx" = 1 ] && rm -f /etc/nginx/sites-enabled/default
   if ! nginx -t; then
     rm -f "$SITE" ${LINK:+"$LINK"}
     die "nginx rejected the new site, so it was removed again — nginx was NOT reloaded and nothing else changed."
   fi
-  systemctl reload nginx 2>/dev/null || nginx -s reload
+  systemctl reload nginx 2>/dev/null || nginx -s reload || systemctl restart nginx
   echo "nginx reloaded with the new site."
 fi
 
