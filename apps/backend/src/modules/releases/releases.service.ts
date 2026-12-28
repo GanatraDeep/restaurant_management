@@ -1,3 +1,4 @@
+import { ProductUpdatesService } from './product-updates.service';
 import {
   BadRequestException,
   ConflictException,
@@ -11,7 +12,9 @@ import {
 import {
   releaseAnnounceSchema,
   RELEASE_TAG_RE,
+  type ProductUpdateDto,
   type ReleaseAnnounceDto,
+  type ReleaseDeployDto,
 } from '@nodedr-restaurant/types';
 import { notifySuperAdmins } from '../../common/notify-super-admins';
 import { NotificationsService } from '../../notifications/notifications.service';
@@ -39,6 +42,7 @@ export class ReleasesService implements OnModuleInit {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
+    private readonly updates: ProductUpdatesService,
   ) {}
 
   // A deploy replaces this very process: the new version records its own
@@ -65,6 +69,14 @@ export class ReleasesService implements OnModuleInit {
         },
         data: { status: 'DEPLOYED', deployedAt: new Date(), error: null },
       });
+    }
+    // The "What's new" note of the version now running goes out to restaurants.
+    if (RELEASE_TAG_RE.test(current)) {
+      await this.updates
+        .publishLive([current])
+        .catch((err) =>
+          this.logger.warn(`what's new not sent: ${String(err)}`),
+        );
     }
 
     const deploying = await this.prisma.appRelease.findMany({
@@ -105,6 +117,16 @@ export class ReleasesService implements OnModuleInit {
     const releases = await this.prisma.appRelease.findMany({
       orderBy: { createdAt: 'desc' },
       take: 50,
+      include: {
+        announcement: {
+          select: {
+            title: true,
+            body: true,
+            audience: true,
+            publishedAt: true,
+          },
+        },
+      },
     });
     return {
       currentVersion: currentVersion(),
@@ -174,7 +196,25 @@ export class ReleasesService implements OnModuleInit {
     });
   }
 
-  async deploy(id: string, userId: string) {
+  /**
+   * The "What's new" note for a version: saved now, sent to restaurants once
+   * the version is live (straight away if it already is).
+   */
+  async saveAnnouncement(id: string, userId: string, dto: ProductUpdateDto) {
+    const release = await this.prisma.appRelease.findUnique({ where: { id } });
+    if (!release) throw new NotFoundException('Release not found');
+    const note = await this.updates.saveForRelease(id, dto, userId);
+    if (release.tag === currentVersion()) await this.updates.publish(note.id);
+    return this.prisma.productUpdate.findUniqueOrThrow({
+      where: { id: note.id },
+    });
+  }
+
+  removeAnnouncement(id: string) {
+    return this.updates.removeForRelease(id);
+  }
+
+  async deploy(id: string, userId: string, dto: ReleaseDeployDto = {}) {
     if (!updaterConfigured()) {
       throw new ServiceUnavailableException(
         'This server has no updater, so it cannot deploy itself. See deploy/README.md.',
@@ -191,6 +231,9 @@ export class ReleasesService implements OnModuleInit {
     });
     if (busy)
       throw new ConflictException(`${busy.tag} is still being deployed`);
+    if (dto.announce) {
+      await this.updates.saveForRelease(id, dto.announce, userId);
+    }
 
     await this.prisma.appRelease.update({
       where: { id },

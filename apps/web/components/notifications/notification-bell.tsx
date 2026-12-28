@@ -117,6 +117,11 @@ export function NotificationBell() {
   const handleSelect = (notification: NotificationEntry) => {
     if (!notification.readAt) markRead.mutate(notification.id);
     // New F Cartel version announced by CI → the super admin's Releases page.
+    // An F Cartel update note: the What's new page.
+    if (notification.type === "product.update") {
+      router.push("/whats-new");
+      return;
+    }
     if (notification.type === "release.available") {
       router.push("/admin/releases");
       return;

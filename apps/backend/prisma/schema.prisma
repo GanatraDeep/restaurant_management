@@ -2871,6 +2871,46 @@ model AppRelease {
 
   @@index([createdAt])
   @@map("app_releases")
+
+  announcement ProductUpdate?
+}
+
+enum ProductUpdateAudience {
+  OWNERS // owners and administrators
+  EVERYONE // every staff login
+}
+
+// "What's new": a note to every restaurant about an update and how to use it,
+// written by a super admin when releasing (or later). Shown once per person
+// as a popup after it goes live, in the bell, and on the What's new page.
+model ProductUpdate {
+  id          String                @id @default(cuid())
+  releaseId   String?               @unique
+  release     AppRelease?           @relation(fields: [releaseId], references: [id], onDelete: SetNull)
+  title       String
+  body        String
+  audience    ProductUpdateAudience @default(OWNERS)
+  // Null until the release is live (then it goes out to restaurants).
+  publishedAt DateTime?
+  createdById String?
+  createdAt   DateTime              @default(now())
+  updatedAt   DateTime              @updatedAt
+
+  reads ProductUpdateRead[]
+
+  @@index([publishedAt])
+  @@map("product_updates")
+}
+
+model ProductUpdateRead {
+  updateId String
+  update   ProductUpdate @relation(fields: [updateId], references: [id], onDelete: Cascade)
+  userId   String
+  readAt   DateTime      @default(now())
+
+  @@id([updateId, userId])
+  @@index([userId])
+  @@map("product_update_reads")
 }
 
 // "Contact us to subscribe": while online payment isn't set up, a restaurant
