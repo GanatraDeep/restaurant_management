@@ -14,6 +14,7 @@ export const PERMISSIONS = [
   { key: "discounts.apply", label: "Apply Discounts", category: "Orders" },
   { key: "refunds.process", label: "Process Refunds", category: "Orders" },
   { key: "orders.delete", label: "Delete Past Transactions (admin password)", category: "Orders" },
+  { key: "orders.approve", label: "Approve Removed Items, ₹0 Bills & Big Discounts", category: "Orders" },
   { key: "bills.print", label: "Print Bills", category: "Orders" },
   { key: "tables.view", label: "View Floors & Tables (read-only)", category: "Tables" },
   { key: "tables.manage", label: "Manage Tables", category: "Tables" },
@@ -87,7 +88,7 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<StaffRole, PermissionKey[]> = {
   RESTAURANT_MANAGER: [
     "sales.view", "orders.create", "orders.edit", "orders.cancel", "orders.accept",
     "discounts.apply", "bills.print", "tables.manage", "tables.view", "menu.manage", "menu.view",
-    "inventory.manage", "reports.access", "kds.manage",
+    "inventory.manage", "reports.access", "kds.manage", "orders.approve",
     "reservations.manage", "customers.manage", "refunds.process",
     "attendance.manage", "delivery.manage", "staff.manage", "accounting.manage", "marketing.manage", "operations.manage",
   ],

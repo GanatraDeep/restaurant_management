@@ -192,6 +192,15 @@ export type KioskOrderDto = z.infer<typeof kioskOrderSchema>;
 
 // What a cashier may enter against a bill. Shared by the bill preview and
 // checkout so the figures on the printed bill are exactly what is charged.
+// A manager / owner approving, on the spot, something the restaurant's bill
+// controls hold back (removing a dish after its KOT, a ₹0 bill, a big
+// discount): who, and their PIN or password.
+export const billApprovalSchema = z.object({
+  userId: z.string().min(1),
+  secret: z.string().min(1).max(200),
+});
+export type BillApprovalDto = z.infer<typeof billApprovalSchema>;
+
 const billAdjustmentFields = {
   discountPercent: z.coerce.number().min(0).max(100).optional(),
   discountFlat: z.coerce.number().min(0).optional(),
@@ -232,6 +241,7 @@ export const checkoutSchema = z.object({
   // due after them is given as a discount (needs discounts.apply). Works on a
   // bill that already has part payments, whose figures are otherwise locked.
   restAsDiscount: z.boolean().optional(),
+  approval: billApprovalSchema.optional(),
   // One per checkout attempt; a repeat of the same key is answered with the
   // original result instead of charging again.
   requestId: z.string().min(8).max(64).optional(),
@@ -287,6 +297,7 @@ export type UpdateOrderDto = z.infer<typeof updateOrderSchema>;
 export const updateOrderItemSchema = z.object({
   quantity: z.number().int().min(1).max(999),
   reason: z.string().trim().max(200).optional(),
+  approval: billApprovalSchema.optional(),
 });
 export type UpdateOrderItemDto = z.infer<typeof updateOrderItemSchema>;
 
@@ -302,6 +313,7 @@ export const removeOrderItemSchema = z.object({
   // Removing the last item keeps the (unpaid) bill open at zero so a
   // replacement can be added to the same bill, instead of being refused.
   keepOpen: z.boolean().optional(),
+  approval: billApprovalSchema.optional(),
 });
 export type RemoveOrderItemDto = z.infer<typeof removeOrderItemSchema>;
 

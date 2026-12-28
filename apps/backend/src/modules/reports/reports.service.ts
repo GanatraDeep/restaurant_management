@@ -34,6 +34,11 @@ export const REPORT_CATALOG = [
   { key: 'customers', title: 'Top customers', group: 'Customers' },
   { key: 'retention', title: 'New vs returning customers', group: 'Customers' },
   { key: 'staff-sales', title: 'Staff sales', group: 'Staff' },
+  {
+    key: 'removed-items',
+    title: 'Removed items & bill changes',
+    group: 'Staff',
+  },
   { key: 'table-turnover', title: 'Table turnover', group: 'Operations' },
   { key: 'reservations', title: 'Reservations', group: 'Operations' },
   { key: 'delivery', title: 'Deliveries', group: 'Operations' },
@@ -44,6 +49,30 @@ export const REPORT_CATALOG = [
     group: 'Inventory',
   },
 ] as const;
+
+// Payment modes in the order owners read them (Petpooja's day summary).
+const PAYMENT_METHOD_ORDER = [
+  'CASH',
+  'CARD',
+  'UPI',
+  'WALLET',
+  'BANK_TRANSFER',
+  'GIFT_CARD',
+  'STORE_CREDIT',
+  'OTHER',
+  'AGGREGATOR',
+] as const;
+const PAYMENT_METHOD_LABEL: Record<string, string> = {
+  CASH: 'Cash',
+  CARD: 'Card',
+  UPI: 'UPI',
+  WALLET: 'Wallet',
+  BANK_TRANSFER: 'Bank transfer',
+  GIFT_CARD: 'Gift card',
+  STORE_CREDIT: 'Store credit',
+  OTHER: 'Other',
+  AGGREGATOR: 'Food apps',
+};
 
 // Reports that expose revenue / sales totals. They need the dedicated
 // dashboard.sales.view permission on top of reports.access, so granting
@@ -64,6 +93,7 @@ export const SALES_REPORT_KEYS: ReadonlySet<string> = new Set([
   'customers',
   'retention',
   'staff-sales',
+  'removed-items',
 ]);
 
 export function canViewReport(
@@ -164,12 +194,22 @@ export class ReportsService {
             tipAmount: true,
             taxAmount: true,
             discountAmount: true,
+            // How it was paid, like Petpooja's day summary. A part payment
+            // taken on an earlier day still counts on the day the bill closed,
+            // so each row's modes add up to its sales + tips.
+            payments: { select: { method: true, amount: true } },
           },
         });
-        const byDay = new Map<
-          string,
-          { n: number; sales: number; tax: number; disc: number; tips: number }
-        >();
+        type Row = {
+          n: number;
+          sales: number;
+          tax: number;
+          disc: number;
+          tips: number;
+          paid: Map<string, number>;
+        };
+        const byDay = new Map<string, Row>();
+        const used = new Set<string>(['CASH', 'CARD', 'UPI']);
         for (const o of orders) {
           const d = day.dateOf(o.billedAt!);
           const row = byDay.get(d) ?? {
@@ -178,14 +218,38 @@ export class ReportsService {
             tax: 0,
             disc: 0,
             tips: 0,
+            paid: new Map<string, number>(),
           };
           row.n++;
           row.sales += Number(o.totalAmount) - Number(o.tipAmount);
           row.tax += Number(o.taxAmount);
           row.disc += Number(o.discountAmount);
           row.tips += Number(o.tipAmount);
+          for (const p of o.payments) {
+            used.add(p.method);
+            row.paid.set(
+              p.method,
+              (row.paid.get(p.method) ?? 0) + Number(p.amount),
+            );
+          }
           byDay.set(d, row);
         }
+        const methods = PAYMENT_METHOD_ORDER.filter((m) => used.has(m));
+        const rows = [...byDay.entries()].sort();
+        const total = (pick: (r: Row) => number) =>
+          round2(rows.reduce((s, [, r]) => s + pick(r), 0));
+        const line = (
+          label: string,
+          get: (pick: (r: Row) => number) => number,
+        ) => [
+          label,
+          get((r) => r.n),
+          get((r) => r.sales),
+          get((r) => r.tax),
+          get((r) => r.disc),
+          get((r) => r.tips),
+          ...methods.map((m) => get((r) => r.paid.get(m) ?? 0)),
+        ];
         return out(
           [
             'Date',
@@ -194,17 +258,12 @@ export class ReportsService {
             'Tax included',
             'Discounts',
             'Tips',
+            ...methods.map((m) => PAYMENT_METHOD_LABEL[m] ?? m),
           ],
-          [...byDay.entries()]
-            .sort()
-            .map(([d, r]) => [
-              d,
-              r.n,
-              round2(r.sales),
-              round2(r.tax),
-              round2(r.disc),
-              round2(r.tips),
-            ]),
+          [
+            ...rows.map(([d, r]) => line(d, (pick) => round2(pick(r)))),
+            ...(rows.length > 1 ? [line('Total', total)] : []),
+          ],
         );
       }
 
@@ -373,7 +432,7 @@ export class ReportsService {
         return out(
           ['Method', 'Payments', 'Amount'],
           g.map((r) => [
-            r.method,
+            PAYMENT_METHOD_LABEL[r.method] ?? r.method,
             r._count._all,
             round2(Number(r._sum.amount ?? 0)),
           ]),
@@ -699,6 +758,109 @@ export class ReportsService {
               total ? round2((r.r.size / total) * 100) : 0,
             ];
           }),
+        );
+      }
+
+      case 'removed-items': {
+        // Dishes taken off or lowered on bills, approvals (₹0 bills, big
+        // discounts) and paid bills changed by the owner - from the audit log.
+        const ACTIONS: Record<string, string> = {
+          'order.item_removed': 'Removed',
+          'order.item_changed': 'Reduced',
+          'order.bill_approved': 'Bill approved',
+          'order.payment_changed': 'Payment changed',
+          'order.reopened': 'Paid bill reopened',
+        };
+        const logs = await this.prisma.auditLog.findMany({
+          where: {
+            action: { in: Object.keys(ACTIONS) },
+            entity: 'Order',
+            createdAt: range,
+          },
+          include: { user: { select: { name: true } } },
+          orderBy: { createdAt: 'asc' },
+          take: 5000,
+        });
+        const mine = new Set(
+          (
+            await this.prisma.order.findMany({
+              where: {
+                branchId,
+                id: {
+                  in: [
+                    ...new Set(logs.map((l) => l.entityId).filter(Boolean)),
+                  ] as string[],
+                },
+              },
+              select: { id: true },
+            })
+          ).map((o) => o.id),
+        );
+        const clock = new Intl.DateTimeFormat('en-GB', {
+          timeZone: tz,
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: false,
+        });
+        const rows: CsvValue[][] = [];
+        for (const l of logs) {
+          if (!l.entityId || !mine.has(l.entityId)) continue;
+          const m = (l.metadata ?? {}) as Record<string, unknown>;
+          const str = (v: unknown) => (typeof v === 'string' ? v : '');
+          const num = (v: unknown) => (v == null ? null : Number(v));
+          let what = str(m.item);
+          let qty: CsvValue = null;
+          let amount: CsvValue = null;
+          if (l.action === 'order.item_removed') {
+            qty = num(m.quantity);
+            amount = num(m.amount ?? m.lineTotal);
+          } else if (l.action === 'order.item_changed') {
+            qty = `${num(m.from)} → ${num(m.to)}`;
+            amount = num(m.amount);
+          } else if (l.action === 'order.bill_approved') {
+            what = Array.isArray(m.needs) ? m.needs.join('; ') : '';
+            amount = num(m.discount);
+          } else if (l.action === 'order.payment_changed') {
+            const fmt = (v: unknown) =>
+              Array.isArray(v)
+                ? v
+                    .map(
+                      (p: { method?: string; amount?: number }) =>
+                        `${PAYMENT_METHOD_LABEL[p.method ?? ''] ?? p.method} ${Number(p.amount).toFixed(2)}`,
+                    )
+                    .join(' + ')
+                : '';
+            what = `${fmt(m.from)} → ${fmt(m.to)}`;
+          } else if (l.action === 'order.reopened') {
+            amount = num(m.total);
+          }
+          rows.push([
+            `${day.dateOf(l.createdAt)} ${clock.format(l.createdAt)}`,
+            str(m.orderNumber),
+            ACTIONS[l.action],
+            what,
+            qty,
+            amount == null ? null : round2(Number(amount)),
+            l.user?.name ?? '',
+            str(m.approvedBy),
+            m.afterKot === true ? 'Yes' : m.afterKot === false ? 'No' : '',
+            str(m.reason),
+          ]);
+        }
+        return out(
+          [
+            'Time',
+            'Bill',
+            'What',
+            'Item / detail',
+            'Qty',
+            'Amount',
+            'By',
+            'Approved by',
+            'After KOT',
+            'Reason',
+          ],
+          rows,
         );
       }
 

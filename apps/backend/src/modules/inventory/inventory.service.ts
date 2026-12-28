@@ -305,8 +305,20 @@ export class InventoryService {
     lines: { menuItemId: string; quantity: number }[],
   ): Promise<{ skipped: StockPlan['skipped'] }> {
     if (lines.length === 0) return { skipped: [] };
+    // A paid bill the owner reopened had its stock put back then: only a
+    // deduction after that counts.
+    const reopened = await tx.order.findUnique({
+      where: { id: orderId },
+      select: { reopenedAt: true },
+    });
     const already = await tx.stockMovement.count({
-      where: { orderId, type: 'CONSUMPTION' },
+      where: {
+        orderId,
+        type: 'CONSUMPTION',
+        ...(reopened?.reopenedAt
+          ? { createdAt: { gt: reopened.reopenedAt } }
+          : {}),
+      },
     });
     if (already > 0) return { skipped: [] };
 

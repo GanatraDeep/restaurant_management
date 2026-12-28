@@ -174,6 +174,15 @@ export interface AppRelease {
   decidedAt: string | null;
   deployedAt: string | null;
   createdAt: string;
+  /** "What's new" note for restaurants; publishedAt = sent. */
+  announcement: ProductUpdateNote | null;
+}
+
+export interface ProductUpdateNote {
+  title: string;
+  body: string;
+  audience: "OWNERS" | "EVERYONE";
+  publishedAt: string | null;
 }
 
 export interface ReleasesOverview {
@@ -203,7 +212,20 @@ export function useReleaseActions() {
   const qc = useQueryClient();
   const done = () => qc.invalidateQueries({ queryKey: ["admin", "releases"] });
   return {
-    deploy: useMutation({ mutationFn: (id: string) => api.post(`/admin/releases/${id}/deploy`), onSettled: done }),
+    deploy: useMutation({
+      mutationFn: (v: { id: string; announce?: Omit<ProductUpdateNote, "publishedAt"> }) =>
+        api.post(`/admin/releases/${v.id}/deploy`, v.announce ? { announce: v.announce } : {}),
+      onSettled: done,
+    }),
+    announce: useMutation({
+      mutationFn: (v: { id: string; note: Omit<ProductUpdateNote, "publishedAt"> }) =>
+        api.post(`/admin/releases/${v.id}/announcement`, v.note),
+      onSettled: done,
+    }),
+    removeAnnouncement: useMutation({
+      mutationFn: (id: string) => api.delete(`/admin/releases/${id}/announcement`),
+      onSettled: done,
+    }),
     skip: useMutation({ mutationFn: (id: string) => api.post(`/admin/releases/${id}/skip`), onSettled: done }),
     add: useMutation({
       mutationFn: (dto: { tag: string; message?: string }) => api.post("/admin/releases", dto),

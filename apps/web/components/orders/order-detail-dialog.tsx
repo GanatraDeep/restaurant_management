@@ -14,6 +14,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { CancelOrderDialog, useCanCancelOrders } from "@/components/orders/cancel-order-dialog";
 import { EditBillDialog } from "@/components/orders/edit-bill-dialog";
 import { ReasonDialog } from "@/components/orders/reason-dialog";
+import { PaidBillActions } from "@/components/orders/paid-bill-actions";
 import { hasPermission, useCurrentUser } from "@/hooks/use-auth";
 import { useAcceptOrder, useOrder, useRejectOrder } from "@/hooks/use-orders";
 import { formatCurrency } from "@/lib/format";
@@ -48,6 +49,8 @@ export function OrderDetailDialog({
   const canEditRole = hasPermission(me?.user, "orders.edit");
   const canAnswer = hasPermission(me?.user, "orders.accept");
   const canPay = hasPermission(me?.user, "bills.print");
+  // Changing a settled bill is for the owner / administrator only.
+  const isOwner = ["OWNER", "ADMINISTRATOR"].includes(me?.user.roleName ?? "");
   const router = useRouter();
   const [cancelOpen, setCancelOpen] = useState(false);
   const [declineOpen, setDeclineOpen] = useState(false);
@@ -201,7 +204,7 @@ export function OrderDetailDialog({
                 {order.cancelReason ? `: ${order.cancelReason}` : ""}
               </p>
             )}
-            {order.status === "PAID" && (
+            {order.status === "PAID" && !isOwner && (
               <p className="rounded-lg bg-secondary/40 px-3 py-2 text-xs text-muted-foreground">
                 This bill is paid. To correct it, issue a refund from the Dashboard — paid bills are never edited in place.
               </p>
@@ -233,6 +236,16 @@ export function OrderDetailDialog({
                 </Button>
                 <SendBillWhatsApp orderId={order.id} branchId={branchId} phone={phone} className="h-10 flex-1" />
               </div>
+            )}
+            {order.status === "PAID" && isOwner && (
+              <PaidBillActions
+                branchId={branchId}
+                order={{ id: order.id, orderNumber: order.orderNumber, payments: order.payments ?? [] }}
+                onReopened={() => {
+                  onOpenChange(false);
+                  router.push(`/pos?orderId=${order.id}`);
+                }}
+              />
             )}
             {canCancel && (
               <div className="flex gap-2">

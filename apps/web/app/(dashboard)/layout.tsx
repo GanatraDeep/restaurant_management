@@ -7,6 +7,8 @@ import { AppShell } from "@/components/layout/app-shell";
 import { useCurrentUser } from "@/hooks/use-auth";
 import { BranchProvider, useBranch } from "@/hooks/use-branch";
 import { useKotAutoPrint } from "@/hooks/use-kot-auto-print";
+import { BillApprovalGate } from "@/components/orders/bill-approval-gate";
+import { WhatsNewPopup } from "@/components/updates/whats-new-popup";
 import { useRealtime } from "@/hooks/use-realtime";
 import { NAV_ITEMS } from "@/components/layout/nav-items";
 import { canOpen, firstAllowedHref } from "@/lib/route-access";
@@ -74,6 +76,8 @@ export default function DashboardGroupLayout({ children }: { children: React.Rea
       <RealtimeBridge />
       <AppShell user={data.user}>{children}</AppShell>
       <SubscriptionGate user={data.user} />
+      <BillApprovalGate />
+      <WhatsNewPopup />
     </BranchProvider>
   );
 }

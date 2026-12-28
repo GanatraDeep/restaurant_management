@@ -13,9 +13,11 @@ import * as bcrypt from 'bcrypt';
 import {
   canTransitionKot,
   KOT_STARTED_STATUSES,
+  type BillApprovalDto,
   type BillPreviewDto,
   type CartItemDto,
   type CheckoutDto,
+  type EditPaymentsDto,
   type CreateOrderDto,
   type RefundDto,
   type SessionUser,
@@ -56,6 +58,7 @@ import { VerifactuService } from '../verifactu/verifactu.service';
 import { LoyaltyService } from '../loyalty/loyalty.service';
 import type { KitchenCorrection } from './kot-print.service';
 import { earnKind } from '../loyalty/loyalty-rules';
+import { BillControlsService, type Approver } from './bill-controls.service';
 import { itemVariants } from '../menu/menu-variants';
 import { finishKitchenTickets } from '../kds/finish-kitchen';
 import {
@@ -93,11 +96,47 @@ export class OrdersService {
     // Optional: absent in unit tests that build the service by hand.
     @Optional() private readonly wallet?: WalletService,
     @Optional() loyaltyService?: LoyaltyService,
+    @Optional() billControls?: BillControlsService,
   ) {
     this.loyalty = loyaltyService ?? new LoyaltyService(prisma);
+    this.controls =
+      billControls ?? new BillControlsService(prisma, notifications);
   }
 
   private readonly loyalty: LoyaltyService;
+  private readonly controls: BillControlsService;
+
+  /**
+   * The restaurant's bill controls for taking a dish off (or lowering it):
+   * a reason if asked for, and approval once it went to the kitchen / was
+   * printed on a bill. No actor (a system path) = nothing to check.
+   */
+  private async itemControl(
+    branchId: string,
+    order: { billPrintedAt: Date | null },
+    item: { id: string; nameSnapshot: string; counterPrintedAt: Date | null },
+    actor: SessionUser | undefined,
+    reason: string | undefined,
+    approval: BillApprovalDto | undefined,
+  ): Promise<{ approver: Approver | null; afterKot: boolean }> {
+    if (!actor) return { approver: null, afterKot: false };
+    const controls = await this.controls.forBranch(branchId);
+    const afterKot =
+      !!order.billPrintedAt ||
+      !!item.counterPrintedAt ||
+      (await this.prisma.kotItem.count({
+        where: { orderItemId: item.id, kot: { status: { not: 'CANCELLED' } } },
+      })) > 0;
+    this.controls.requireReason(controls, actor, reason);
+    const approver = await this.controls.authorize(
+      actor,
+      controls.protectAfterKot && afterKot
+        ? [`${item.nameSnapshot} was already sent to the kitchen or printed`]
+        : [],
+      approval,
+    );
+    return { approver, afterKot };
+  }
 
   async listOpen(branchId: string, tableId?: string) {
     return this.prisma.order.findMany({
@@ -917,6 +956,218 @@ export class OrdersService {
     });
   }
 
+  /**
+   * Owner / administrator: change how a paid bill was paid (Cash -> UPI, a
+   * different split). The total stays the same; the old and new split go in
+   * the audit log. Payments stay on the bill's own day in the reports.
+   */
+  async editPaidPayments(
+    branchId: string,
+    orderId: string,
+    actor: SessionUser,
+    dto: EditPaymentsDto,
+  ) {
+    assertOwner(actor, 'change how a paid bill was paid');
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, branchId },
+      include: { payments: true, refunds: { select: { id: true } } },
+    });
+    if (!order) throw new NotFoundException('Order not found');
+    if (order.status !== 'PAID') {
+      throw new BadRequestException(
+        'Only a paid bill’s payment can be changed',
+      );
+    }
+    const fixed = order.payments.filter((p) =>
+      ['GIFT_CARD', 'STORE_CREDIT', 'AGGREGATOR'].includes(p.method),
+    );
+    if (fixed.length > 0) {
+      throw new BadRequestException(
+        'This bill was paid with a gift card, the customer’s wallet or a food app - that part cannot be changed here',
+      );
+    }
+    const was = round2(
+      order.payments.reduce((s, p) => s + Number(p.amount), 0),
+    );
+    const now = round2(dto.payments.reduce((s, p) => s + p.amount, 0));
+    if (Math.abs(was - now) > 0.009) {
+      throw new BadRequestException(
+        `The payments must add up to the amount paid, ₹${was.toFixed(2)} (now ₹${now.toFixed(2)})`,
+      );
+    }
+    const at =
+      order.payments.reduce<Date | null>(
+        (min, p) => (!min || p.createdAt < min ? p.createdAt : min),
+        null,
+      ) ??
+      order.billedAt ??
+      new Date();
+    await this.prisma.$transaction(async (tx) => {
+      await tx.payment.deleteMany({ where: { orderId } });
+      await tx.payment.createMany({
+        data: dto.payments.map((p) => ({
+          orderId,
+          method: p.method,
+          amount: round2(p.amount),
+          reference: p.reference || null,
+          createdById: actor.id,
+          createdAt: at,
+        })),
+      });
+    });
+    await this.audit.record({
+      userId: actor.id,
+      action: 'order.payment_changed',
+      entity: 'Order',
+      entityId: orderId,
+      metadata: {
+        orderNumber: order.orderNumber,
+        from: order.payments.map((p) => ({
+          method: p.method,
+          amount: Number(p.amount),
+        })),
+        to: dto.payments.map((p) => ({ method: p.method, amount: p.amount })),
+        reason: dto.reason ?? null,
+      },
+    });
+    this.realtime.emitToBranch(branchId, 'order.updated', { id: orderId });
+    return this.getOrder(branchId, orderId);
+  }
+
+  /**
+   * Owner / administrator: reopen a paid bill to change it, then settle it
+   * again. Its payments are removed (kept in the audit log), the stock it took
+   * goes back (the next checkout takes it again) and so do the loyalty points
+   * it earned. Not for bills paid with a gift card / the customer's wallet,
+   * bills that spent loyalty points, refunded bills or fiscal (VERI*FACTU)
+   * invoices - those go through Refund.
+   */
+  async reopenPaidOrder(
+    branchId: string,
+    orderId: string,
+    actor: SessionUser,
+    reason?: string,
+  ) {
+    assertOwner(actor, 'reopen a paid bill');
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, branchId },
+      include: {
+        items: true,
+        payments: true,
+        refunds: { select: { id: true } },
+      },
+    });
+    if (!order) throw new NotFoundException('Order not found');
+    if (order.status !== 'PAID') {
+      throw new BadRequestException('Only a paid bill can be reopened');
+    }
+    if (order.refunds.length > 0) {
+      throw new BadRequestException(
+        'This bill has a refund - it cannot be reopened',
+      );
+    }
+    if (
+      order.payments.some((p) =>
+        ['GIFT_CARD', 'STORE_CREDIT'].includes(p.method),
+      ) ||
+      order.loyaltyPointsRedeemed > 0
+    ) {
+      throw new BadRequestException(
+        'This bill used a gift card, wallet balance or loyalty points - use Refund instead',
+      );
+    }
+    if ((await this.verifactu.ordersWithRecords([orderId])).length > 0) {
+      throw new BadRequestException(
+        'This bill has a fiscal invoice record - use Refund instead',
+      );
+    }
+    const now = new Date();
+    await this.prisma.$transaction(async (tx) => {
+      const took = await tx.stockMovement.count({
+        where: {
+          orderId,
+          type: 'CONSUMPTION',
+          ...(order.reopenedAt ? { createdAt: { gt: order.reopenedAt } } : {}),
+        },
+      });
+      if (took > 0) {
+        await this.inventory.restoreForReturn(
+          tx,
+          branchId,
+          actor.id,
+          orderId,
+          order.items
+            .filter((i) => i.status !== 'CANCELLED')
+            .map((i) => ({ menuItemId: i.menuItemId, quantity: i.quantity })),
+        );
+      }
+      if (order.customerId) {
+        await this.loyalty.onRefund(tx, {
+          branchId,
+          orderId,
+          customerId: order.customerId,
+          fraction: 1,
+        });
+        const spend = round2(
+          Math.max(
+            Number(order.subtotal) -
+              Number(order.discountAmount) -
+              Number(order.loyaltyDiscountAmount),
+            0,
+          ),
+        );
+        await tx.customer.updateMany({
+          where: { id: order.customerId, visitCount: { gt: 0 } },
+          data: {
+            visitCount: { decrement: 1 },
+            lifetimeSpend: { decrement: spend },
+          },
+        });
+      }
+      await tx.payment.deleteMany({ where: { orderId } });
+      const done = await tx.order.updateMany({
+        where: { id: orderId, status: 'PAID' },
+        data: {
+          status: 'OPEN',
+          billedAt: null,
+          reopenedAt: now,
+          loyaltyPointsEarned: 0,
+        },
+      });
+      if (done.count === 0) {
+        throw new ConflictException('This bill changed - try again');
+      }
+      if (order.tableId) {
+        await tx.table.updateMany({
+          where: { id: order.tableId, status: 'AVAILABLE' },
+          data: { status: 'OCCUPIED', statusSince: now },
+        });
+      }
+    });
+    await this.audit.record({
+      userId: actor.id,
+      action: 'order.reopened',
+      entity: 'Order',
+      entityId: orderId,
+      metadata: {
+        orderNumber: order.orderNumber,
+        total: Number(order.totalAmount),
+        payments: order.payments.map((p) => ({
+          method: p.method,
+          amount: Number(p.amount),
+        })),
+        reason: reason ?? null,
+      },
+    });
+    this.realtime.emitToBranch(branchId, 'order.updated', { id: orderId });
+    if (order.tableId) {
+      this.realtime.emitToBranch(branchId, 'table.updated', {
+        id: order.tableId,
+      });
+    }
+    return this.getOrder(branchId, orderId);
+  }
+
   // Permanently removes finished (PAID / CANCELLED) orders. Admin-only twice
   // over — the orders.delete permission AND an OWNER/ADMINISTRATOR role — and
   // the caller must re-enter their own password. Each removed order leaves an
@@ -1445,6 +1696,7 @@ export class OrdersService {
     itemId: string,
     userId: string,
     dto: UpdateOrderItemDto,
+    actor?: SessionUser,
   ) {
     const order = await this.editableOrder(branchId, orderId);
     const item = order.items.find((i) => i.id === itemId);
@@ -1455,6 +1707,14 @@ export class OrdersService {
       );
     }
     if (dto.quantity === item.quantity) return this.getOrder(branchId, orderId);
+    const { approver, afterKot } = await this.itemControl(
+      branchId,
+      order,
+      item,
+      actor,
+      dto.reason,
+      dto.approval,
+    );
     const kitchenCorrection = await this.kitchenCorrection(item, dto.quantity);
 
     await this.prisma.$transaction(async (tx) => {
@@ -1483,8 +1743,26 @@ export class OrdersService {
         from: item.quantity,
         to: dto.quantity,
         reason: dto.reason ?? null,
+        // For Reports > Removed items.
+        menuItemId: item.menuItemId,
+        amount: round2(
+          (Number(item.lineTotal) / item.quantity) *
+            (item.quantity - dto.quantity),
+        ),
+        afterKot,
+        approvedById: approver?.onBehalf ? approver.id : null,
+        approvedBy: approver?.onBehalf ? approver.name : null,
       },
     });
+    if (afterKot) {
+      await this.controls.notify(
+        await this.controls.forBranch(branchId),
+        branchId,
+        `Item reduced on bill #${order.orderNumber}`,
+        `${item.nameSnapshot}: ${item.quantity} → ${dto.quantity}${actor ? ` by ${actor.name}` : ''}${approver?.onBehalf ? `, approved by ${approver.name}` : ''}${dto.reason ? ` (${dto.reason})` : ''}`,
+        orderId,
+      );
+    }
     return {
       ...(await this.getOrder(branchId, orderId)),
       kitchenCorrection,
@@ -1498,6 +1776,8 @@ export class OrdersService {
     userId: string,
     reason?: string,
     keepOpen = false,
+    actor?: SessionUser,
+    approval?: BillApprovalDto,
   ) {
     const order = await this.editableOrder(branchId, orderId);
     const item = order.items.find((i) => i.id === itemId);
@@ -1507,6 +1787,14 @@ export class OrdersService {
         'This is the only item - cancel the order instead',
       );
     }
+    const { approver, afterKot } = await this.itemControl(
+      branchId,
+      order,
+      item,
+      actor,
+      reason,
+      approval,
+    );
 
     // Before the delete: which printed KOT had it (its ticket may be emptied).
     const kitchenCorrection = await this.kitchenCorrection(item, 0);
@@ -1541,8 +1829,22 @@ export class OrdersService {
         quantity: item.quantity,
         lineTotal: item.lineTotal.toString(),
         reason,
+        menuItemId: item.menuItemId,
+        amount: Number(item.lineTotal),
+        afterKot,
+        approvedById: approver?.onBehalf ? approver.id : null,
+        approvedBy: approver?.onBehalf ? approver.name : null,
       },
     });
+    if (afterKot) {
+      await this.controls.notify(
+        await this.controls.forBranch(branchId),
+        branchId,
+        `Item removed from bill #${order.orderNumber}`,
+        `${item.quantity} × ${item.nameSnapshot} (₹${Number(item.lineTotal).toFixed(2)})${actor ? ` by ${actor.name}` : ''}${approver?.onBehalf ? `, approved by ${approver.name}` : ''}${reason ? ` (${reason})` : ''}`,
+        orderId,
+      );
+    }
     return {
       ...(await this.getOrder(branchId, orderId)),
       kitchenCorrection,
@@ -1918,6 +2220,98 @@ export class OrdersService {
     });
   }
 
+  /**
+   * Bill controls at settle time: closing a bill with nothing collected, or a
+   * manual discount above the restaurant's limit, needs approval. Food-app
+   * orders are priced and paid on the app, so they are left alone.
+   */
+  private async checkoutControl(
+    branchId: string,
+    order: {
+      id: string;
+      orderNumber: string;
+      aggregatorAccountId: string | null;
+    },
+    f: {
+      actor?: SessionUser;
+      dto: CheckoutDto;
+      bill: { subtotal: number; discountAmount: number; totalDue: number };
+      locked: boolean;
+      balance: number;
+      paid: number;
+      autoAmount: number;
+    },
+  ) {
+    if (!f.actor || order.aggregatorAccountId) return null;
+    const controls = await this.controls.forBranch(branchId);
+    if (!controls.blockZeroBill && controls.maxDiscountPercent == null) {
+      return null;
+    }
+    const payingNow = round2(
+      f.dto.payments.reduce((sum, p) => sum + p.amount, 0),
+    );
+    const rest = f.dto.restAsDiscount
+      ? round2(Math.max(f.balance - payingNow, 0))
+      : 0;
+    // The bill closes now unless this only records a part payment.
+    const closes =
+      !!f.dto.restAsDiscount || !f.dto.allowPartial || payingNow >= f.balance;
+    const needs: string[] = [];
+    if (
+      controls.blockZeroBill &&
+      closes &&
+      f.paid + payingNow <= 0 &&
+      !f.dto.giftCardCode
+    ) {
+      needs.push('closing this bill with ₹0 collected');
+    }
+    const manual = round2(
+      (f.locked
+        ? f.bill.discountAmount
+        : f.bill.discountAmount - f.autoAmount) + rest,
+    );
+    if (
+      controls.maxDiscountPercent != null &&
+      manual > 0 &&
+      f.bill.subtotal > 0 &&
+      (manual / f.bill.subtotal) * 100 > controls.maxDiscountPercent + 0.001
+    ) {
+      needs.push(
+        `a discount of ₹${manual.toFixed(2)} (${((manual / f.bill.subtotal) * 100).toFixed(1)}%), above the ${controls.maxDiscountPercent}% limit`,
+      );
+    }
+    const approver = await this.controls.authorize(
+      f.actor,
+      needs,
+      f.dto.approval,
+    );
+    if (!approver) return null;
+    if (approver.onBehalf || needs.length > 0) {
+      await this.audit.record({
+        userId: f.actor.id,
+        action: 'order.bill_approved',
+        entity: 'Order',
+        entityId: order.id,
+        metadata: {
+          orderNumber: order.orderNumber,
+          needs,
+          discount: manual,
+          collected: round2(f.paid + payingNow),
+          approvedById: approver.onBehalf ? approver.id : null,
+          approvedBy: approver.onBehalf ? approver.name : null,
+        },
+      });
+      await this.controls.notify(
+        controls,
+        branchId,
+        `Bill #${order.orderNumber} needed approval`,
+        `${needs.join('; ')} - by ${f.actor.name}${approver.onBehalf ? `, approved by ${approver.name}` : ''}`,
+        order.id,
+      );
+    }
+    return approver;
+  }
+
   async checkout(
     branchId: string,
     orderId: string,
@@ -1925,7 +2319,9 @@ export class OrdersService {
     dto: CheckoutDto,
     // Pay-first QR orders are paid before the meal: the guests are still at
     // the table, so it stays occupied.
-    opts: { keepTable?: boolean } = {},
+    // `actor`: the person at the till, for the restaurant's bill controls
+    // (system paths such as a pay-first QR payment leave it out).
+    opts: { keepTable?: boolean; actor?: SessionUser } = {},
   ) {
     const order = await this.prisma.order.findFirst({
       where: { id: orderId, branchId },
@@ -2009,6 +2405,15 @@ export class OrdersService {
       dto.discountPercent ?? 0,
       dto.discountFlat ?? 0,
     );
+    await this.checkoutControl(branchId, order, {
+      actor: opts.actor,
+      dto,
+      bill,
+      locked,
+      balance,
+      paid,
+      autoAmount: auto.amount,
+    });
 
     let kitchenFinished = 0;
     let stockSkipped: { menuItemId: string; name: string; reason: string }[] =
@@ -3326,4 +3731,13 @@ export function startOfLocalDay(now: Date, timeZone = 'Asia/Kolkata'): Date {
     ((get('hour') * 60 + get('minute')) * 60 + get('second')) * 1000 +
     now.getMilliseconds();
   return new Date(now.getTime() - sinceMidnight);
+}
+
+/** Changing a settled bill is for the owner / administrator only. */
+function assertOwner(actor: SessionUser, what: string) {
+  if (!['OWNER', 'ADMINISTRATOR'].includes(actor.roleName)) {
+    throw new ForbiddenException(
+      `Only the owner or an administrator can ${what}`,
+    );
+  }
 }
