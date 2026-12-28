@@ -356,7 +356,20 @@ export const complianceRenewSchema = z.object({
   expiresOn: dateStr.optional(),
   cost: z.number().min(0).max(10_000_000).nullable().optional(),
   number: s(80).optional(),
+  /** What was done, e.g. "Filter changed, technician Ramesh". */
+  note: s(300).optional(),
 });
+
+/** One past service / renewal of an AMC or licence item. */
+export interface ComplianceService {
+  /** The day it was done (yyyy-mm-dd). */
+  on: string;
+  note?: string;
+  cost?: number | null;
+  byName: string;
+  /** When it was recorded. */
+  at: string;
+}
 
 // ---------------------------------------------------------------- Dish categories
 

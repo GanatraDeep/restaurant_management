@@ -410,6 +410,7 @@ export class SopController {
       branchId,
       id,
       parse(complianceRenewSchema, body),
+      u.name,
     );
   }
 

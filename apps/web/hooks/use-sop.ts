@@ -17,6 +17,7 @@ import type {
   SopLine,
   SopQuizQuestion,
   SopStep,
+  ComplianceService,
 } from "@nodedr-restaurant/types";
 import { api } from "@/lib/api";
 
@@ -198,6 +199,8 @@ export interface ComplianceRow {
   notes: string | null;
   group: string | null;
   cycle: string | null;
+  /** Past services, newest first. */
+  history: ComplianceService[];
   daysLeft: number | null;
   overdue: boolean;
   dueSoon: boolean;
@@ -314,8 +317,8 @@ export function useSopActions(branchId: string | null) {
     saveCompliance: useM((v: { id?: string; dto: ComplianceDto }) =>
       v.id ? api.patch(`/sop/compliance/${v.id}?${q(branchId)}`, v.dto) : api.post(`/sop/compliance?${q(branchId)}`, v.dto),
     ),
-    renewCompliance: useM((v: { id: string; expiresOn?: string; issuedOn?: string; cost?: number | null }) =>
-      api.post(`/sop/compliance/${v.id}/renew?${q(branchId)}`, { expiresOn: v.expiresOn, issuedOn: v.issuedOn, cost: v.cost }),
+    renewCompliance: useM((v: { id: string; expiresOn?: string; issuedOn?: string; cost?: number | null; note?: string }) =>
+      api.post(`/sop/compliance/${v.id}/renew?${q(branchId)}`, { expiresOn: v.expiresOn, issuedOn: v.issuedOn, cost: v.cost, note: v.note }),
     ),
     deleteCompliance: useM((id: string) => api.delete(`/sop/compliance/${id}?${q(branchId)}`)),
     importCompliance: useM<void, { added: number }>(() => api.post<{ added: number }>(`/sop/compliance/import?${q(branchId)}`)),

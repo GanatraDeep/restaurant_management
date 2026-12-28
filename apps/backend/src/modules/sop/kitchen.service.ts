@@ -452,11 +452,17 @@ export class KitchenService {
   addLog(branchId: string, user: SessionUser, dto: KitchenLogDto) {
     if (dto.kind !== 'OIL' && !dto.item)
       throw new BadRequestException('Enter the item');
+    // Late entries are fine (a change logged the next day), the future is not.
+    const at = dto.at ? new Date(dto.at) : new Date();
+    if (at.getTime() > Date.now() + 5 * 60_000)
+      throw new BadRequestException('The date can’t be in the future');
+    if (at.getTime() < Date.now() - 31 * 86_400_000)
+      throw new BadRequestException('Only the last 31 days can be logged');
     return this.prisma.kitchenLog.create({
       data: {
         branchId,
         kind: dto.kind,
-        at: dto.at ? new Date(dto.at) : new Date(),
+        at,
         item: dto.item || null,
         qty: dto.qty || null,
         note: dto.note || null,

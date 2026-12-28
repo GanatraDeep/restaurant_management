@@ -3313,6 +3313,8 @@ model ComplianceItem {
   cycle          String? // NONE | MONTHLY | QUARTERLY | HALF_YEARLY | YEARLY
   isActive       Boolean   @default(true)
   lastRemindedAt DateTime?
+  /// Past services / renewals, newest first: { on, note?, cost?, byName, at }.
+  history        Json      @default("[]")
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 

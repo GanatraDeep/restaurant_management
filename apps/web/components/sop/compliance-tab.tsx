@@ -120,15 +120,35 @@ function RenewDialog({ item, onClose }: { item: ComplianceRow; onClose: () => vo
   // With a cycle the next due date is worked out from today; it can still be typed.
   const [expiresOn, setExpiresOn] = useState(cyc ? "" : nextYear.toISOString().slice(0, 10));
   const [cost, setCost] = useState("");
+  const today = new Date().toLocaleDateString("en-CA");
+  const [doneOn, setDoneOn] = useState(today);
+  const [note, setNote] = useState("");
+  const history = item.history ?? [];
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-sm">
         <DialogHeader><DialogTitle>{t("sop.lc.renewTitle", { name: item.name })}</DialogTitle></DialogHeader>
         <div className="flex flex-col gap-3">
+          <div className="flex flex-col gap-1.5"><Label htmlFor="rn-on">Done on / किस दिन हुआ</Label><Input id="rn-on" type="date" max={today} value={doneOn} onChange={(e) => setDoneOn(e.target.value)} /></div>
           <div className="flex flex-col gap-1.5"><Label htmlFor="rn-exp">{t("sop.lc.newExpiry")}</Label><Input id="rn-exp" type="date" value={expiresOn} onChange={(e) => setExpiresOn(e.target.value)} />
-            {cyc && !expiresOn && <p className="text-xs text-muted-foreground">Leave empty: next due {CYCLES[cyc].toLowerCase()} from today.</p>}
+            {cyc && !expiresOn && <p className="text-xs text-muted-foreground">Leave empty: next due {CYCLES[cyc].toLowerCase()} from the day it was done.</p>}
           </div>
           <div className="flex flex-col gap-1.5"><Label htmlFor="rn-cost">{t("sop.lc.cost")}</Label><Input id="rn-cost" inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} /></div>
+          <div className="flex flex-col gap-1.5"><Label htmlFor="rn-note">Note / नोट</Label><Input id="rn-note" placeholder="e.g. Filter changed, technician Ramesh" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} /></div>
+          {history.length > 0 && (
+            <div className="flex flex-col gap-1">
+              <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Done before</p>
+              <ul className="max-h-40 divide-y divide-border overflow-y-auto rounded-lg border border-border text-sm">
+                {history.slice(0, 10).map((h) => (
+                  <li key={h.at} className="px-2.5 py-1.5">
+                    <b className="font-semibold">{new Date(`${h.on}T00:00:00`).toLocaleDateString()}</b>
+                    <span className="text-muted-foreground"> · {h.byName}{h.cost != null ? ` · ₹${h.cost}` : ""}</span>
+                    {h.note && <span className="block text-xs text-muted-foreground">{h.note}</span>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={onClose}>{t("common.cancel")}</Button>
@@ -136,7 +156,7 @@ function RenewDialog({ item, onClose }: { item: ComplianceRow; onClose: () => vo
             disabled={(!expiresOn && !cyc) || renewCompliance.isPending}
             onClick={() =>
               renewCompliance.mutate(
-                { id: item.id, expiresOn: expiresOn || undefined, cost: cost ? Number(cost) : undefined },
+                { id: item.id, issuedOn: doneOn || undefined, expiresOn: expiresOn || undefined, cost: cost ? Number(cost) : undefined, note: note.trim() || undefined },
                 { onSuccess: () => { toast.success(t("sop.lc.renewed")); onClose(); }, onError: (e) => toast.error(errMsg(e)) },
               )
             }
@@ -206,6 +226,11 @@ export function ComplianceTab() {
                   <p className="text-xs text-muted-foreground">
                     {[c.number && `#${c.number}`, c.expiresOn && `${t("sop.lc.expires")} ${d10(c.expiresOn)}`, c.provider, c.cost != null && formatCurrency(c.cost)].filter(Boolean).join(" · ") || "—"}
                   </p>
+                  {c.history?.[0] && (
+                    <p className="text-xs text-muted-foreground">
+                      Last done {new Date(`${c.history[0].on}T00:00:00`).toLocaleDateString()} · {c.history[0].byName}{c.history[0].note ? ` · ${c.history[0].note}` : ""}
+                    </p>
+                  )}
                 </div>
                 <span className={cn("hidden rounded-full px-2.5 py-1 text-xs font-medium sm:inline", s.cls)}>{s.label}</span>
                 <div className="flex gap-1">

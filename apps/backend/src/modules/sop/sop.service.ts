@@ -22,6 +22,7 @@ import {
   type SopDto,
   type SopIngredient,
   type SopQuizQuestion,
+  type ComplianceService,
 } from '@nodedr-restaurant/types';
 import { pushDishPrice } from './menu-link.service';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -1137,7 +1138,9 @@ export class SopService {
       expiresOn?: string;
       cost?: number | null;
       number?: string;
+      note?: string;
     },
+    byName: string,
   ) {
     const c = await this.prisma.complianceItem.findFirst({
       where: { id, branchId },
@@ -1155,9 +1158,23 @@ export class SopService {
       expires = new Date(issued);
       expires.setUTCMonth(expires.getUTCMonth() + months);
     } else throw new BadRequestException('Enter the next due / expiry date');
+    if (issued.getTime() > Date.now() + 86_400_000)
+      throw new BadRequestException('The service date can’t be in the future');
+    const entry: ComplianceService = {
+      on: issued.toISOString().slice(0, 10),
+      ...(dto.note ? { note: dto.note } : {}),
+      ...(dto.cost != null ? { cost: dto.cost } : {}),
+      byName,
+      at: new Date().toISOString(),
+    };
+    const history = Array.isArray(c.history)
+      ? (c.history as unknown as ComplianceService[])
+      : [];
     return this.prisma.complianceItem.update({
       where: { id },
       data: {
+        // Newest first; the last 50 are plenty for an inspector.
+        history: json([entry, ...history].slice(0, 50)),
         issuedOn: issued,
         expiresOn: expires,
         ...(dto.cost !== undefined ? { cost: dto.cost } : {}),

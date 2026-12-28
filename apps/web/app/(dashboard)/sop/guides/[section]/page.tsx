@@ -32,6 +32,9 @@ function FrequencyBadge({ t }: { t: Partial<LText> | null }) {
   );
 }
 
+/** yyyy-mm-dd in the device's time zone (for date inputs). */
+const localDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
 /** Oil change log: date + note, last entries with who logged them. */
 function OilLog() {
   const { branchId } = useBranch();
@@ -40,6 +43,8 @@ function OilLog() {
   const { data: logs } = useKitchenLogs(branchId, "OIL", 120);
   const { addLog, deleteLog } = useKitchenActions(branchId);
   const [note, setNote] = useState("");
+  const today = localDate(new Date());
+  const [date, setDate] = useState(today);
   const last = logs?.[0];
   // Read once when the page opens; good enough for "N days ago".
   const [now] = useState(() => Date.now());
@@ -55,11 +60,17 @@ function OilLog() {
         className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3 sm:flex-row"
         onSubmit={(e) => {
           e.preventDefault();
-          addLog.mutate({ kind: "OIL", note: note.trim() || undefined }, { onSuccess: () => { setNote(""); toast.success("Oil change logged"); }, onError: (e2) => toast.error(errMsg(e2)) });
+          // A past day keeps the time of logging; today is simply now.
+          const at = date && date !== today ? new Date(`${date}T${new Date().toTimeString().slice(0, 8)}`).toISOString() : undefined;
+          addLog.mutate({ kind: "OIL", at, note: note.trim() || undefined }, { onSuccess: () => { setNote(""); setDate(today); toast.success("Oil change logged"); }, onError: (e2) => toast.error(errMsg(e2)) });
         }}
       >
-        <Input placeholder="Note, e.g. Fryer 1, 15 L / नोट" aria-label="Oil change note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} />
-        <Button type="submit" className={cn("shrink-0 gap-1.5", BRAND)} disabled={addLog.isPending}><Plus className="h-4 w-4" /> Oil changed now</Button>
+        <label className="flex shrink-0 flex-col gap-0.5 text-xs text-muted-foreground">
+          <span>Date of change / तारीख</span>
+          <Input type="date" className="h-9 w-auto" aria-label="Date of oil change" value={date} max={today} min={localDate(new Date(now - 31 * 86_400_000))} onChange={(e) => setDate(e.target.value)} required />
+        </label>
+        <Input className="self-end" placeholder="Note, e.g. Fryer 1, 15 L / नोट" aria-label="Oil change note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} />
+        <Button type="submit" className={cn("shrink-0 gap-1.5 self-end", BRAND)} disabled={addLog.isPending}><Plus className="h-4 w-4" /> {date === today ? "Oil changed today" : "Log oil change"}</Button>
       </form>
       <ul className="flex flex-col divide-y divide-border rounded-xl border border-border bg-card">
         {(logs ?? []).slice(0, 10).map((l) => (
@@ -215,6 +226,11 @@ function GuidesSection({ section }: { section: string }) {
   const { importGuides, deleteGuide } = useKitchenActions(branchId);
   const { main } = useBi();
   const [editing, setEditing] = useState<GuideRow | "new" | null>(null);
+  // The oil change tile says how long ago the oil was last changed.
+  const hasLog = (guides ?? []).some((x) => x.kind === "LOG");
+  const { data: oil } = useKitchenLogs(hasLog ? branchId : null, "OIL", 120);
+  const [openedAt] = useState(() => Date.now());
+  const oilAgo = oil?.[0] ? Math.max(0, Math.floor((openedAt - new Date(oil[0].at).getTime()) / 86_400_000)) : null;
   const list = useMemo(() => [...(guides ?? [])].sort((a, b) => Number(b.featured) - Number(a.featured) || a.sortOrder - b.sortOrder), [guides]);
   // A section with one page (the party list) opens it straight away.
   const g = list.find((x) => x.id === gid) ?? (list.length === 1 && S === "PARTY" ? list[0] : undefined);
@@ -272,7 +288,13 @@ function GuidesSection({ section }: { section: string }) {
         <QuickGrid>
           {list.map((x) => (
             <QuickTab key={x.id} href={`/sop/guides/${section}?g=${x.id}`} title={x.title} toneKey={x.color ?? meta.tone} featured={x.featured}
-              meta={x.frequency ? main(x.frequency) : x.kind === "TABLE" ? `${x.rows.length} items` : x.kind === "STEPS" ? `${x.points.length} steps` : undefined} />
+              meta={
+                x.kind === "LOG" && oil
+                  ? oilAgo === null
+                    ? "Not logged yet"
+                    : `Last changed ${oilAgo === 0 ? "today" : `${oilAgo} day${oilAgo === 1 ? "" : "s"} ago`}`
+                  : x.frequency ? main(x.frequency) : x.kind === "TABLE" ? `${x.rows.length} items` : x.kind === "STEPS" ? `${x.points.length} steps` : undefined
+              } />
           ))}
         </QuickGrid>
       )}
