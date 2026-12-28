@@ -3,6 +3,7 @@ import {
   Controller,
   Delete,
   Get,
+  Ip,
   Param,
   Post,
   Put,
@@ -19,11 +20,15 @@ import {
   payRunSchema,
   punchEditSchema,
   punchPinSchema,
+  punchRuleSchema,
+  punchSelfSchema,
   type EmpDayDto,
   type EmpLedgerDto,
   type EmployeeDto,
   type PayRunDto,
   type PunchEditDto,
+  type PunchLocation,
+  type PunchRuleDto,
   type SessionUser,
 } from '@nodedr-restaurant/types';
 import { z } from 'zod';
@@ -65,9 +70,15 @@ export class PayrollController {
   async punchSelf(
     @CurrentUser() u: SessionUser,
     @Query('branchId') branchId: string,
+    @Ip() ip: string,
+    @Body(new ZodValidationPipe(punchSelfSchema))
+    dto: { location?: PunchLocation },
   ) {
     await this.access(u, branchId);
-    return this.payroll.punchSelf(branchId, u.id);
+    return this.payroll.punchSelf(branchId, u.id, {
+      ip,
+      location: dto?.location,
+    });
   }
 
   /** The shared punch screen (a tablet at the door): any staff login, then a PIN. */
@@ -77,10 +88,39 @@ export class PayrollController {
   async punchPin(
     @CurrentUser() u: SessionUser,
     @Query('branchId') branchId: string,
-    @Body(new ZodValidationPipe(punchPinSchema)) dto: { pin: string },
+    @Ip() ip: string,
+    @Body(new ZodValidationPipe(punchPinSchema))
+    dto: { pin: string; location?: PunchLocation },
   ) {
     await this.access(u, branchId);
-    return this.payroll.punchPin(branchId, dto.pin);
+    return this.payroll.punchPin(branchId, dto.pin, {
+      ip,
+      location: dto.location,
+    });
+  }
+
+  // --- Where staff may punch (owner) ---
+
+  @Auth('payroll.manage')
+  @Get('punch-rule')
+  async punchRule(
+    @CurrentUser() u: SessionUser,
+    @Query('branchId') branchId: string,
+    @Ip() ip: string,
+  ) {
+    await this.access(u, branchId);
+    return this.payroll.getPunchRule(branchId, ip);
+  }
+
+  @Auth('payroll.manage')
+  @Put('punch-rule')
+  async setPunchRule(
+    @CurrentUser() u: SessionUser,
+    @Query('branchId') branchId: string,
+    @Body(new ZodValidationPipe(punchRuleSchema)) dto: PunchRuleDto,
+  ) {
+    await this.access(u, branchId);
+    return this.payroll.setPunchRule(branchId, dto);
   }
 
   // --- Employees ---

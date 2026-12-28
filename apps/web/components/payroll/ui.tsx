@@ -8,7 +8,7 @@ import type { EmpDayKind, EmpLedgerType, EmpPayType, PayRunStatus } from "@/hook
 
 export const n = (v: string | number | null | undefined) => Number(v ?? 0);
 export const money = (v: string | number | null | undefined) => formatCurrency(n(v));
-export const errMsg = (e: unknown) => (e instanceof ApiError ? e.message : "Something went wrong");
+export const errMsg = (e: unknown) => (e instanceof ApiError || (e instanceof Error && e.message) ? (e as Error).message : "Something went wrong");
 
 export const fmtDate = (s: string | null | undefined, year = false) =>
   s ? new Date(s.length === 10 ? `${s}T00:00:00` : s).toLocaleDateString("en-IN", { day: "numeric", month: "short", ...(year ? { year: "numeric" } : {}) }) : "—";

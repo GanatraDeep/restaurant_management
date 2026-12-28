@@ -1,6 +1,6 @@
 "use client";
 
-import type { EmployeeDto } from "@nodedr-restaurant/types";
+import type { EmployeeDto, PunchLocation, PunchNetwork, PunchRule, PunchRuleDto } from "@nodedr-restaurant/types";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 
@@ -201,6 +201,28 @@ export interface MyPunch {
   employee: { id: string; name: string; designation: string | null } | null;
   open: Punch | null;
   today: Punch[];
+  /** Where punching is allowed; RADIUS needs the device's location. */
+  rule?: { rule: PunchRule; needsLocation: boolean };
+}
+
+export interface PunchRuleView {
+  rule: PunchRule;
+  lat: number | null;
+  lng: number | null;
+  radiusM: number;
+  networks: PunchNetwork[];
+  /** The internet address this device is on right now. */
+  yourIp: string | null;
+  restaurantLat: number | null;
+  restaurantLng: number | null;
+}
+
+export function usePunchRule(branchId: string | null, enabled = true) {
+  return useQuery({
+    queryKey: [KEY, "punch-rule", branchId],
+    queryFn: () => api.get<PunchRuleView>(`/payroll/punch-rule?${q(branchId)}`),
+    enabled: !!branchId && enabled,
+  });
 }
 
 const q = (b: string | null) => `branchId=${b}`;
@@ -275,8 +297,9 @@ export function usePayrollActions(branchId: string | null) {
   const done = () => qc.invalidateQueries({ queryKey: [KEY] });
   const m = <A, R = unknown>(fn: (a: A) => Promise<R>) => ({ mutationFn: fn, onSuccess: done });
   return {
-    punchSelf: useMutation(m(() => api.post<PunchResult>(`/payroll/punch/me?${q(branchId)}`))),
-    punchPin: useMutation(m((pin: string) => api.post<PunchResult>(`/payroll/punch/pin?${q(branchId)}`, { pin }))),
+    punchSelf: useMutation(m((location?: PunchLocation) => api.post<PunchResult>(`/payroll/punch/me?${q(branchId)}`, { location }))),
+    punchPin: useMutation(m((v: { pin: string; location?: PunchLocation }) => api.post<PunchResult>(`/payroll/punch/pin?${q(branchId)}`, v))),
+    savePunchRule: useMutation(m((dto: PunchRuleDto) => api.put<PunchRuleView>(`/payroll/punch-rule?${q(branchId)}`, dto))),
     saveEmployee: useMutation(
       m(({ id, dto }: { id?: string; dto: EmployeeDto }) =>
         id ? api.put<EmployeeDetail>(`/payroll/employees/${id}?${q(branchId)}`, dto) : api.post<EmployeeDetail>(`/payroll/employees?${q(branchId)}`, dto),

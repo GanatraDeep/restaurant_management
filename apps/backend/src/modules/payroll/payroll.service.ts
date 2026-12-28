@@ -11,10 +11,15 @@ import type {
   EmployeeDto,
   PayRunDto,
   PunchEditDto,
+  PunchLocation,
+  PunchNetwork,
+  PunchRule,
+  PunchRuleDto,
 } from '@nodedr-restaurant/types';
 import { localDate, zonedRange } from '../../common/time';
 import { BranchTimeService } from '../../common/services/branch-time.service';
 import { PrismaService } from '../../prisma/prisma.service';
+import { assertPunchPlace, normaliseIp, type PunchPlace } from './punch-place';
 import {
   computePay,
   round2,
@@ -209,14 +214,86 @@ export class PayrollService {
   // --- Punch in / out -------------------------------------------------------
 
   async myPunch(branchId: string, userId: string) {
-    const e = await this.prisma.employee.findFirst({
-      where: { branchId, userId, isActive: true },
-    });
-    if (!e) return { employee: null, open: null, today: [] };
+    const [e, place] = await Promise.all([
+      this.prisma.employee.findFirst({
+        where: { branchId, userId, isActive: true },
+      }),
+      this.punchPlace(branchId),
+    ]);
+    // What the punch screen needs to know before punching.
+    const rule = { rule: place.rule, needsLocation: place.rule === 'RADIUS' };
+    if (!e) return { employee: null, open: null, today: [], rule };
     return {
       employee: { id: e.id, name: e.name, designation: e.designation },
       ...(await this.punchState(branchId, e.id)),
+      rule,
     };
+  }
+
+  // --- Where staff may punch (owner) ------------------------------------------
+
+  private async punchPlace(branchId: string): Promise<PunchPlace> {
+    const b = await this.prisma.branch.findUniqueOrThrow({
+      where: { id: branchId },
+      select: {
+        punchRule: true,
+        punchLat: true,
+        punchLng: true,
+        punchRadiusM: true,
+        punchNetworks: true,
+      },
+    });
+    return {
+      rule: (['ANY', 'WIFI', 'RADIUS'].includes(b.punchRule)
+        ? b.punchRule
+        : 'ANY') as PunchRule,
+      lat: b.punchLat,
+      lng: b.punchLng,
+      radiusM: b.punchRadiusM,
+      networks: Array.isArray(b.punchNetworks)
+        ? (b.punchNetworks as unknown as PunchNetwork[])
+        : [],
+    };
+  }
+
+  /** The rule, plus the address this device is on (to add it as the kitchen Wi-Fi). */
+  async getPunchRule(branchId: string, ip: string | null | undefined) {
+    const [place, b] = await Promise.all([
+      this.punchPlace(branchId),
+      this.prisma.branch.findUniqueOrThrow({
+        where: { id: branchId },
+        select: { geoLat: true, geoLng: true },
+      }),
+    ]);
+    return {
+      ...place,
+      yourIp: normaliseIp(ip),
+      // The QR ordering location, offered as a starting point.
+      restaurantLat: b.geoLat,
+      restaurantLng: b.geoLng,
+    };
+  }
+
+  async setPunchRule(branchId: string, dto: PunchRuleDto) {
+    const networks: PunchNetwork[] = [];
+    for (const n of dto.networks) {
+      const ip = normaliseIp(n.ip);
+      if (!ip)
+        throw new BadRequestException(`"${n.ip}" is not an internet address`);
+      if (!networks.some((x) => x.ip === ip))
+        networks.push({ ip, ...(n.label ? { label: n.label } : {}) });
+    }
+    await this.prisma.branch.update({
+      where: { id: branchId },
+      data: {
+        punchRule: dto.rule,
+        punchLat: dto.lat ?? null,
+        punchLng: dto.lng ?? null,
+        punchRadiusM: dto.radiusM,
+        punchNetworks: networks,
+      },
+    });
+    return this.getPunchRule(branchId, null);
   }
 
   private async punchState(branchId: string, employeeId: string) {
@@ -272,7 +349,11 @@ export class PayrollService {
     };
   }
 
-  async punchSelf(branchId: string, userId: string) {
+  async punchSelf(
+    branchId: string,
+    userId: string,
+    from: { ip?: string | null; location?: PunchLocation },
+  ) {
     const e = await this.prisma.employee.findFirst({
       where: { branchId, userId, isActive: true },
     });
@@ -280,10 +361,17 @@ export class PayrollService {
       throw new BadRequestException(
         'Your login is not linked to an employee here yet - ask the owner to link it in Staff',
       );
+    assertPunchPlace(await this.punchPlace(branchId), from);
     return this.toggle(branchId, e, 'SELF');
   }
 
-  async punchPin(branchId: string, pin: string) {
+  async punchPin(
+    branchId: string,
+    pin: string,
+    from: { ip?: string | null; location?: PunchLocation },
+  ) {
+    // Checked before the PIN, so a punch from outside reveals nothing about PINs.
+    assertPunchPlace(await this.punchPlace(branchId), from);
     const e = await this.prisma.employee.findFirst({
       where: { branchId, isActive: true, pinHash: this.pinHash(branchId, pin) },
     });

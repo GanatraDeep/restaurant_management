@@ -1,17 +1,19 @@
 "use client";
 
-import { Delete, Fingerprint, LogIn, LogOut, MonitorSmartphone, UserRound } from "lucide-react";
+import type { PunchLocation } from "@nodedr-restaurant/types";
+import { Delete, Fingerprint, LogIn, LogOut, MapPin, MonitorSmartphone, UserRound, Wifi } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { KitchenHeader } from "@/components/kitchen/kit";
+import { PunchRuleButton } from "@/components/payroll/punch-rule-dialog";
 import { errMsg, fmtHours, fmtTime, hoursBetween, Panel } from "@/components/payroll/ui";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { hasPermission, useCurrentUser } from "@/hooks/use-auth";
 import { useBranch } from "@/hooks/use-branch";
-import { useMyPunch, usePayrollActions, type PunchResult } from "@/hooks/use-payroll";
+import { useMyPunch, usePayrollActions, type MyPunch, type PunchResult } from "@/hooks/use-payroll";
 import { cn } from "@/lib/utils";
 
 function useNow(ms = 1000) {
@@ -21,6 +23,40 @@ function useNow(ms = 1000) {
     return () => clearInterval(t);
   }, [ms]);
   return now;
+}
+
+/** This device's location, for outlets that only allow punching near the kitchen. */
+function getLocation(): Promise<PunchLocation> {
+  return new Promise((resolve, reject) => {
+    if (!("geolocation" in navigator)) return reject(new Error("This device can't share its location — use the punch station in the kitchen"));
+    navigator.geolocation.getCurrentPosition(
+      (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: Math.round(p.coords.accuracy) }),
+      (e) =>
+        reject(
+          new Error(
+            e.code === e.PERMISSION_DENIED
+              ? "Allow location for this site in the browser settings — punching only works at the kitchen"
+              : "Couldn't get your location — turn on GPS / location and try again",
+          ),
+        ),
+      { enableHighAccuracy: true, timeout: 20_000, maximumAge: 30_000 },
+    );
+  });
+}
+
+/** Runs the punch, first getting the location when the outlet's rule needs it. */
+async function withPlace<T>(rule: MyPunch["rule"], run: (location?: PunchLocation) => Promise<T>): Promise<T> {
+  return run(rule?.needsLocation ? await getLocation() : undefined);
+}
+
+function RuleHint({ rule }: { rule: MyPunch["rule"] }) {
+  if (!rule || rule.rule === "ANY") return null;
+  return (
+    <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+      {rule.rule === "WIFI" ? <Wifi className="h-3.5 w-3.5" /> : <MapPin className="h-3.5 w-3.5" />}
+      {rule.rule === "WIFI" ? "Works only on the kitchen Wi-Fi / सिर्फ़ किचन Wi-Fi पर" : "Works only at the kitchen — allow location / सिर्फ़ किचन पर"}
+    </p>
+  );
 }
 
 function Clock() {
@@ -39,6 +75,7 @@ function SelfPunch({ branchId }: { branchId: string | null }) {
   const { data, isLoading } = useMyPunch(branchId);
   const { punchSelf } = usePayrollActions(branchId);
   const now = useNow(30_000);
+  const [locating, setLocating] = useState(false);
   if (isLoading) return <Skeleton className="h-72 rounded-2xl" />;
   if (!data?.employee)
     return (
@@ -54,15 +91,21 @@ function SelfPunch({ branchId }: { branchId: string | null }) {
     );
   const open = data.open;
   const worked = data.today.reduce((s, p) => s + hoursBetween(p.inAt, p.outAt ?? (p.id === open?.id ? now.toISOString() : null)), 0);
-  const go = () =>
-    punchSelf.mutate(undefined, {
-      onSuccess: (r) => {
-        const res = r as PunchResult;
-        toast.success(res.action === "IN" ? `Punched in at ${fmtTime(res.punch.inAt)}` : `Punched out at ${fmtTime(res.punch.outAt)}`);
-        if (res.forgotten) toast.warning(`You never punched out on ${new Date(res.forgotten.inAt).toLocaleDateString("en-IN")} — tell the owner the time you left`);
-      },
-      onError: (e) => toast.error(errMsg(e)),
-    });
+  const go = async () => {
+    setLocating(!!data.rule?.needsLocation);
+    try {
+      const res = await withPlace(data.rule, (location) => {
+        setLocating(false);
+        return punchSelf.mutateAsync(location);
+      });
+      toast.success(res.action === "IN" ? `Punched in at ${fmtTime(res.punch.inAt)}` : `Punched out at ${fmtTime(res.punch.outAt)}`);
+      if (res.forgotten) toast.warning(`You never punched out on ${new Date(res.forgotten.inAt).toLocaleDateString("en-IN")} — tell the owner the time you left`);
+    } catch (e) {
+      toast.error(errMsg(e), { duration: 8000 });
+    } finally {
+      setLocating(false);
+    }
+  };
   return (
     <Panel>
       <div className="flex flex-col items-center gap-4 sm:gap-5 sm:py-4">
@@ -73,16 +116,17 @@ function SelfPunch({ branchId }: { branchId: string | null }) {
         <Clock />
         <button
           type="button"
-          onClick={go}
-          disabled={punchSelf.isPending}
+          onClick={() => void go()}
+          disabled={punchSelf.isPending || locating}
           className={cn(
             "flex h-36 w-36 flex-col sm:h-44 sm:w-44 items-center justify-center gap-2 rounded-full text-lg font-extrabold text-white shadow-lg transition-transform active:scale-95 disabled:opacity-60",
             open ? "bg-[#C9524F] hover:bg-[#b5443f]" : "bg-[#2f7139] hover:bg-[#276030]",
           )}
         >
           {open ? <LogOut className="h-10 w-10" /> : <LogIn className="h-10 w-10" />}
-          {open ? "Punch Out" : "Punch In"}
+          {locating ? "Finding you…" : open ? "Punch Out" : "Punch In"}
         </button>
+        <RuleHint rule={data.rule} />
         <p className="text-sm">
           {open ? (
             <>In since <b>{fmtTime(open.inAt)}</b></>
@@ -111,6 +155,7 @@ function Station({ branchId }: { branchId: string | null }) {
   const [pin, setPin] = useState("");
   const [last, setLast] = useState<PunchResult | null>(null);
   const { punchPin } = usePayrollActions(branchId);
+  const { data: me } = useMyPunch(branchId);
   useEffect(() => {
     if (!last) return;
     const t = setTimeout(() => setLast(null), 5000);
@@ -118,16 +163,10 @@ function Station({ branchId }: { branchId: string | null }) {
   }, [last]);
   const submit = (p = pin) => {
     if (p.length < 4) return;
-    punchPin.mutate(p, {
-      onSuccess: (r) => {
-        setLast(r as PunchResult);
-        setPin("");
-      },
-      onError: (e) => {
-        toast.error(errMsg(e));
-        setPin("");
-      },
-    });
+    withPlace(me?.rule, (location) => punchPin.mutateAsync({ pin: p, location }))
+      .then((r) => setLast(r))
+      .catch((e: unknown) => toast.error(errMsg(e), { duration: 8000 }))
+      .finally(() => setPin(""));
   };
   const press = (d: string) => {
     if (punchPin.isPending) return;
@@ -166,6 +205,7 @@ function Station({ branchId }: { branchId: string | null }) {
         ) : (
           <>
             <p className="text-sm font-semibold text-muted-foreground">Enter your PIN to punch in or out</p>
+            <RuleHint rule={me?.rule} />
             <div className="flex h-12 items-center gap-3" aria-label={`${pin.length} digits entered`}>
               {Array.from({ length: Math.max(4, pin.length) }).map((_, i) => (
                 <span key={i} className={cn("h-4 w-4 rounded-full border-2 border-primary", i < pin.length && "bg-primary")} />
@@ -221,6 +261,7 @@ function PunchInner() {
               {station ? <UserRound /> : <MonitorSmartphone />}
               {station ? "My punch" : "Punch station (PIN)"}
             </Button>
+            {manager && <PunchRuleButton />}
             {manager && (
               <Link href="/staff/attendance" className="text-sm font-semibold text-primary underline-offset-2 hover:underline">
                 See attendance

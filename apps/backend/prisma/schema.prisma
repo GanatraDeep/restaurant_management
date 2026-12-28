@@ -209,6 +209,15 @@ model Branch {
   geoRadiusM      Int     @default(150)
   geoFenceScope   String  @default("BOTH")
 
+  // Where staff may punch in / out (Rasoi OS attendance): ANY, WIFI (only
+  // from one of punchNetworks — [{ ip, label }], the kitchen's public internet
+  // address) or RADIUS (within punchRadiusM metres of punchLat / punchLng).
+  punchRule     String  @default("ANY")
+  punchLat      Float?
+  punchLng      Float?
+  punchRadiusM  Int     @default(100)
+  punchNetworks Json    @default("[]")
+
   // Self-service kiosk (2026-10-17). kioskToken is the opaque, unguessable
   // credential in the public /kiosk/<token> URL (same idea as
   // Table.qrToken); null = kiosk switched off for this branch. The two

@@ -50,9 +50,51 @@ export const employeeSchema = z.object({
 });
 export type EmployeeDto = z.infer<typeof employeeSchema>;
 
+/** Where the device was when punching (only sent when the rule needs it). */
+export const punchLocationSchema = z.object({
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+  accuracy: z.number().min(0).max(100_000).optional(),
+});
+export type PunchLocation = z.infer<typeof punchLocationSchema>;
+
 export const punchPinSchema = z.object({
   pin: z.string().regex(/^\d{4,6}$/, "Enter your 4 to 6 digit PIN"),
+  location: punchLocationSchema.optional(),
 });
+
+export const punchSelfSchema = z
+  .object({
+    location: punchLocationSchema.optional(),
+  })
+  .default({});
+
+/**
+ * Where staff may punch in / out, set by the owner per outlet:
+ * ANY = anywhere; WIFI = only from the kitchen's internet connection;
+ * RADIUS = only within radiusM metres of the kitchen.
+ */
+export const PUNCH_RULES = ["ANY", "WIFI", "RADIUS"] as const;
+export type PunchRule = (typeof PUNCH_RULES)[number];
+
+export const punchNetworkSchema = z.object({
+  /** The public internet address the kitchen Wi-Fi shows to the outside. */
+  ip: z.string().trim().min(2).max(64),
+  label: z.string().trim().max(40).optional(),
+});
+export type PunchNetwork = z.infer<typeof punchNetworkSchema>;
+
+export const punchRuleSchema = z
+  .object({
+    rule: z.enum(PUNCH_RULES),
+    lat: z.number().min(-90).max(90).nullable().optional(),
+    lng: z.number().min(-180).max(180).nullable().optional(),
+    radiusM: z.coerce.number().int().min(20).max(5000).default(100),
+    networks: z.array(punchNetworkSchema).max(10).default([]),
+  })
+  .refine((r) => r.rule !== "RADIUS" || (r.lat != null && r.lng != null), { message: "Set the kitchen's location for the radius", path: ["lat"] })
+  .refine((r) => r.rule !== "WIFI" || r.networks.length > 0, { message: "Add the kitchen Wi-Fi first (open this page on a phone connected to it)", path: ["networks"] });
+export type PunchRuleDto = z.infer<typeof punchRuleSchema>;
 
 export const punchEditSchema = z.object({
   employeeId: z.string().min(1),
