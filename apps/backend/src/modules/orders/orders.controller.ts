@@ -24,6 +24,8 @@ import {
   billPreviewSchema,
   checkoutSchema,
   createOrderSchema,
+  editPaymentsSchema,
+  reopenPaidSchema,
   cancelOrderSchema,
   deleteOrdersSchema,
   mergeOrdersSchema,
@@ -34,6 +36,8 @@ import {
   updateOrderSchema,
   type BillPreviewDto,
   type CheckoutDto,
+  type EditPaymentsDto,
+  type ReopenPaidDto,
   type RemoveOrderItemDto,
   type UpdateOrderDto,
   type UpdateOrderItemDto,
@@ -343,6 +347,7 @@ export class OrdersController {
       itemId,
       user.id,
       body as UpdateOrderItemDto,
+      user,
     );
   }
 
@@ -364,6 +369,8 @@ export class OrdersController {
       user.id,
       (body as RemoveOrderItemDto).reason,
       (body as RemoveOrderItemDto).keepOpen,
+      user,
+      (body as RemoveOrderItemDto).approval,
     );
   }
 
@@ -431,7 +438,47 @@ export class OrdersController {
         'Missing permission to apply a discount at checkout',
       );
     }
-    return this.ordersService.checkout(branchId, id, user.id, dto);
+    return this.ordersService.checkout(branchId, id, user.id, dto, {
+      actor: user,
+    });
+  }
+
+  // Owner / administrator (checked in the service): change how a paid bill
+  // was paid, or reopen it to change its items.
+  @Auth('orders.edit')
+  @Post(':id/payments/edit')
+  @UsePipes(new ZodValidationPipe(editPaymentsSchema))
+  async editPayments(
+    @CurrentUser() user: SessionUser,
+    @Query('branchId') branchId: string,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    await this.branchAccess.assertAccess(user.restaurantId, branchId);
+    return this.ordersService.editPaidPayments(
+      branchId,
+      id,
+      user,
+      body as EditPaymentsDto,
+    );
+  }
+
+  @Auth('orders.edit')
+  @Post(':id/reopen')
+  @UsePipes(new ZodValidationPipe(reopenPaidSchema))
+  async reopen(
+    @CurrentUser() user: SessionUser,
+    @Query('branchId') branchId: string,
+    @Param('id') id: string,
+    @Body() body: unknown,
+  ) {
+    await this.branchAccess.assertAccess(user.restaurantId, branchId);
+    return this.ordersService.reopenPaidOrder(
+      branchId,
+      id,
+      user,
+      (body as ReopenPaidDto).reason,
+    );
   }
 
   // The bill / receipt page. For an open order it is the BILL as priced from

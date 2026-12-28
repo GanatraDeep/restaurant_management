@@ -1,3 +1,5 @@
+import { BillControlsController } from './bill-controls.controller';
+import { BillControlsService } from './bill-controls.service';
 import { Module } from '@nestjs/common';
 import { AuditModule } from '../../audit/audit.module';
 import { BranchAccessService } from '../../common/services/branch-access.service';
@@ -20,9 +22,10 @@ import { ScheduledOrdersService } from './scheduled-orders.service';
     MarketingModule,
     VerifactuModule,
   ],
-  controllers: [OrdersController],
+  controllers: [OrdersController, BillControlsController],
   providers: [
     OrdersService,
+    BillControlsService,
     KotPrintService,
     ScheduledOrdersService,
     BranchAccessService,

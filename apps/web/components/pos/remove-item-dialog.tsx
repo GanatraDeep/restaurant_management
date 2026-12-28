@@ -14,6 +14,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useRemoveOrderItem } from "@/hooks/use-orders";
+import { useBillControls } from "@/hooks/use-bill-controls";
 import { ApiError } from "@/lib/api";
 import { correctionMessage, openCorrectionKotPrint } from "@/lib/print";
 
@@ -36,6 +37,10 @@ export function RemoveItemDialog({
 }) {
   const [reason, setReason] = useState("");
   const remove = useRemoveOrderItem(branchId);
+  // The restaurant's bill controls may ask for a reason (Settings > Bill controls).
+  const { data: controls } = useBillControls();
+  const reasonNeeded =
+    controls?.reasonFor === "everyone" || (controls?.reasonFor === "staff" && !controls.canApprove);
 
   const close = (open: boolean) => {
     if (!open) setReason("");
@@ -80,7 +85,7 @@ export function RemoveItemDialog({
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-2">
-          <Label htmlFor="remove-reason">Reason (optional)</Label>
+          <Label htmlFor="remove-reason">Reason {reasonNeeded ? "(required)" : "(optional)"}</Label>
           <Input
             id="remove-reason"
             value={reason}
@@ -99,7 +104,7 @@ export function RemoveItemDialog({
           <Button type="button" variant="outline" onClick={() => close(false)}>
             Keep item
           </Button>
-          <Button type="button" variant="destructive" onClick={confirm} disabled={remove.isPending}>
+          <Button type="button" variant="destructive" onClick={confirm} disabled={remove.isPending || (reasonNeeded && !reason.trim())}>
             {remove.isPending ? "Removing…" : "Remove item"}
           </Button>
         </DialogFooter>

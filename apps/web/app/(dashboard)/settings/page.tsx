@@ -15,6 +15,7 @@ import { BusinessDayCard } from "@/components/settings/business-day-card";
 import { QrGeofenceCard } from "@/components/settings/qr-geofence-card";
 import { BranchesCard } from "@/components/settings/branches-card";
 import { TakeawayChargeCard } from "@/components/settings/takeaway-charge-card";
+import { BillControlsCard } from "@/components/settings/bill-controls-card";
 import { PrintingCard } from "@/components/settings/printing-card";
 import { AppsCard } from "@/components/settings/apps-card";
 import { SettingsTabs } from "@/components/settings/settings-tabs";
@@ -84,6 +85,8 @@ export default function SettingsPage() {
       {data && <BusinessDayCard key={`day-${data.branch.id}`} branchId={branchId} branch={data.branch} />}
 
       {data && <TakeawayChargeCard key={`takeaway-${data.branch.id}`} branchId={branchId} branch={data.branch} />}
+
+      {data && me && ["OWNER", "ADMINISTRATOR"].includes(me.user.roleName) && <BillControlsCard />}
 
       {data && <KioskCard key={`kiosk-${data.branch.id}`} branchId={branchId} branch={data.branch} />}
 

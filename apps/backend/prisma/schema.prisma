@@ -85,6 +85,9 @@ model Restaurant {
   storefront             Storefront?
   /// Send the bill on WhatsApp automatically when an order is paid.
   waBillAuto             Boolean     @default(false)
+  /// Bill controls (Settings > Bill controls): removing dishes after the KOT,
+  /// ₹0 bills, discount limit, reasons. Null = all off.
+  billControls           Json?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -1463,6 +1466,9 @@ model Order {
   // Bill handed to the guest while still unpaid (cleared if more is ordered):
   // the table shows as "Printed" on the floor.
   billPrintedAt DateTime?
+  // A paid bill the owner reopened to change it. Stock taken at the first
+  // checkout went back then, so the next checkout takes it again.
+  reopenedAt    DateTime?
   payFirst      Boolean   @default(false)
   guestPaidAt   DateTime?
   guestPayRef   String?
