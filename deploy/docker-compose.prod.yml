@@ -1,15 +1,16 @@
-# Rasoi OS — production stack for a shared VPS (see deploy/README.md).
+# Rasoi OS — production stack (see deploy/README.md).
 #
-# Built so it can't get in the way of other sites on the same server:
-#  - Its own Compose project ("fcartel"): own network, own volumes, and every
-#    container is named fcartel-*.
+# Rasoi OS runs on its own server and shares nothing with F Cartel: its own
+# images (rasoios-backend / rasoios-web, built from the `rasoios` branch), its
+# own Compose project ("rasoios"), network, volumes and database, and its own
+# secrets. Every container is named rasoios-*.
 #  - Nothing listens on a public port. The web app is published on 127.0.0.1
-#    only; the server's existing nginx proxies fcartel.divtech.cloud to it.
+#    only; nginx on this server proxies the domain to it.
 #  - Pre-built images from GitHub Container Registry: nothing is compiled on
 #    the VPS. Memory caps and log rotation on every container.
 #
 # Run from this folder:  docker compose -f docker-compose.prod.yml up -d
-name: fcartel
+name: rasoios
 
 x-logging: &logging
   driver: json-file
@@ -20,16 +21,16 @@ x-logging: &logging
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: fcartel-postgres
+    container_name: rasoios-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_USER: fcartel
+      POSTGRES_USER: rasoios
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
-      POSTGRES_DB: fcartel
+      POSTGRES_DB: rasoios
     volumes:
       - pg_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U fcartel"]
+      test: ["CMD-SHELL", "pg_isready -U rasoios"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -37,15 +38,15 @@ services:
     logging: *logging
 
   backend:
-    image: ${FCARTEL_IMAGE_PREFIX:-ghcr.io/ganatradeep}/fcartel-backend:${FCARTEL_VERSION:?set FCARTEL_VERSION in .env}
-    container_name: fcartel-backend
+    image: ${RASOI_IMAGE_PREFIX:-ghcr.io/ganatradeep}/rasoios-backend:${RASOI_VERSION:?set RASOI_VERSION in .env}
+    container_name: rasoios-backend
     restart: unless-stopped
     environment:
-      DATABASE_URL: "postgresql://fcartel:${POSTGRES_PASSWORD}@postgres:5432/fcartel"
+      DATABASE_URL: "postgresql://rasoios:${POSTGRES_PASSWORD}@postgres:5432/rasoios"
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
       JWT_EXPIRES_IN: "12h"
       PORT: "4000"
-      CORS_ORIGIN: "https://${FCARTEL_DOMAIN:?set FCARTEL_DOMAIN in .env}"
+      CORS_ORIGIN: "https://${RASOI_DOMAIN:?set RASOI_DOMAIN in .env}"
       COOKIE_SECURE: "true"
       UPLOADS_DIR: "/data/uploads"
       SUPER_ADMIN_EMAILS: "${SUPER_ADMIN_EMAILS:-}"
@@ -57,7 +58,7 @@ services:
       # Admin → Releases: CI announces new versions with this secret, and the
       # backend asks the updater below to deploy the one a super admin approves.
       RELEASE_WEBHOOK_SECRET: "${RELEASE_WEBHOOK_SECRET:-}"
-      UPDATER_URL: "http://fcartel-updater:8080"
+      UPDATER_URL: "http://rasoios-updater:8080"
       UPDATER_TOKEN: "${UPDATER_TOKEN:?set UPDATER_TOKEN in .env}"
       SMTP_URL: "${SMTP_URL:-}"
       SMTP_FROM: "${SMTP_FROM:-}"
@@ -72,33 +73,33 @@ services:
     logging: *logging
 
   web:
-    image: ${FCARTEL_IMAGE_PREFIX:-ghcr.io/ganatradeep}/fcartel-web:${FCARTEL_VERSION}
-    container_name: fcartel-web
+    image: ${RASOI_IMAGE_PREFIX:-ghcr.io/ganatradeep}/rasoios-web:${RASOI_VERSION}
+    container_name: rasoios-web
     restart: unless-stopped
     # Loopback only: reachable from this server's nginx, not from the internet.
     ports:
-      - "127.0.0.1:${FCARTEL_PORT:-3095}:3000"
+      - "127.0.0.1:${RASOI_PORT:-3095}:3000"
     depends_on:
       - backend
     mem_limit: ${WEB_MEM_LIMIT:-512m}
     logging: *logging
 
-  # Swaps fcartel-backend / fcartel-web to the version a super admin deploys
+  # Swaps rasoios-backend / rasoios-web to the version a super admin deploys
   # from Admin → Releases (see deploy/updater/server.js). Does nothing on its
   # own, has no published port, and only ever touches the two containers below.
   updater:
     build: ./updater
-    image: fcartel-updater:local
+    image: rasoios-updater:local
     # Always built locally from ./updater — never looked up in a registry.
     pull_policy: build
-    container_name: fcartel-updater
+    container_name: rasoios-updater
     restart: unless-stopped
     environment:
       UPDATER_TOKEN: "${UPDATER_TOKEN}"
-      TARGET_CONTAINERS: "fcartel-backend,fcartel-web"
-      HEALTH_URLS: "fcartel-backend=http://fcartel-backend:4000/api/health,fcartel-web=http://fcartel-web:3000/"
+      TARGET_CONTAINERS: "rasoios-backend,rasoios-web"
+      HEALTH_URLS: "rasoios-backend=http://rasoios-backend:4000/api/health,rasoios-web=http://rasoios-web:3000/"
       ENV_FILE: "/deploy/.env"
-      ENV_VERSION_KEY: "FCARTEL_VERSION"
+      ENV_VERSION_KEY: "RASOI_VERSION"
       REGISTRY_SERVER: "${REGISTRY_SERVER:-ghcr.io}"
       REGISTRY_USERNAME: "${REGISTRY_USERNAME:-}"
       REGISTRY_TOKEN: "${REGISTRY_TOKEN:-}"

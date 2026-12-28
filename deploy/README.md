@@ -1,113 +1,107 @@
-# Deploying Rasoi OS to the Hostinger VPS (fcartel.divtech.cloud)
+# Deploying Rasoi OS (letssizzleit.cloud)
 
-This puts Rasoi OS on its own sub-domain of a VPS that already hosts other
-sites, and sets up **approve-before-production updates**: every push to
-`master` builds a new version, and nothing reaches the live site until a super
-admin presses **Deploy** in **Admin console → Releases**.
+Rasoi OS runs on **its own Hostinger VPS** and shares nothing with F Cartel:
+
+| | F Cartel | Rasoi OS |
+|---|---|---|
+| Code | `master` branch | `rasoios` branch |
+| Images | `fcartel-backend`, `fcartel-web` | `rasoios-backend`, `rasoios-web` |
+| Built by | push to `master` | push to `rasoios` (`.github/workflows/docker-publish.yml` on that branch) |
+| Server | F Cartel's VPS | this VPS |
+| Database, uploads | F Cartel's | its own (Docker volumes `rasoios_*`) |
+| Secrets, logins | F Cartel's | generated fresh on this server |
+| GitHub release secrets | `RELEASE_WEBHOOK_*` | `RASOIOS_RELEASE_WEBHOOK_*` |
 
 ```
-Internet ──► nginx (already on the VPS, ports 80/443)
-               ├── divtech.cloud, other sites ──► unchanged
-               └── fcartel.divtech.cloud ──► 127.0.0.1:3095 ──► fcartel-web
-                                                                  │
-                                       fcartel-backend ◄──────────┘
-                                         │        ▲
-                               fcartel-postgres   │ swaps versions you approve
-                                                  fcartel-updater
+Internet ──► nginx on this VPS (80/443, HTTPS by Let's Encrypt)
+               └── letssizzleit.cloud ──► 127.0.0.1:3095 ──► rasoios-web
+                                                              │
+                                    rasoios-backend ◄─────────┘
+                                      │        ▲
+                           rasoios-postgres    │ swaps versions you approve
+                                               rasoios-updater
 ```
 
-## Why this can't disturb your other sites
-
-- **Isolated Docker project** (`fcartel`): its own network, volumes and
-  database; every container is named `fcartel-*`. Nothing else on the server
-  is started, stopped or changed.
-- **No public ports.** The web container listens on `127.0.0.1:3095` only;
-  the database, API and updater have no published port at all.
-- **One new nginx file**, answering only for `fcartel.divtech.cloud`. The
-  setup script shows it to you first, validates it with `nginx -t`, and if
-  validation fails it deletes the file again without reloading nginx. The
-  reload is graceful: running sites keep serving.
-- **The certificate is for `fcartel.divtech.cloud` only**; certbot edits only
-  that server block.
-- **Nothing is compiled on the VPS.** GitHub Actions builds the images, so
-  your server's CPU and memory stay with your sites.
-- **Memory caps and log rotation** on every container (`*_MEM_LIMIT` in
-  `.env`), so Rasoi OS can't starve the server.
-- **Updates only touch Rasoi OS's containers**, health-check the new version,
-  and put the previous one back automatically if anything fails.
+Every push to `rasoios` builds a new version; nothing reaches the live site
+until a super admin presses **Deploy** in **Admin console → Releases**.
 
 ## 1. Before you start
 
-**DNS.** In hPanel → **Domains** → `divtech.cloud` → **DNS / Nameservers** →
-**DNS records**, add:
+**Server.** hPanel → **VPS** → your KVM 1 → **OS & Panel** → **Operating
+System**: plain **Ubuntu 24.04** (no control panel). If you change the OS it
+wipes the server, so do it before anything else.
+
+**Root password.** If the password was ever shared in a chat or email, change
+it: hPanel → VPS → **Settings** → **Change root password**.
+
+**DNS.** hPanel → **Domains** → `letssizzleit.cloud` → **DNS / Nameservers**
+→ **DNS records**. Delete any existing `A` records for `@` and `www` (Hostinger
+adds parking ones), then add:
 
 | Type | Name | Points to | TTL |
 |---|---|---|---|
-| A | `fcartel` | your VPS IPv4 (hPanel → VPS → Overview) | default |
-| AAAA | `fcartel` | your VPS IPv6, only if your other sites use one | default |
+| A | `@` | `201.58.251.213` | default |
+| A | `www` | `201.58.251.213` | default |
 
-(If the domain's DNS is managed elsewhere, e.g. Cloudflare, add the record
-there instead.)
+Check from your PC after a few minutes: `nslookup letssizzleit.cloud` should
+show `201.58.251.213`.
 
-**The first image.** After this change is merged, GitHub → **Actions** →
-**Publish Docker images** runs (about 10–15 minutes). Its summary page shows
-the version to start with, e.g. `FCARTEL_VERSION=sha-1a2b3c4`.
+**The first image.** Once this change is on the `rasoios` branch, GitHub →
+**Actions** → **Publish Rasoi OS images** runs (about 10–15 minutes). Open the
+finished run: its summary shows the version to start with, e.g.
+`RASOI_VERSION=sha-1a2b3c4`. To build again by hand: that workflow → **Run
+workflow** → branch `rasoios`.
 
 **A GitHub token** so the VPS can download the private repository and images:
 GitHub → your avatar → **Settings** → **Developer settings** → **Personal
 access tokens** → **Tokens (classic)** → **Generate new token (classic)**,
-with the scopes **`repo`** and **`read:packages`**. Copy it.
-
-**Docker on the VPS.** SSH in (hPanel → VPS → Overview → SSH access, or the
-browser terminal) and check:
-
-```bash
-docker --version && docker compose version
-```
-
-If Docker is missing, install it with `curl -fsSL https://get.docker.com | sudo sh`.
-Installing Docker doesn't restart or change your running sites.
+scopes **`repo`** and **`read:packages`**. Copy it. (Make a new one just for
+this server; don't reuse F Cartel's.)
 
 ## 2. Install
 
+SSH in from your PC (PowerShell): `ssh root@201.58.251.213`, or use hPanel →
+VPS → **Browser terminal**. Then:
+
 ```bash
-sudo mkdir -p /opt/fcartel && sudo chown "$USER" /opt/fcartel
-git clone https://<YOUR_GITHUB_TOKEN>@github.com/GanatraDeep/restaurant_management.git /opt/fcartel/app
-cd /opt/fcartel/app/deploy
-sudo ./setup.sh
+# Docker, and 2 GB of swap (KVM 1 has 4 GB of RAM)
+curl -fsSL https://get.docker.com | sh
+fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+echo '/swapfile none swap sw 0 0' >> /etc/fstab
+
+# The code (rasoios branch only)
+mkdir -p /opt/rasoios
+git clone --branch rasoios --single-branch https://<YOUR_GITHUB_TOKEN>@github.com/GanatraDeep/restaurant_management.git /opt/rasoios/app
+cd /opt/rasoios/app/deploy
+./setup.sh
 ```
 
-The first run creates `deploy/.env` with generated secrets and stops. Open it
-(`sudo nano .env`) and fill in:
+The first run creates `deploy/.env` with fresh secrets and stops. Open it
+(`nano .env`) and fill in:
 
 | Setting | Value |
 |---|---|
-| `FCARTEL_VERSION` | the tag from the Actions summary, e.g. `sha-1a2b3c4` |
+| `RASOI_VERSION` | the tag from the Actions summary, e.g. `sha-1a2b3c4` |
 | `REGISTRY_TOKEN` | the GitHub token from step 1 |
 | `SUPER_ADMIN_EMAILS` | the email you'll sign up with to run the platform |
 | `LETSENCRYPT_EMAIL` | where certificate expiry notices go |
-| `RAZORPAY_*` | your Razorpay keys (can be added later) |
-| `FCARTEL_PORT` | leave `3095` unless something already uses it |
+| `RAZORPAY_*` | Rasoi OS's own Razorpay keys (can be added later) |
 
-Then run it again:
+Save (Ctrl+O, Enter, Ctrl+X) and run it again:
 
 ```bash
-sudo ./setup.sh
+./setup.sh
 ```
 
-It checks the server, starts the containers, shows you the nginx site it will
-add and asks before adding it, then gets the HTTPS certificate. When it says
-**Done**, open <https://fcartel.divtech.cloud> and sign up with the
-`SUPER_ADMIN_EMAILS` address — that account gets **Admin console** in the
-sidebar.
+It starts Rasoi OS, installs nginx and certbot (it asks first), adds the site
+for `letssizzleit.cloud` and `www.letssizzleit.cloud`, and gets the HTTPS
+certificate. When it says **Done**, open <https://letssizzleit.cloud> and sign
+up with the `SUPER_ADMIN_EMAILS` address — that account gets **Admin console**.
 
-> **Not using nginx?** If ports 80/443 are served by something else
-> (Apache, OpenLiteSpeed/CyberPanel, Caddy, Traefik, a control panel), the
-> script changes nothing and stops after starting Rasoi OS. Add a reverse
-> proxy for `fcartel.divtech.cloud` → `http://127.0.0.1:3095` in that tool
-> (enable WebSocket support), then use `sudo ./setup.sh --skip-nginx` for
-> future runs. Panels like CloudPanel have a "Reverse Proxy" site type for
-> exactly this.
+**Moving your local data.** Nothing is copied from your PC: the server starts
+empty. If you want what's in your local Rasoi OS, ask for the copy steps
+(a `pg_dump` of the local database and the uploads folder, restored here)
+before you start using the live site.
 
 ## 3. Connect GitHub → Releases
 
@@ -117,56 +111,48 @@ GitHub → repository **Settings** → **Secrets and variables** → **Actions**
 
 | Name | Value |
 |---|---|
-| `RELEASE_WEBHOOK_URL` | `https://fcartel.divtech.cloud/api/v1/releases/announce` |
-| `RELEASE_WEBHOOK_SECRET` | the `RELEASE_WEBHOOK_SECRET` value from `deploy/.env` |
+| `RASOIOS_RELEASE_WEBHOOK_URL` | `https://letssizzleit.cloud/api/v1/releases/announce` |
+| `RASOIOS_RELEASE_WEBHOOK_SECRET` | the `RELEASE_WEBHOOK_SECRET` value from `deploy/.env` (`grep RELEASE_WEBHOOK_SECRET .env`) |
 
-## 4. Razorpay webhook
+Don't touch the F Cartel secrets (`RELEASE_WEBHOOK_URL`,
+`RELEASE_WEBHOOK_SECRET`); they keep pointing at F Cartel's server.
+
+## 4. Razorpay webhook (when you add keys)
 
 Razorpay Dashboard → **Webhooks** → URL
-`https://fcartel.divtech.cloud/api/v1/billing/razorpay/webhook`, events
+`https://letssizzleit.cloud/api/v1/billing/razorpay/webhook`, events
 `payment.captured`, `order.paid`, `payment.failed`, and the secret you put in
-`RAZORPAY_WEBHOOK_SECRET`. After changing Razorpay values in `.env`, run
-`sudo ./setup.sh --skip-nginx` to apply them.
+`RAZORPAY_WEBHOOK_SECRET`. Then `./setup.sh --skip-nginx` to apply.
 
 ## Day to day
 
-**Shipping a change:** push (or merge a PR) to `master` → about 10–15 minutes
-later it appears under **Admin console → Releases → Waiting for your
-decision**, and super admins get a notification. **Deploy to production**
-switches over in under a minute; **Skip** leaves it out. If the new version
-fails its health checks, the previous one is restored automatically and the
-release is marked *Failed — rolled back* with the reason.
+**Shipping a change:** push to `rasoios` → about 10–15 minutes later it is
+under **Admin console → Releases → Waiting for your decision**. **Deploy to
+production** switches over in under a minute; if the new version fails its
+health checks, the previous one is restored automatically.
 
-**Rolling back:** in **History**, press **Deploy this version** on any
-earlier release. Note that database changes made by a newer version stay in
-place; the app's migrations only ever add, so older versions keep working.
-
-**Changes to this `deploy/` folder itself** (compose file, updater, nginx
-template) aren't part of a release. Apply them with:
+**Changes to this `deploy/` folder itself** aren't part of a release:
 
 ```bash
-cd /opt/fcartel/app && git pull && cd deploy && sudo ./setup.sh --skip-nginx
+cd /opt/rasoios/app && git pull && cd deploy && ./setup.sh --skip-nginx
 ```
 
-**Useful commands** (from `/opt/fcartel/app/deploy`):
+**Useful commands** (from `/opt/rasoios/app/deploy`):
 
 ```bash
 docker compose -f docker-compose.prod.yml ps          # status
-docker logs -f fcartel-backend                        # API logs
+docker logs -f rasoios-backend                        # API logs
 docker compose -f docker-compose.prod.yml restart web # restart one part
-docker exec fcartel-postgres pg_dump -U fcartel fcartel | gzip > ~/fcartel-$(date +%F).sql.gz   # manual backup
+docker exec rasoios-postgres pg_dump -U rasoios rasoios | gzip > ~/rasoios-$(date +%F).sql.gz   # backup
 ```
-
-Automatic off-site backups can be switched on in the app under **Settings →
-Backup** (S3-compatible storage).
 
 ## Troubleshooting
 
 | Symptom | Fix |
 |---|---|
-| `setup.sh` says port 3095 is in use | Set another free `FCARTEL_PORT` in `.env`, run again. If the nginx site already exists, edit the port in `/etc/nginx/sites-available/fcartel.conf` too, then `sudo nginx -t && sudo systemctl reload nginx`. |
-| `pull access denied` / `unauthorized` | `REGISTRY_TOKEN` is wrong or lacks `read:packages`; the `FCARTEL_VERSION` tag doesn't exist yet (check the Actions run). |
-| `doesn't resolve yet` | The DNS record isn't live yet; wait a few minutes and run `sudo ./setup.sh` again. |
+| `pull access denied` / `unauthorized` | `REGISTRY_TOKEN` is wrong or lacks `read:packages`, or the `RASOI_VERSION` tag doesn't exist yet (check the Actions run). |
+| `doesn't resolve yet` | The DNS records aren't live yet; wait a few minutes and run `./setup.sh` again. |
+| certbot fails for `www` | The `www` A record is missing. Add it, or set `RASOI_WWW=no` in `.env`, then run `./setup.sh` again. |
+| Site doesn't open at all | hPanel → VPS → **Security** → **Firewall**: allow TCP 22, 80 and 443 (or delete the firewall rules). |
 | Releases says "The updater isn't answering" | `docker compose -f docker-compose.prod.yml up -d updater` |
-| Releases page doesn't show new versions | Check the two GitHub secrets; the **announce** step of the Actions run shows the server's answer. You can also add a tag by hand at the bottom of the Releases page. |
-| Login or checkout redirects in a loop | The site must be opened over `https://` (cookies are secure-only in production). |
+| Login redirects in a loop | Open it over `https://letssizzleit.cloud` (not `www`, not `http`). |

@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Rasoi OS — install / re-apply on a VPS that already hosts other sites.
+# Rasoi OS — install / re-apply on its own VPS.
 #
 #   cd deploy && sudo ./setup.sh            # interactive
 #   sudo ./setup.sh --yes                   # don't ask before adding the nginx site
 #   sudo ./setup.sh --skip-nginx            # only (re)start the containers
 #
-# Safe to run again at any time. It never stops, edits or reloads anything
-# belonging to another site: it starts the isolated "fcartel" Docker project,
-# adds ONE nginx server block for $FCARTEL_DOMAIN (only if it isn't there yet,
-# validated with `nginx -t` and removed again if that fails), and asks certbot
-# for a certificate for that one name. See README.md.
+# Safe to run again at any time. It starts the isolated "rasoios" Docker
+# project, installs nginx + certbot if this server has no web server yet, adds
+# ONE nginx server block for $RASOI_DOMAIN (only if it isn't there yet,
+# validated with `nginx -t` and removed again if that fails), and gets the
+# HTTPS certificate. See README.md.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -56,26 +56,28 @@ if [ ! -f .env ]; then
   env_set UPDATER_TOKEN "$(openssl rand -hex 32)"
   env_set RELEASE_WEBHOOK_SECRET "$(openssl rand -hex 32)"
   echo "Created deploy/.env with generated secrets."
-  echo "Now open it (nano .env), fill in FCARTEL_VERSION, REGISTRY_TOKEN,"
+  echo "Now open it (nano .env), fill in RASOI_VERSION, REGISTRY_TOKEN,"
   echo "SUPER_ADMIN_EMAILS and LETSENCRYPT_EMAIL, then run this script again."
   exit 0
 fi
 chmod 600 .env
 missing=()
-for key in FCARTEL_DOMAIN FCARTEL_PORT FCARTEL_VERSION FCARTEL_IMAGE_PREFIX REGISTRY_USERNAME REGISTRY_TOKEN SUPER_ADMIN_EMAILS POSTGRES_PASSWORD JWT_SECRET UPDATER_TOKEN; do
+for key in RASOI_DOMAIN RASOI_PORT RASOI_VERSION RASOI_IMAGE_PREFIX REGISTRY_USERNAME REGISTRY_TOKEN SUPER_ADMIN_EMAILS POSTGRES_PASSWORD JWT_SECRET UPDATER_TOKEN; do
   [ -n "$(env_get "$key")" ] || missing+=("$key")
 done
 [ ${#missing[@]} -eq 0 ] || die "Fill in these values in deploy/.env first: ${missing[*]}"
-DOMAIN=$(env_get FCARTEL_DOMAIN)
-PORT=$(env_get FCARTEL_PORT)
-VERSION=$(env_get FCARTEL_VERSION)
-[[ "$VERSION" =~ ^(sha-[0-9a-f]{7,40}|[0-9]+\.[0-9]+\.[0-9]+)$ ]] || die "FCARTEL_VERSION must be an image tag like sha-1a2b3c4 (see README.md)."
-echo "Domain $DOMAIN, version $VERSION, local port 127.0.0.1:$PORT"
+DOMAIN=$(env_get RASOI_DOMAIN)
+PORT=$(env_get RASOI_PORT)
+VERSION=$(env_get RASOI_VERSION)
+[[ "$VERSION" =~ ^(sha-[0-9a-f]{7,40}|[0-9]+\.[0-9]+\.[0-9]+)$ ]] || die "RASOI_VERSION must be an image tag like sha-1a2b3c4 (see README.md)."
+NAMES="$DOMAIN"
+[ "$(env_get RASOI_WWW)" = "yes" ] && NAMES="$DOMAIN www.$DOMAIN"
+echo "Domain $NAMES, version $VERSION, local port 127.0.0.1:$PORT"
 
 # The port must be free — unless it's our own web container from a previous run.
 if ss -ltnH "( sport = :$PORT )" | grep -q .; then
   owner=$(docker ps --filter "publish=$PORT" --format '{{.Names}}' | head -n1)
-  [ "$owner" = "fcartel-web" ] || die "Port $PORT is already used on this server. Pick a free one for FCARTEL_PORT in .env."
+  [ "$owner" = "rasoios-web" ] || die "Port $PORT is already used on this server. Pick a free one for RASOI_PORT in .env."
 fi
 
 # ── 3. Images ────────────────────────────────────────────────────────────────
@@ -83,7 +85,7 @@ bold "Signing in to $(env_get REGISTRY_SERVER) to pull the private images"
 env_get REGISTRY_TOKEN | docker login "$(env_get REGISTRY_SERVER)" -u "$(env_get REGISTRY_USERNAME)" --password-stdin >/dev/null
 echo "Signed in."
 
-bold "Starting Rasoi OS (Docker project \"fcartel\")"
+bold "Starting Rasoi OS (Docker project \"rasoios\")"
 "${COMPOSE[@]}" up -d --build
 echo "Waiting for the app to answer on 127.0.0.1:$PORT (the first start runs the database setup)..."
 for _ in $(seq 1 60); do
@@ -92,7 +94,7 @@ for _ in $(seq 1 60); do
   fi
   sleep 3
 done
-[ "${ok:-0}" = 1 ] || die "The app did not come up. Check: docker logs fcartel-backend   (other sites are unaffected)"
+[ "${ok:-0}" = 1 ] || die "The app did not come up. Check: docker logs rasoios-backend"
 echo "Rasoi OS is running."
 
 if [ "$SKIP_NGINX" = 1 ]; then
@@ -103,6 +105,17 @@ fi
 # ── 4. nginx site for $DOMAIN ────────────────────────────────────────────────
 bold "Web server for $DOMAIN"
 listeners=$(ss -ltnpH "( sport = :80 or sport = :443 )" || true)
+# A fresh server with no web server at all: install nginx and certbot.
+if [ -z "$listeners" ]; then
+  echo "No web server on this server yet."
+  confirm "Install nginx and certbot (apt-get)?" || die "Stopped. Rasoi OS is running on 127.0.0.1:$PORT."
+  apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nginx certbot python3-certbot-nginx
+  rm -f /etc/nginx/sites-enabled/default
+  systemctl enable --now nginx
+  systemctl reload nginx
+  sleep 1
+  listeners=$(ss -ltnpH "( sport = :80 or sport = :443 )" || true)
+fi
 if ! grep -q '"nginx"' <<<"$listeners"; then
   warn "Ports 80/443 are not served by nginx on this host:"
   echo "${listeners:-  (nothing is listening)}"
@@ -112,10 +125,10 @@ fi
 command -v nginx >/dev/null || die "nginx is serving port 80 but its command isn't on PATH."
 
 if [ -d /etc/nginx/sites-available ] && [ -d /etc/nginx/sites-enabled ]; then
-  SITE=/etc/nginx/sites-available/fcartel.conf
-  LINK=/etc/nginx/sites-enabled/fcartel.conf
+  SITE=/etc/nginx/sites-available/rasoios.conf
+  LINK=/etc/nginx/sites-enabled/rasoios.conf
 else
-  SITE=/etc/nginx/conf.d/fcartel.conf
+  SITE=/etc/nginx/conf.d/rasoios.conf
   LINK=""
 fi
 
@@ -124,8 +137,8 @@ if [ -f "$SITE" ]; then
 else
   ipv6=""
   grep -q '\[::\]:80' <<<"$listeners" && ipv6="    listen [::]:80;"
-  rendered=$(sed -e "s/__DOMAIN__/$DOMAIN/g" -e "s/__PORT__/$PORT/g" -e "s|__IPV6_LISTEN__|$ipv6|" nginx/fcartel.conf.template)
-  echo "This adds ONE new file, $SITE, answering only for $DOMAIN:"
+  rendered=$(sed -e "s/__SERVER_NAMES__/$NAMES/g" -e "s/__DOMAIN__/$DOMAIN/g" -e "s/__PORT__/$PORT/g" -e "s|__IPV6_LISTEN__|$ipv6|" nginx/rasoios.conf.template)
+  echo "This adds ONE new file, $SITE, answering only for $NAMES:"
   echo "----------------------------------------------------------------"
   echo "$rendered"
   echo "----------------------------------------------------------------"
@@ -141,20 +154,20 @@ else
 fi
 
 # ── 5. HTTPS certificate for $DOMAIN only ────────────────────────────────────
-bold "HTTPS for $DOMAIN"
+bold "HTTPS for $NAMES"
 if [ -d "/etc/letsencrypt/live/$DOMAIN" ]; then
   echo "A certificate for $DOMAIN already exists — nothing to do."
 elif ! getent hosts "$DOMAIN" >/dev/null; then
   warn "$DOMAIN doesn't resolve yet. Add the DNS record (README.md → 'DNS'), wait a few minutes, then run this again."
   exit 0
-elif ! command -v certbot >/dev/null; then
-  warn "certbot isn't installed. Install it with: apt-get install certbot python3-certbot-nginx — then run this again."
-  exit 0
 else
+  command -v certbot >/dev/null || { apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq certbot python3-certbot-nginx; }
   email=$(env_get LETSENCRYPT_EMAIL)
   [ -n "$email" ] || die "Set LETSENCRYPT_EMAIL in .env (certificate expiry notices go there)."
   # --nginx edits only the server block whose server_name is $DOMAIN.
-  certbot --nginx -d "$DOMAIN" --redirect --non-interactive --agree-tos -m "$email"
+  domains=(-d "$DOMAIN")
+  [ "$NAMES" != "$DOMAIN" ] && domains+=(-d "www.$DOMAIN")
+  certbot --nginx "${domains[@]}" --redirect --non-interactive --agree-tos -m "$email"
 fi
 
 bold "Done"
@@ -164,7 +177,7 @@ Rasoi OS is live at https://$DOMAIN
 Next steps (README.md has the details):
   1. Sign up at https://$DOMAIN/signup with $(env_get SUPER_ADMIN_EMAILS | cut -d, -f1) — that account gets /admin.
   2. GitHub → Settings → Secrets and variables → Actions → add:
-       RELEASE_WEBHOOK_URL     https://$DOMAIN/api/v1/releases/announce
-       RELEASE_WEBHOOK_SECRET  (RELEASE_WEBHOOK_SECRET from deploy/.env)
+       RASOIOS_RELEASE_WEBHOOK_URL     https://$DOMAIN/api/v1/releases/announce
+       RASOIOS_RELEASE_WEBHOOK_SECRET  (RELEASE_WEBHOOK_SECRET from deploy/.env)
   3. Razorpay webhook URL: https://$DOMAIN/api/v1/billing/razorpay/webhook
 MSG

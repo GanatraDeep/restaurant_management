@@ -1,10 +1,10 @@
 # Rasoi OS — __DOMAIN__ → the Rasoi OS web container on 127.0.0.1:__PORT__.
-# Added by deploy/setup.sh. This block only answers for __DOMAIN__, so every
-# other site on this server is unaffected; certbot adds the HTTPS lines here.
+# Added by deploy/setup.sh. Answers only for __SERVER_NAMES__; certbot adds the
+# HTTPS lines here.
 
 # Namespaced so it can't collide with a $connection_upgrade map defined by
 # another site's config.
-map $http_upgrade $fcartel_connection_upgrade {
+map $http_upgrade $rasoios_connection_upgrade {
     default upgrade;
     ''      close;
 }
@@ -12,12 +12,17 @@ map $http_upgrade $fcartel_connection_upgrade {
 server {
     listen 80;
 __IPV6_LISTEN__
-    server_name __DOMAIN__;
+    server_name __SERVER_NAMES__;
 
     # Menu photos and logos (the app allows up to 5 MB per image).
     client_max_body_size 10m;
 
     location / {
+        # One address for the app (sign-in cookies and CORS are set for it).
+        # Inside the location so certbot's /.well-known check still works.
+        if ($host != __DOMAIN__) {
+            return 301 $scheme://__DOMAIN__$request_uri;
+        }
         proxy_pass http://127.0.0.1:__PORT__;
         proxy_http_version 1.1;
         proxy_set_header Host $host;
@@ -28,7 +33,7 @@ __IPV6_LISTEN__
         proxy_set_header X-Forwarded-Proto $scheme;
         # Live order / kitchen updates (WebSocket).
         proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection $fcartel_connection_upgrade;
+        proxy_set_header Connection $rasoios_connection_upgrade;
         proxy_read_timeout 120s;
     }
 }
