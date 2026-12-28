@@ -18,6 +18,7 @@ import {
   mixedHeight,
   mixedText,
 } from '../../common/pdf-fonts';
+import { ADDON_HELP } from './menu-addons-transfer';
 
 export type SpiceLevel = 'NONE' | 'MILD' | 'MEDIUM' | 'HOT' | 'EXTRA_HOT';
 
@@ -236,6 +237,8 @@ const yesNo = (v: boolean | undefined) => (v === false ? 'No' : 'Yes');
 export async function buildMenuWorkbook(
   rows: MenuRow[],
   opts: { restaurantName: string; example?: boolean },
+  /** Adds more sheets (the add-ons) before the file is written. */
+  extend?: (wb: ExcelJS.Workbook) => void,
 ): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'Rasoi OS';
@@ -368,6 +371,8 @@ export async function buildMenuWorkbook(
     ws.getColumn(key).numFmt = '0.00';
   }
 
+  // Extra sheets sit between "Menu" and the help sheet.
+  extend?.(wb);
   const help = wb.addWorksheet('How to fill');
   help.columns = [
     { header: 'Column', key: 'c', width: 18 },
@@ -389,6 +394,9 @@ export async function buildMenuWorkbook(
   }
   help.getColumn('h').alignment = { wrapText: true, vertical: 'top' };
 
+  if (extend) {
+    for (const line of ADDON_HELP) help.addRow({ c: '', r: '', h: line });
+  }
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 

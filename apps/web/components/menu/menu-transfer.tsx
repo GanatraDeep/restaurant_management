@@ -25,8 +25,19 @@ interface ImportResult {
   itemsCreated: number;
   itemsUpdated: number;
   errors: { row: number; message: string }[];
+  /** Null when the file has no add-on sheets. */
+  addons: {
+    groupsCreated: number;
+    groupsUpdated: number;
+    optionsCreated: number;
+    optionsUpdated: number;
+    linksCreated: number;
+  } | null;
   sample: { row: number; action: "add" | "update"; category: string; name: string; price?: number }[];
 }
+
+const addonTotal = (r: ImportResult) =>
+  r.addons ? r.addons.groupsCreated + r.addons.groupsUpdated + r.addons.optionsCreated + r.addons.optionsUpdated + r.addons.linksCreated : 0;
 
 export function MenuTransferMenu({ branchId, canManage }: { branchId: string; canManage: boolean }) {
   const [importOpen, setImportOpen] = useState(false);
@@ -117,6 +128,7 @@ function ImportMenuDialog({ branchId, onClose, onTemplate }: { branchId: string;
         r.itemsCreated && `${r.itemsCreated} added`,
         r.itemsUpdated && `${r.itemsUpdated} updated`,
         r.categoriesCreated.length && `${r.categoriesCreated.length} new ${r.categoriesCreated.length === 1 ? "category" : "categories"}`,
+        addonTotal(r) && `${addonTotal(r)} add-on changes`,
       ].filter(Boolean);
       toast.success(`Menu imported — ${parts.join(", ")}`);
       onClose();
@@ -127,7 +139,7 @@ function ImportMenuDialog({ branchId, onClose, onTemplate }: { branchId: string;
     }
   };
 
-  const total = preview ? preview.itemsCreated + preview.itemsUpdated : 0;
+  const total = preview ? preview.itemsCreated + preview.itemsUpdated + addonTotal(preview) : 0;
   const blocked = !preview || preview.errors.length > 0 || total === 0;
 
   return (
@@ -188,6 +200,20 @@ function ImportMenuDialog({ branchId, onClose, onTemplate }: { branchId: string;
               <p className="text-sm text-foreground">
                 <span className="text-muted-foreground">New categories: </span>
                 {preview.categoriesCreated.join(", ")}
+              </p>
+            )}
+            {preview.addons && addonTotal(preview) > 0 && (
+              <p className="text-sm text-foreground">
+                <span className="text-muted-foreground">Add-ons: </span>
+                {[
+                  preview.addons.groupsCreated && `${preview.addons.groupsCreated} new groups`,
+                  preview.addons.groupsUpdated && `${preview.addons.groupsUpdated} groups updated`,
+                  preview.addons.optionsCreated && `${preview.addons.optionsCreated} new options`,
+                  preview.addons.optionsUpdated && `${preview.addons.optionsUpdated} options updated`,
+                  preview.addons.linksCreated && `added to items ${preview.addons.linksCreated} times`,
+                ]
+                  .filter(Boolean)
+                  .join(", ")}
               </p>
             )}
             {preview.stationsCreated.length > 0 && (
