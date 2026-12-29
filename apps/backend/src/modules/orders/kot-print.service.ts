@@ -12,6 +12,7 @@ import { buildKotHtml } from './kot.html';
 import { tokenOf } from './token';
 import { PrinterNotFoundError } from './escpos-usb';
 import { sendToBranchPrinter } from './printer-transport';
+import { AutoPrintDevices } from './auto-print-devices';
 
 export interface KotPrintResult {
   ok: true;
@@ -27,6 +28,17 @@ export interface KotPrintResult {
 // printer then fails, the claim is released so a retry prints it. A copy of a
 // ticket that was already printed only happens with reprint=true, and is
 // stamped "*** REPRINT #n ***" on paper.
+/** The device asking for auto-print jobs (sent with each poll). */
+export interface AutoPrintPoller {
+  id: string;
+  label: string;
+  app: boolean;
+  since: number;
+}
+
+/** Only a print claimed in the last few minutes can be handed back. */
+const RELEASE_WINDOW_MS = 5 * 60_000;
+
 @Injectable()
 export class KotPrintService {
   /** Auto-print devices poll every ~8 s; silent for 30 s = offline. */
@@ -42,6 +54,19 @@ export class KotPrintService {
   // Last poll from an auto-print device, per branch (in memory: a restart
   // forgets it for one poll at most).
   private readonly autoPrintSeen = new Map<string, number>();
+  // Which device prints when several have auto-print on (see the class).
+  readonly devices = new AutoPrintDevices(KotPrintService.AUTO_PRINT_ONLINE_MS);
+
+  /**
+   * Notes the polling device; false when another device is the printer, so
+   * this one gets no jobs (a tablet must not take the PC's counter slip).
+   */
+  private mayPrint(branchId: string, device?: AutoPrintPoller) {
+    this.autoPrintSeen.set(branchId, Date.now());
+    if (!device) return true;
+    this.devices.note(branchId, device);
+    return this.devices.isPrinter(branchId, device.id);
+  }
 
   constructor(
     private readonly prisma: PrismaService,
@@ -338,8 +363,12 @@ export class KotPrintService {
    * Auto-print: orders with counter items not on a counter slip yet, added
    * since the device switched auto-print on.
    */
-  async pendingCounterAutoPrint(branchId: string, since: Date) {
-    this.autoPrintSeen.set(branchId, Date.now());
+  async pendingCounterAutoPrint(
+    branchId: string,
+    since: Date,
+    device?: AutoPrintPoller,
+  ) {
+    if (!this.mayPrint(branchId, device)) return [];
     const rows = await this.prisma.orderItem.findMany({
       where: {
         counterPrintedAt: null,
@@ -363,8 +392,12 @@ export class KotPrintService {
    * Auto-print: accepted tickets nobody has printed yet, since the device
    * switched auto-print on (so turning it on doesn't print the backlog).
    */
-  pendingAutoPrint(branchId: string, since: Date) {
-    this.autoPrintSeen.set(branchId, Date.now());
+  async pendingAutoPrint(
+    branchId: string,
+    since: Date,
+    device?: AutoPrintPoller,
+  ) {
+    if (!this.mayPrint(branchId, device)) return [];
     return this.prisma.kot
       .findMany({
         where: {
@@ -441,8 +474,12 @@ export class KotPrintService {
    * Bills waiting for the auto-print PC: asked for since it switched auto-print
    * on, and in the last few minutes only (never a backlog).
    */
-  pendingBillPrints(branchId: string, since: Date) {
-    this.autoPrintSeen.set(branchId, Date.now());
+  async pendingBillPrints(
+    branchId: string,
+    since: Date,
+    device?: AutoPrintPoller,
+  ) {
+    if (!this.mayPrint(branchId, device)) return [];
     return this.prisma.billPrintRequest.findMany({
       where: {
         branchId,
@@ -478,7 +515,45 @@ export class KotPrintService {
         seen != null &&
         Date.now() - seen < KotPrintService.AUTO_PRINT_ONLINE_MS,
       lastSeenAt: seen ? new Date(seen).toISOString() : null,
+      // Devices with auto-print on right now, the one that prints first.
+      devices: this.devices.online(branchId).map((d, i) => ({
+        id: d.id,
+        label: d.label,
+        app: d.app,
+        printing: i === 0,
+      })),
     };
+  }
+
+  /**
+   * The device claimed a ticket but the printer didn't take it (the desktop
+   * app said so): hand it back, so the next poll prints it again.
+   */
+  async releaseFirstPrint(branchId: string, kotId: string) {
+    const r = await this.prisma.kot.updateMany({
+      where: {
+        id: kotId,
+        printedCount: 1,
+        printedAt: { gte: new Date(Date.now() - RELEASE_WINDOW_MS) },
+        order: { branchId },
+      },
+      data: { printedCount: 0, printedAt: null },
+    });
+    return { released: r.count > 0 };
+  }
+
+  /** Same for a counter slip that didn't print: its items go back in the queue. */
+  async releaseCounterSlip(branchId: string, orderId: string) {
+    const r = await this.prisma.orderItem.updateMany({
+      where: {
+        orderId,
+        order: { branchId },
+        counterPrintedAt: { gte: new Date(Date.now() - RELEASE_WINDOW_MS) },
+        menuItem: { sendToKitchen: false, counterSlip: true },
+      },
+      data: { counterPrintedAt: null },
+    });
+    return { released: r.count };
   }
 
   /**

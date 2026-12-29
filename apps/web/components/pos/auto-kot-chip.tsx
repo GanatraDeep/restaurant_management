@@ -2,7 +2,7 @@
 
 import { Printer } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
-import { useAutoPrintStatus, useKotAutoPrintSetting } from "@/hooks/use-kot-auto-print";
+import { useAutoPrintRole, useAutoPrintStatus, useKotAutoPrintSetting } from "@/hooks/use-kot-auto-print";
 import { cn } from "@/lib/utils";
 
 /**
@@ -14,8 +14,15 @@ import { cn } from "@/lib/utils";
 export function AutoKotChip({ branchId }: { branchId: string | null }) {
   const { enabled, setEnabled } = useKotAutoPrintSetting(branchId);
   const { data: status } = useAutoPrintStatus(branchId);
+  const { standbyFor } = useAutoPrintRole(branchId);
   const elsewhere = !enabled && !!status?.printerOnline;
-  const text = enabled ? "Auto KOT: this device" : elsewhere ? "Auto KOT: printer PC online" : "Auto KOT off";
+  const text = standbyFor
+    ? "Auto KOT: standby"
+    : enabled
+      ? "Auto KOT: this device"
+      : elsewhere
+        ? "Auto KOT: printer PC online"
+        : "Auto KOT off";
   return (
     <div
       className={cn(
@@ -23,7 +30,9 @@ export function AutoKotChip({ branchId }: { branchId: string | null }) {
         enabled || elsewhere ? "border-success/40 bg-success/10 text-foreground" : "border-border text-muted-foreground",
       )}
       title={
-        enabled
+        standbyFor
+          ? `${standbyFor} prints the KOTs. This device only takes over if that one goes offline.`
+          : enabled
           ? "Every new KOT (POS, phones, table QR, online) prints on this device"
           : elsewhere
             ? "Orders from this device print their KOT on the PC with the printer"
