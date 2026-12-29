@@ -28,6 +28,22 @@ import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import { BranchAccessService } from '../../common/services/branch-access.service';
 import { KdsService } from './kds.service';
 import { assertMayAdjust } from '../orders/orders.controller';
+import type { AutoPrintPoller } from '../orders/kot-print.service';
+
+/** The polling device (?device=&label=&app=1), if the page sends one. */
+function poller(
+  q: Record<string, string | undefined>,
+  since: Date,
+): AutoPrintPoller | undefined {
+  const id = q.device?.trim();
+  if (!id || id.length > 64) return undefined;
+  return {
+    id,
+    label: (q.label ?? '').trim().slice(0, 80) || 'Unknown device',
+    app: q.app === '1',
+    since: since.getTime(),
+  };
+}
 
 @ApiTags('kds')
 @Controller('v1/kds')
@@ -215,13 +231,14 @@ export class KdsController {
     @CurrentUser() user: SessionUser,
     @Query('branchId') branchId: string,
     @Query('since') since: string,
+    @Query() q: Record<string, string | undefined>,
   ) {
     await this.branchAccess.assertAccess(user.restaurantId, branchId);
     const from = new Date(since);
     if (Number.isNaN(from.getTime())) {
       throw new BadRequestException('since must be a date');
     }
-    return this.kdsService.pendingAutoPrint(branchId, from);
+    return this.kdsService.pendingAutoPrint(branchId, from, poller(q, from));
   }
 
   // Orders with counter items (not sent to the kitchen) to print on the
@@ -232,13 +249,18 @@ export class KdsController {
     @CurrentUser() user: SessionUser,
     @Query('branchId') branchId: string,
     @Query('since') since: string,
+    @Query() q: Record<string, string | undefined>,
   ) {
     await this.branchAccess.assertAccess(user.restaurantId, branchId);
     const from = new Date(since);
     if (Number.isNaN(from.getTime())) {
       throw new BadRequestException('since must be a date');
     }
-    return this.kdsService.pendingCounterAutoPrint(branchId, from);
+    return this.kdsService.pendingCounterAutoPrint(
+      branchId,
+      from,
+      poller(q, from),
+    );
   }
 
   /** Is a device with auto-print on (the PC with the printer) online? */
@@ -274,13 +296,14 @@ export class KdsController {
     @CurrentUser() user: SessionUser,
     @Query('branchId') branchId: string,
     @Query('since') since: string,
+    @Query() q: Record<string, string | undefined>,
   ) {
     await this.branchAccess.assertAccess(user.restaurantId, branchId);
     const from = new Date(since);
     if (Number.isNaN(from.getTime())) {
       throw new BadRequestException('since must be a date');
     }
-    return this.kdsService.pendingBillPrints(branchId, from);
+    return this.kdsService.pendingBillPrints(branchId, from, poller(q, from));
   }
 
   @Auth('orders.accept')
@@ -303,6 +326,30 @@ export class KdsController {
   ) {
     await this.branchAccess.assertAccess(user.restaurantId, branchId);
     return this.kdsService.claimFirstPrint(branchId, id);
+  }
+
+  // The printer didn't take a claimed ticket / counter slip: back in the
+  // queue, so the next poll prints it again.
+  @Auth('orders.accept')
+  @Post('auto-print/:id/release')
+  async autoPrintRelease(
+    @CurrentUser() user: SessionUser,
+    @Query('branchId') branchId: string,
+    @Param('id') id: string,
+  ) {
+    await this.branchAccess.assertAccess(user.restaurantId, branchId);
+    return this.kdsService.releaseFirstPrint(branchId, id);
+  }
+
+  @Auth('orders.accept')
+  @Post('auto-print/counter/:orderId/release')
+  async autoPrintReleaseCounter(
+    @CurrentUser() user: SessionUser,
+    @Query('branchId') branchId: string,
+    @Param('orderId') orderId: string,
+  ) {
+    await this.branchAccess.assertAccess(user.restaurantId, branchId);
+    return this.kdsService.releaseCounterSlip(branchId, orderId);
   }
 
   @Auth('orders.accept')

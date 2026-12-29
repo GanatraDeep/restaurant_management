@@ -122,6 +122,12 @@ export function desktopApp(): { version: string; perKindPrinters: boolean; outda
 }
 
 /** Desktop app 1.1+: prints are handed over as page addresses (printUrl). */
+/** The desktop app's version, when running inside it. */
+export function desktopAppVersion(): string | null {
+  const b = desktopBridge();
+  return typeof b?.printUrl === "function" || typeof b?.print === "function" ? (b.version ?? "") : null;
+}
+
 function sendsPagesToApp(): boolean {
   return typeof desktopBridge()?.printUrl === "function";
 }
@@ -225,7 +231,8 @@ function printFailed(kind: PrintKind) {
   toast.error(`The ${what} did not reach the printer. Check the printer, then print it again.`, { duration: 15000 });
 }
 
-function printPage(src: string, kind: PrintKind, printer?: string | null): Promise<void> {
+/** Resolves false only when the desktop app says the printer didn't take the job. */
+function printPage(src: string, kind: PrintKind, printer?: string | null): Promise<boolean> {
   const paper = getPaperWidth() === 58 ? "&paper=58" : "";
   const url = `${src}${src.includes("?") ? "&" : "?"}t=${Date.now()}${paper}`;
   const bridge = desktopBridge();
@@ -240,16 +247,20 @@ function printPage(src: string, kind: PrintKind, printer?: string | null): Promi
       .printUrl(new URL(url, window.location.origin).href, opts)
       .then((ok) => {
         if (ok === false) printFailed(kind);
+        return ok !== false;
       })
-      .catch(() => printFailed(kind));
+      .catch(() => {
+        printFailed(kind);
+        return false;
+      });
   }
-  if (typeof bridge?.print === "function") return printInAppPopup(url);
+  if (typeof bridge?.print === "function") return printInAppPopup(url).then(() => true);
   if (isIosBrowser()) {
     // iOS (Safari and Chrome are both WebKit) ignores print() from an iframe
     // and prints the whole POS screen instead. Open the page in its own tab,
     // where it prints itself on load (autoprint=1).
     const tab = window.open(`${url}&autoprint=1`, "_blank");
-    if (tab) return Promise.resolve();
+    if (tab) return Promise.resolve(true);
   }
   return new Promise((resolve) => {
     const frame = getPrintFrame();
@@ -270,7 +281,7 @@ function printPage(src: string, kind: PrintKind, printer?: string | null): Promi
           win.postMessage("print", "*");
         }
       }
-      resolve();
+      resolve(true);
     };
     // The timestamp forces a reload even when printing the same page twice in a row.
     frame.src = url;
@@ -329,7 +340,8 @@ export async function openKotPrint(orderId: string, branchId: string, opts: { on
  * soft drinks) — printed on the counter (bill) printer. `onlyNew` = just the
  * items not on a slip yet. Nothing to print → the page is skipped.
  */
-export async function openCounterPrint(orderId: string, branchId: string, opts: { onlyNew?: boolean } = {}) {
+/** False when the desktop app couldn't print it (nothing to print counts as done). */
+export async function openCounterPrint(orderId: string, branchId: string, opts: { onlyNew?: boolean } = {}): Promise<boolean> {
   const q = `branchId=${branchId}${opts.onlyNew ? "&new=1" : ""}`;
   // The desktop app prints whatever page it's given — some versions even the
   // "nothing on the counter" one, which came out as a short blank strip. Ask
@@ -337,7 +349,7 @@ export async function openCounterPrint(orderId: string, branchId: string, opts: 
   if (sendsPagesToApp()) {
     try {
       const { items } = await api.get<{ items: number }>(`/orders/${orderId}/counter-plan?${q}`);
-      if (items === 0) return;
+      if (items === 0) return true;
     } catch {
       /* can't tell: print as before (the page itself says when it's empty) */
     }
@@ -360,18 +372,18 @@ export async function openOrderTicketsPrint(
 }
 
 /** Auto-print: a ticket this device already claimed (prints as the first copy). */
-export function openClaimedTicketPrint(ticketId: string, branchId: string, printer?: string | null) {
+export function openClaimedTicketPrint(ticketId: string, branchId: string, printer?: string | null): Promise<boolean> {
   return printPage(`/api/v1/kds/auto-print/${ticketId}/kot?branchId=${branchId}`, "kot", printer);
 }
 
 /** One station's ticket from the Kitchen Display; later copies say REPRINT. */
 export function openTicketPrint(ticketId: string, branchId: string, printer?: string | null) {
-  printPage(`/api/v1/kds/tickets/${ticketId}/kot?branchId=${branchId}`, "kot", printer);
+  void printPage(`/api/v1/kds/tickets/${ticketId}/kot?branchId=${branchId}`, "kot", printer);
 }
 
 /** Sample kitchen ticket, to check the printer from Settings. */
 export function openSampleKotPrint() {
-  printPage(`/api/v1/orders/print/sample-kot`, "kot");
+  void printPage(`/api/v1/orders/print/sample-kot`, "kot");
 }
 
 /**

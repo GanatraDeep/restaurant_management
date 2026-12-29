@@ -1,6 +1,9 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
-import { KotPrintService } from '../orders/kot-print.service';
+import {
+  KotPrintService,
+  type AutoPrintPoller,
+} from '../orders/kot-print.service';
 import { OrdersService } from '../orders/orders.service';
 
 @Injectable()
@@ -172,12 +175,16 @@ export class KdsService {
     return this.kotPrint.ticketHtml(branchId, kotId, { claimed });
   }
 
-  pendingAutoPrint(branchId: string, since: Date) {
-    return this.kotPrint.pendingAutoPrint(branchId, since);
+  pendingAutoPrint(branchId: string, since: Date, device?: AutoPrintPoller) {
+    return this.kotPrint.pendingAutoPrint(branchId, since, device);
   }
 
-  pendingCounterAutoPrint(branchId: string, since: Date) {
-    return this.kotPrint.pendingCounterAutoPrint(branchId, since);
+  pendingCounterAutoPrint(
+    branchId: string,
+    since: Date,
+    device?: AutoPrintPoller,
+  ) {
+    return this.kotPrint.pendingCounterAutoPrint(branchId, since, device);
   }
 
   requestBillPrint(
@@ -194,8 +201,8 @@ export class KdsService {
     );
   }
 
-  pendingBillPrints(branchId: string, since: Date) {
-    return this.kotPrint.pendingBillPrints(branchId, since);
+  pendingBillPrints(branchId: string, since: Date, device?: AutoPrintPoller) {
+    return this.kotPrint.pendingBillPrints(branchId, since, device);
   }
 
   claimBillPrint(branchId: string, id: string) {
@@ -208,6 +215,14 @@ export class KdsService {
 
   claimFirstPrint(branchId: string, kotId: string) {
     return this.kotPrint.claimFirstPrint(branchId, kotId);
+  }
+
+  releaseFirstPrint(branchId: string, kotId: string) {
+    return this.kotPrint.releaseFirstPrint(branchId, kotId);
+  }
+
+  releaseCounterSlip(branchId: string, orderId: string) {
+    return this.kotPrint.releaseCounterSlip(branchId, orderId);
   }
 
   setPriority(branchId: string, kotId: string, isPriority: boolean) {

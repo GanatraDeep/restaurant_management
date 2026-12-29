@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { hasPermission, useCurrentUser } from "@/hooks/use-auth";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
-import { openClaimedTicketPrint, openCounterPrint, openReceiptPrint, type BillQuery } from "@/lib/print";
+import { androidApp, desktopAppVersion, openClaimedTicketPrint, openCounterPrint, openReceiptPrint, type BillQuery } from "@/lib/print";
 
 // Auto-printing KOTs is a choice for this device (the one with the printer),
 // remembered in this browser per branch. `since` is when it was switched on,
@@ -20,6 +20,43 @@ function read(branchId: string | null): string | null {
     return null;
   }
 }
+
+// Each device has its own id, so the server can hand auto-print jobs to one
+// device only (see AutoPrintDevices on the server).
+const DEVICE_KEY = "fcartel:device-id";
+export function deviceId(): string {
+  try {
+    let id = localStorage.getItem(DEVICE_KEY);
+    if (!id) {
+      id = crypto.randomUUID();
+      localStorage.setItem(DEVICE_KEY, id);
+    }
+    return id;
+  } catch {
+    return "";
+  }
+}
+
+/** "Desktop app 1.3.0", "Chrome on Android"… shown in the auto-print status. */
+function deviceLabel(): string {
+  const app = desktopAppVersion();
+  if (androidApp()) return "Android app";
+  if (app !== null) return `Desktop app${app ? ` ${app}` : ""}`;
+  const ua = navigator.userAgent;
+  const os = /Android/.test(ua) ? "Android" : /iPhone|iPad/.test(ua) ? "iPhone / iPad" : /Windows/.test(ua) ? "Windows" : /Mac/.test(ua) ? "Mac" : "Linux";
+  const browser = /Edg\//.test(ua) ? "Edge" : /Chrome\//.test(ua) ? "Chrome" : /Firefox\//.test(ua) ? "Firefox" : /Safari\//.test(ua) ? "Safari" : "Browser";
+  return `${browser} on ${os}`;
+}
+
+function pollerQuery(): string {
+  const id = deviceId();
+  if (!id) return "";
+  const app = desktopAppVersion() !== null;
+  return `&device=${encodeURIComponent(id)}&label=${encodeURIComponent(deviceLabel())}${app ? "&app=1" : ""}`;
+}
+
+/** A job is tried at most this often before it is left for a manual print. */
+const MAX_TRIES = 3;
 
 /** The per-device switch, for the Kitchen Display and Settings. */
 export function useKotAutoPrintSetting(branchId: string | null) {
@@ -60,32 +97,40 @@ export function useKotAutoPrint(branchId: string | null) {
   const { data: me } = useCurrentUser();
   const allowed = hasPermission(me?.user, "orders.accept");
   const busy = useRef(false);
-  const tried = useRef(new Set<string>());
+  // Attempts per job: a print the printer didn't take goes back in the queue
+  // and is tried again, up to MAX_TRIES.
+  const tries = useRef(new Map<string, number>());
+  const tryOnce = (id: string) => {
+    const n = tries.current.get(id) ?? 0;
+    if (n >= MAX_TRIES) return false;
+    tries.current.set(id, n + 1);
+    return true;
+  };
 
-  const { data } = useQuery({
+  const { data, dataUpdatedAt: t1 } = useQuery({
     // Under "kds" so realtime ticket events refresh it straight away.
     queryKey: ["kds", "auto-print", branchId, since],
-    queryFn: () => api.get<{ id: string; printerName?: string | null }[]>(`/kds/auto-print/pending?branchId=${branchId}&since=${encodeURIComponent(since!)}`),
+    queryFn: () => api.get<{ id: string; printerName?: string | null }[]>(`/kds/auto-print/pending?branchId=${branchId}&since=${encodeURIComponent(since!)}${pollerQuery()}`),
     enabled: !!branchId && !!since && allowed,
     refetchInterval: 8000,
   });
   // Counter items (water, soft drinks) of those orders: a counter slip on the
   // counter printer. The slip page claims them, so only one device prints.
-  const { data: counter } = useQuery({
+  const { data: counter, dataUpdatedAt: t2 } = useQuery({
     queryKey: ["kds", "auto-print-counter", branchId, since],
     queryFn: () =>
-      api.get<{ orderId: string }[]>(`/kds/auto-print/pending-counter?branchId=${branchId}&since=${encodeURIComponent(since!)}`),
+      api.get<{ orderId: string }[]>(`/kds/auto-print/pending-counter?branchId=${branchId}&since=${encodeURIComponent(since!)}${pollerQuery()}`),
     enabled: !!branchId && !!since && allowed,
     refetchInterval: 8000,
   });
 
   // Bills asked for on a phone / tablet. Only requests made since this device
   // switched auto-print on, and only recent ones: never a backlog of old bills.
-  const { data: bills } = useQuery({
+  const { data: bills, dataUpdatedAt: t3 } = useQuery({
     queryKey: ["kds", "auto-print-bills", branchId, since],
     queryFn: () =>
       api.get<{ id: string; orderId: string; adjustments: BillQuery | null }[]>(
-        `/kds/auto-print/pending-bills?branchId=${branchId}&since=${encodeURIComponent(since!)}`,
+        `/kds/auto-print/pending-bills?branchId=${branchId}&since=${encodeURIComponent(since!)}${pollerQuery()}`,
       ),
     enabled: !!branchId && !!since && allowed,
     refetchInterval: 8000,
@@ -112,25 +157,29 @@ export function useKotAutoPrint(branchId: string | null) {
         const { data: tickets, counter: slips, bills: billList, branchId: b } = latest.current;
         if (!b) break;
         // Kitchen first, then the counter slip of the same orders, then bills.
-        for (const t of (tickets ?? []).filter((x) => !tried.current.has(x.id))) {
-          tried.current.add(t.id);
+        for (const t of tickets ?? []) {
+          if (!tryOnce(`kot:${t.id}`)) continue;
+          let claimed = false;
           try {
-            const { claimed } = await api.post<{ claimed: boolean }>(`/kds/auto-print/${t.id}/claim?branchId=${b}`);
-            if (claimed) await openClaimedTicketPrint(t.id, b, t.printerName);
+            claimed = (await api.post<{ claimed: boolean }>(`/kds/auto-print/${t.id}/claim?branchId=${b}`)).claimed;
           } catch {
-            // Leave it for a manual print; don't retry in a loop.
+            // Network blip: nothing was claimed, the next poll tries again.
+            continue;
           }
+          if (!claimed) continue; // another device has it
+          const ok = await openClaimedTicketPrint(t.id, b, t.printerName).catch(() => false);
+          // The printer didn't take it: back in the queue for the next poll.
+          if (!ok) await api.post(`/kds/auto-print/${t.id}/release?branchId=${b}`).catch(() => undefined);
         }
         for (const o of slips ?? []) {
-          try {
-            // The slip page claims its items, so a slip printed already is skipped.
-            await openCounterPrint(o.orderId, b, { onlyNew: true });
-          } catch {
-            // Left for a manual Print KOT.
-          }
+          if (!tryOnce(`counter:${o.orderId}`)) continue;
+          // The slip page claims its items, so a slip printed already is skipped.
+          const ok = await openCounterPrint(o.orderId, b, { onlyNew: true }).catch(() => false);
+          if (ok) tries.current.delete(`counter:${o.orderId}`); // later rounds of the same order
+          else await api.post(`/kds/auto-print/counter/${o.orderId}/release?branchId=${b}`).catch(() => undefined);
         }
-        for (const x of (billList ?? []).filter((y) => !tried.current.has(y.id))) {
-          tried.current.add(x.id);
+        for (const x of (billList ?? []).filter((y) => !tries.current.has(`bill:${y.id}`))) {
+          tries.current.set(`bill:${x.id}`, 1);
           try {
             const { claimed } = await api.post<{ claimed: boolean }>(`/kds/auto-print/bills/${x.id}/claim?branchId=${b}`);
             if (claimed) await openReceiptPrint(x.orderId, b, x.adjustments ?? {});
@@ -144,11 +193,34 @@ export function useKotAutoPrint(branchId: string | null) {
     }
   }, []);
 
+  // Every poll, not only when the lists change: a job handed back after a
+  // failed print comes back in an identical list, and must be tried again.
   useEffect(() => {
     latest.current = { data, counter, bills, branchId };
     if (!branchId || !(data?.length || counter?.length || bills?.length)) return;
     void run();
-  }, [data, counter, bills, branchId, run]);
+  }, [data, counter, bills, branchId, run, t1, t2, t3]);
+}
+
+export interface AutoPrintStatus {
+  printerOnline: boolean;
+  lastSeenAt: string | null;
+  /** Devices with auto-print on now; `printing` is the one that gets the jobs. */
+  devices?: { id: string; label: string; app: boolean; printing: boolean }[];
+}
+
+/**
+ * With auto-print on here: is this device the one printing, or on standby
+ * because another device (e.g. the desktop app on the PC) prints?
+ */
+export function useAutoPrintRole(branchId: string | null) {
+  const { enabled } = useKotAutoPrintSetting(branchId);
+  const { data } = useAutoPrintStatus(branchId);
+  const [me] = useState(() => (typeof window === "undefined" ? "" : deviceId()));
+  if (!enabled || !data?.devices?.length) return { standbyFor: null as string | null, others: [] as string[] };
+  const printing = data.devices.find((d) => d.printing);
+  const others = data.devices.filter((d) => d.id !== me).map((d) => d.label);
+  return { standbyFor: printing && printing.id !== me ? printing.label : null, others };
 }
 
 /**
@@ -161,7 +233,7 @@ export function useAutoPrintStatus(branchId: string | null) {
   return useQuery({
     queryKey: ["kds", "auto-print-status", branchId],
     queryFn: () =>
-      api.get<{ printerOnline: boolean; lastSeenAt: string | null }>(`/kds/auto-print/status?branchId=${branchId}`),
+      api.get<AutoPrintStatus>(`/kds/auto-print/status?branchId=${branchId}`),
     enabled: !!branchId && hasPermission(me?.user, "orders.create"),
     refetchInterval: 15_000,
   });
