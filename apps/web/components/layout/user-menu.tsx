@@ -1,7 +1,7 @@
 "use client";
 
 import type { SessionUser } from "@nodedr-restaurant/types";
-import { LogOut, Moon, Sun } from "lucide-react";
+import { LogOut, Moon, Sun, UserRound } from "lucide-react";
 import { useTheme } from "next-themes";
 import { useRouter } from "next/navigation";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -57,6 +57,10 @@ export function UserMenu({ user }: { user?: SessionUser }) {
             <p className="text-xs font-normal text-muted-foreground">{user?.roleName}</p>
           </DropdownMenuLabel>
           <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={() => router.push("/settings/profile")}>
+            <UserRound className="h-4 w-4" />
+            My profile & password
+          </DropdownMenuItem>
           <DropdownMenuItem
             onClick={() => logout.mutate(undefined, { onSuccess: () => router.push("/login") })}
           >

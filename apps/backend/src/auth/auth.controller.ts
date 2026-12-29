@@ -18,6 +18,8 @@ import {
   forgotPasswordSchema,
   resetPasswordSchema,
   type ResetPasswordDto,
+  changePasswordSchema,
+  type ChangePasswordDto,
   type LoginOtpVerifyDto,
   registerSchema,
   type RegisterOtpDto,
@@ -120,6 +122,17 @@ export class AuthController {
   @UsePipes(new ZodValidationPipe(resetPasswordSchema))
   resetPassword(@Body() body: unknown) {
     return this.authService.resetPassword(body as ResetPasswordDto);
+  }
+
+  // A signed-in user changes their own password (Settings → My profile).
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @UseGuards(JwtAuthGuard)
+  @Post('password/change')
+  changePassword(
+    @CurrentUser() user: SessionUser,
+    @Body(new ZodValidationPipe(changePasswordSchema)) body: ChangePasswordDto,
+  ) {
+    return this.authService.changePassword(user.id, body);
   }
 
   @Throttle({ default: { limit: 5, ttl: 60_000 } })

@@ -88,6 +88,8 @@ const GROUP_LABEL: Record<Exclude<NavGroup, "app">, LText> = {
 export const SHELL_ROUTES = [
   ...SHELL_NAV.filter((n) => !n.superAdmin).map((n) => ({ href: n.href, permission: n.permission })),
   { href: "/staff/payslip", permission: "payroll.manage" },
+  // Everyone can open their own profile and change their password.
+  { href: "/settings/profile" },
 ];
 
 function isActive(item: ShellNavItem, path: string) {

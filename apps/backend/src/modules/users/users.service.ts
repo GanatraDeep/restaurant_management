@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -115,6 +116,20 @@ export class UsersService {
       if (otherActiveOwners === 0) {
         throw new BadRequestException(
           'Cannot disable or change the role of the last active owner',
+        );
+      }
+    }
+
+    // Setting someone else's password signs in as them, so a manager can
+    // reset staff passwords but only an owner can reset an owner's.
+    if (dto.password && existing.role.name === 'OWNER' && id !== actorId) {
+      const actor = await this.prisma.user.findFirst({
+        where: { id: actorId, restaurantId },
+        select: { role: { select: { name: true } } },
+      });
+      if (actor?.role.name !== 'OWNER') {
+        throw new ForbiddenException(
+          "Only an owner can reset an owner's password",
         );
       }
     }

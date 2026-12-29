@@ -2,7 +2,9 @@
 
 import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { useState } from "react";
 import { AddStaffDialog } from "@/components/settings/add-staff-dialog";
+import { ResetPasswordDialog } from "@/components/settings/reset-password-dialog";
 import { SettingsTabs } from "@/components/settings/settings-tabs";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,6 +28,9 @@ export default function StaffPage() {
   const { data: currentUser } = useCurrentUser();
   const updateStaff = useUpdateStaff();
   const deleteStaff = useDeleteStaff();
+  const [resetting, setResetting] = useState<StaffMember | null>(null);
+  // Only an owner can reset another owner's password.
+  const isOwner = currentUser?.user.roleName === "OWNER";
 
   const onResetTwoFactor = (member: StaffMember) => {
     if (!confirm(`Turn off two-factor authentication for ${member.name}? They will sign in with just their password until they set it up again.`)) return;
@@ -111,6 +116,17 @@ export default function StaffPage() {
                   <TableCell>
                     {member.id !== currentUser?.user.id && (
                       <div className="flex items-center justify-end gap-1">
+                        {(isOwner || member.role.name !== "OWNER") && (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 px-2 text-xs text-muted-foreground"
+                            title="Set a new password (forgot password)"
+                            onClick={() => setResetting(member)}
+                          >
+                            Reset password
+                          </Button>
+                        )}
                         <Button
                           variant="ghost"
                           size="sm"
@@ -143,6 +159,7 @@ export default function StaffPage() {
           </div>
         )}
       </Card>
+      {resetting && <ResetPasswordDialog user={resetting} onClose={() => setResetting(null)} />}
     </div>
   );
 }

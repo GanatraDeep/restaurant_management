@@ -1,16 +1,18 @@
 "use client";
 
-import { FileText, Pencil, Plus, Trash2, UserX } from "lucide-react";
+import { FileText, KeyRound, Pencil, Plus, Trash2, UserX } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
 import { toast } from "sonner";
 import { EmptyState, KitchenHeader } from "@/components/kitchen/kit";
 import { EmployeeDialog } from "@/components/payroll/employee-form";
+import { ResetPasswordDialog } from "@/components/settings/reset-password-dialog";
 import { errMsg, Field, fmtDate, LEDGER_TYPE, money, n, Panel, PAY_TYPE, RunStatus, selectCls, Stat, WEEKDAYS } from "@/components/payroll/ui";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { hasPermission, useCurrentUser } from "@/hooks/use-auth";
 import { useBranch } from "@/hooks/use-branch";
 import { useEmployee, usePayrollActions, type EmpLedgerType } from "@/hooks/use-payroll";
 import { ymd } from "@/lib/payroll";
@@ -71,6 +73,9 @@ export default function EmployeePage() {
   const { data: e, isLoading } = useEmployee(branchId, id);
   const { deleteLedger, deleteEmployee } = usePayrollActions(branchId);
   const [editing, setEditing] = useState(false);
+  const [resetPw, setResetPw] = useState(false);
+  const { data: me } = useCurrentUser();
+  const canManageLogins = hasPermission(me?.user, "users.manage");
 
   if (isLoading) return <Skeleton className="h-96 rounded-2xl" />;
   if (!e) return <EmptyState title="Not found" sub="This staff member may have been removed." />;
@@ -100,6 +105,9 @@ export default function EmployeePage() {
         actions={
           <>
             <Button variant="outline" onClick={() => setEditing(true)}><Pencil /> Edit pay & details</Button>
+            {e.user && canManageLogins && e.user.id !== me?.user.id && (
+              <Button variant="outline" onClick={() => setResetPw(true)}><KeyRound /> Reset password</Button>
+            )}
             <Button variant="ghost" onClick={remove} aria-label="Remove"><UserX /></Button>
           </>
         }
@@ -194,6 +202,7 @@ export default function EmployeePage() {
         )}
       </Panel>
       {editing && <EmployeeDialog employee={e} onClose={() => setEditing(false)} />}
+      {resetPw && e.user && <ResetPasswordDialog user={e.user} onClose={() => setResetPw(false)} />}
     </div>
   );
 }

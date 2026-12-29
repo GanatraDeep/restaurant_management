@@ -81,3 +81,15 @@ export const resetPasswordSchema = forgotPasswordSchema.extend({
   password: z.string().min(8, "Use at least 8 characters").max(200),
 });
 export type ResetPasswordDto = z.infer<typeof resetPasswordSchema>;
+
+// A signed-in user changes their own password.
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, "Enter your current password").max(200),
+    newPassword: z.string().min(8, "Use at least 8 characters").max(200),
+  })
+  .refine((d) => d.currentPassword !== d.newPassword, {
+    path: ["newPassword"],
+    message: "The new password must be different from the current one",
+  });
+export type ChangePasswordDto = z.infer<typeof changePasswordSchema>;
