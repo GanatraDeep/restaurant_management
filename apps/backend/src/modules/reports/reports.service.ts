@@ -19,6 +19,7 @@ export interface ReportResult {
 
 export const REPORT_CATALOG = [
   { key: 'sales-daily', title: 'Daily sales', group: 'Sales' },
+  { key: 'sales-orders', title: 'Order-wise sales', group: 'Sales' },
   { key: 'sales-monthly', title: 'Monthly sales', group: 'Sales' },
   { key: 'sales-by-item', title: 'Sales by item', group: 'Sales' },
   { key: 'sales-by-category', title: 'Sales by category', group: 'Sales' },
@@ -79,6 +80,7 @@ const PAYMENT_METHOD_LABEL: Record<string, string> = {
 // reports.access (e.g. to an inventory manager) never leaks sales figures.
 export const SALES_REPORT_KEYS: ReadonlySet<string> = new Set([
   'sales-daily',
+  'sales-orders',
   'sales-monthly',
   'sales-by-item',
   'sales-by-category',
@@ -264,6 +266,120 @@ export class ReportsService {
             ...rows.map(([d, r]) => line(d, (pick) => round2(pick(r)))),
             ...(rows.length > 1 ? [line('Total', total)] : []),
           ],
+        );
+      }
+
+      case 'sales-orders': {
+        // One row per paid bill, same money columns as Daily sales, so a
+        // day's rows add up to that day's line there.
+        const orders = await this.prisma.order.findMany({
+          where: { branchId, status: 'PAID', billedAt: range },
+          orderBy: { billedAt: 'asc' },
+          select: {
+            billedAt: true,
+            orderNumber: true,
+            type: true,
+            tableId: true,
+            deliveryAddress: true,
+            guestName: true,
+            table: { select: { name: true } },
+            customer: { select: { name: true, phone: true } },
+            createdBy: { select: { name: true } },
+            aggregatorAccount: { select: { name: true } },
+            items: {
+              where: { status: { not: 'CANCELLED' } },
+              select: { quantity: true },
+            },
+            totalAmount: true,
+            tipAmount: true,
+            taxAmount: true,
+            discountAmount: true,
+            payments: { select: { method: true, amount: true } },
+          },
+        });
+        const used = new Set<string>(['CASH', 'CARD', 'UPI']);
+        for (const o of orders) for (const p of o.payments) used.add(p.method);
+        const methods = PAYMENT_METHOD_ORDER.filter((m) => used.has(m));
+        const clock = new Intl.DateTimeFormat('en-IN', {
+          timeZone: tz,
+          hour: '2-digit',
+          minute: '2-digit',
+          hour12: true,
+        });
+        const sum = {
+          items: 0,
+          sales: 0,
+          tax: 0,
+          disc: 0,
+          tips: 0,
+          paid: new Map<string, number>(),
+        };
+        const rows: CsvValue[][] = orders.map((o) => {
+          const items = o.items.reduce((n, i) => n + i.quantity, 0);
+          const sales = Number(o.totalAmount) - Number(o.tipAmount);
+          const paid = new Map<string, number>();
+          for (const p of o.payments)
+            paid.set(p.method, (paid.get(p.method) ?? 0) + Number(p.amount));
+          sum.items += items;
+          sum.sales += sales;
+          sum.tax += Number(o.taxAmount);
+          sum.disc += Number(o.discountAmount);
+          sum.tips += Number(o.tipAmount);
+          for (const [m, a] of paid)
+            sum.paid.set(m, (sum.paid.get(m) ?? 0) + a);
+          const channel = o.aggregatorAccount?.name ?? salesChannel(o);
+          const who =
+            o.table?.name ??
+            o.customer?.name ??
+            o.guestName ??
+            o.customer?.phone ??
+            '';
+          return [
+            day.dateOf(o.billedAt!),
+            clock.format(o.billedAt!),
+            o.orderNumber,
+            channel,
+            who,
+            items,
+            round2(sales),
+            round2(Number(o.taxAmount)),
+            round2(Number(o.discountAmount)),
+            round2(Number(o.tipAmount)),
+            ...methods.map((m) => round2(paid.get(m) ?? 0)),
+            o.createdBy.name,
+          ];
+        });
+        if (rows.length > 1)
+          rows.push([
+            'Total',
+            '',
+            `${rows.length} bills`,
+            '',
+            '',
+            sum.items,
+            round2(sum.sales),
+            round2(sum.tax),
+            round2(sum.disc),
+            round2(sum.tips),
+            ...methods.map((m) => round2(sum.paid.get(m) ?? 0)),
+            '',
+          ]);
+        return out(
+          [
+            'Date',
+            'Time',
+            'Bill no.',
+            'Type',
+            'Table / customer',
+            'Items',
+            'Sales (excl. tips)',
+            'Tax included',
+            'Discounts',
+            'Tips',
+            ...methods.map((m) => PAYMENT_METHOD_LABEL[m] ?? m),
+            'Billed by',
+          ],
+          rows,
         );
       }
 

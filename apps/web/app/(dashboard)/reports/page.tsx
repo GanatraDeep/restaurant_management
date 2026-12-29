@@ -235,6 +235,23 @@ export default function ReportsPage() {
             ) : data && data.rows.length > 0 ? (
               <>
               <ReportChart reportKey={key} columns={data.columns} rows={data.rows} />
+              {key === "sales-daily" && (
+                <p className="mb-2 text-xs text-muted-foreground print:hidden">
+                  Tap a date to see its bills one by one, or open{" "}
+                  <button type="button" className="font-medium text-primary hover:underline" onClick={() => setKey("sales-orders")}>
+                    Order-wise sales
+                  </button>{" "}
+                  for this whole period.
+                </p>
+              )}
+              {key === "sales-orders" && (
+                <p className="mb-2 text-xs text-muted-foreground print:hidden">
+                  Every paid bill, in the order it was settled.{" "}
+                  <button type="button" className="font-medium text-primary hover:underline" onClick={() => setKey("sales-daily")}>
+                    Back to day totals
+                  </button>
+                </p>
+              )}
               <div className="-mx-4 overflow-x-auto px-4">
               <table className="w-full text-sm">
                 <thead className="text-left text-xs text-muted-foreground">
@@ -248,7 +265,24 @@ export default function ReportsPage() {
                   {data.rows.map((r, i) => (
                     <tr key={i} className="border-t border-border">
                       {r.map((cell, j) => (
-                        <td key={j} className="py-1.5 pr-4 tabular-nums whitespace-nowrap">{cell ?? "—"}</td>
+                        <td key={j} className={cn("py-1.5 pr-4 tabular-nums whitespace-nowrap", r[0] === "Total" && "font-semibold")}>
+                          {/* Daily sales: a date opens that day's bills. */}
+                          {key === "sales-daily" && j === 0 && typeof cell === "string" && /^\d{4}-\d{2}-\d{2}$/.test(cell) ? (
+                            <button
+                              type="button"
+                              className="font-medium text-primary underline-offset-2 hover:underline print:text-foreground"
+                              title={`See the bills of ${cell}`}
+                              onClick={() => {
+                                setKeyRaw("sales-orders");
+                                setRange({ from: cell, to: cell });
+                              }}
+                            >
+                              {cell}
+                            </button>
+                          ) : (
+                            (cell ?? "—")
+                          )}
+                        </td>
                       ))}
                     </tr>
                   ))}
