@@ -1,9 +1,10 @@
 "use client";
 
-import { Trash2 } from "lucide-react";
+import { Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useState } from "react";
 import { AddStaffDialog } from "@/components/settings/add-staff-dialog";
+import { EditStaffDialog } from "@/components/settings/edit-staff-dialog";
 import { ResetPasswordDialog } from "@/components/settings/reset-password-dialog";
 import { SettingsTabs } from "@/components/settings/settings-tabs";
 import { Badge } from "@/components/ui/badge";
@@ -29,6 +30,7 @@ export default function StaffPage() {
   const updateStaff = useUpdateStaff();
   const deleteStaff = useDeleteStaff();
   const [resetting, setResetting] = useState<StaffMember | null>(null);
+  const [editing, setEditing] = useState<StaffMember | null>(null);
   // Only an owner can reset another owner's password.
   const isOwner = currentUser?.user.roleName === "OWNER";
 
@@ -114,6 +116,18 @@ export default function StaffPage() {
                     />
                   </TableCell>
                   <TableCell>
+                    <div className="flex items-center justify-end gap-1">
+                      {(isOwner || member.role.name !== "OWNER") && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="h-8 px-2 text-xs text-muted-foreground"
+                          title="Change name, contact, role or outlets"
+                          onClick={() => setEditing(member)}
+                        >
+                          <Pencil className="h-3.5 w-3.5" /> Edit
+                        </Button>
+                      )}
                     {member.id !== currentUser?.user.id && (
                       <div className="flex items-center justify-end gap-1">
                         {(isOwner || member.role.name !== "OWNER") && (
@@ -147,6 +161,7 @@ export default function StaffPage() {
                         </Button>
                       </div>
                     )}
+                    </div>
                   </TableCell>
                 </TableRow>
               ))}
@@ -159,6 +174,14 @@ export default function StaffPage() {
           </div>
         )}
       </Card>
+      {editing && (
+        <EditStaffDialog
+          member={editing}
+          self={editing.id === currentUser?.user.id}
+          ownerActor={isOwner}
+          onClose={() => setEditing(null)}
+        />
+      )}
       {resetting && <ResetPasswordDialog user={resetting} onClose={() => setResetting(null)} />}
     </div>
   );

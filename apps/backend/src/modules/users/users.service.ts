@@ -46,7 +46,10 @@ export class UsersService {
   }
 
   async create(restaurantId: string, actorId: string, dto: CreateStaffDto) {
-    await this.assertRoleInRestaurant(restaurantId, dto.roleId);
+    const role = await this.assertRoleInRestaurant(restaurantId, dto.roleId);
+    if (role.name === 'OWNER' && !(await this.isOwner(restaurantId, actorId))) {
+      throw new ForbiddenException('Only an owner can add another owner');
+    }
     await this.assertBranchesInRestaurant(restaurantId, dto.branchIds);
 
     if (dto.email) {
@@ -102,7 +105,8 @@ export class UsersService {
     }
 
     if (
-      (dto.isActive === false || dto.roleId) &&
+      (dto.isActive === false ||
+        (dto.roleId && dto.roleId !== existing.roleId)) &&
       existing.role.name === 'OWNER'
     ) {
       const otherActiveOwners = await this.prisma.user.count({
@@ -123,19 +127,28 @@ export class UsersService {
     // Setting someone else's password signs in as them, so a manager can
     // reset staff passwords but only an owner can reset an owner's.
     if (dto.password && existing.role.name === 'OWNER' && id !== actorId) {
-      const actor = await this.prisma.user.findFirst({
-        where: { id: actorId, restaurantId },
-        select: { role: { select: { name: true } } },
-      });
-      if (actor?.role.name !== 'OWNER') {
+      if (!(await this.isOwner(restaurantId, actorId))) {
         throw new ForbiddenException(
           "Only an owner can reset an owner's password",
         );
       }
     }
 
-    if (dto.roleId) {
-      await this.assertRoleInRestaurant(restaurantId, dto.roleId);
+    if (dto.roleId && dto.roleId !== existing.roleId) {
+      // Changing your own role would let an admin make themselves owner.
+      if (id === actorId) {
+        throw new BadRequestException("You can't change your own role");
+      }
+      const role = await this.assertRoleInRestaurant(restaurantId, dto.roleId);
+      // Only an owner makes someone an owner, or changes an owner's role.
+      if (
+        (role.name === 'OWNER' || existing.role.name === 'OWNER') &&
+        !(await this.isOwner(restaurantId, actorId))
+      ) {
+        throw new ForbiddenException(
+          "Only an owner can give or take away the owner's role",
+        );
+      }
     }
     if (dto.branchIds) {
       await this.assertBranchesInRestaurant(restaurantId, dto.branchIds);
@@ -252,6 +265,15 @@ export class UsersService {
     if (!role) {
       throw new BadRequestException('Role not found for this restaurant');
     }
+    return role;
+  }
+
+  private async isOwner(restaurantId: string, userId: string) {
+    const u = await this.prisma.user.findFirst({
+      where: { id: userId, restaurantId },
+      select: { role: { select: { name: true } } },
+    });
+    return u?.role.name === 'OWNER';
   }
 
   private async assertBranchesInRestaurant(
