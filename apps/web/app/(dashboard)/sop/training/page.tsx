@@ -11,7 +11,7 @@ function Training() {
   const router = useRouter();
   const tab = useSearchParams().get("tab") === "overview" ? "overview" : "training";
   const { data: me } = useCurrentUser();
-  if (me && !hasPermission(me.user, "sop.manage")) return <EmptyState title="Managers only" />;
+  if (me && !hasPermission(me.user, "kitchen.training.view")) return <EmptyState title="Not allowed for your role" sub="Ask your owner to turn on Training for your role." />;
   return (
     <div className="flex flex-col gap-5">
       <KitchenHeader back={{ href: "/sop", label: "Back to Kitchen" }} eyebrow="Kitchen · managers" title={{ en: "Training & Outlets", hi: "ट्रेनिंग और आउटलेट" }} icon="training" />

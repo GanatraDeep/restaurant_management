@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { PermissionChecklist } from "@/components/settings/permission-checklist";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { KitchenAccessGrid } from "@/components/settings/kitchen-access-grid";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -31,7 +33,10 @@ export function EditRoleDialog({
   const [permissionKeys, setPermissionKeys] = useState<string[]>(() =>
     role.permissions.map((p) => p.permission.key),
   );
+  const [kitchen, setKitchen] = useState<string[]>(() => role.kitchenKeys ?? []);
+  const [kitchenTouched, setKitchenTouched] = useState(false);
   const updateRole = useUpdateRole();
+  const isOwner = role.name === "OWNER";
 
   const togglePermission = (key: string) =>
     setPermissionKeys((prev) =>
@@ -41,7 +46,14 @@ export function EditRoleDialog({
   const onSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     updateRole.mutate(
-      { id: role.id, dto: { label: label.trim(), permissionKeys } },
+      {
+        id: role.id,
+        dto: {
+          label: label.trim(),
+          permissionKeys,
+          ...(kitchenTouched && !isOwner ? { kitchenAccess: kitchen } : {}),
+        },
+      },
       {
         onSuccess: () => {
           toast.success(`${label.trim()} updated`);
@@ -55,7 +67,7 @@ export function EditRoleDialog({
 
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-3xl">
         <form onSubmit={onSubmit} className="flex flex-col gap-4">
           <DialogHeader>
             <DialogTitle>Edit role</DialogTitle>
@@ -77,10 +89,22 @@ export function EditRoleDialog({
             />
           </div>
 
-          <div className="flex flex-col gap-2">
-            <Label>Permissions</Label>
-            <PermissionChecklist selected={permissionKeys} onToggle={togglePermission} />
-          </div>
+          <Tabs defaultValue="kitchen">
+            <TabsList>
+              <TabsTrigger value="kitchen">Kitchen access</TabsTrigger>
+              <TabsTrigger value="general">Billing, staff &amp; settings</TabsTrigger>
+            </TabsList>
+            <TabsContent value="kitchen" className="pt-3">
+              {isOwner ? (
+                <p className="text-sm text-muted-foreground">The Owner role always has full kitchen access.</p>
+              ) : (
+                <KitchenAccessGrid value={kitchen} onChange={(v) => { setKitchen(v); setKitchenTouched(true); }} />
+              )}
+            </TabsContent>
+            <TabsContent value="general" className="pt-3">
+              <PermissionChecklist selected={permissionKeys} onToggle={togglePermission} />
+            </TabsContent>
+          </Tabs>
 
           <DialogFooter>
             <Button type="submit" disabled={updateRole.isPending}>

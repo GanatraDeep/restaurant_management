@@ -8,7 +8,7 @@ import { hasPermission, useCurrentUser } from "@/hooks/use-auth";
 
 export default function AmcPage() {
   const { data: me } = useCurrentUser();
-  if (me && !hasPermission(me.user, "sop.manage")) return <EmptyState title="Managers only" sub="Ask your owner or manager." />;
+  if (me && !hasPermission(me.user, "kitchen.amc.view")) return <EmptyState title="Not allowed for your role" sub="Ask your owner to turn on AMC & licences for your role." />;
   return (
     <div className="flex flex-col gap-5">
       <KitchenHeader back={{ href: "/sop", label: "Back to Kitchen" }} eyebrow="Kitchen · managers" title={{ en: "AMC & Licences", hi: "AMC और लाइसेंस" }}

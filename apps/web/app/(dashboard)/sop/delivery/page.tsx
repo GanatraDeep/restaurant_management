@@ -9,7 +9,7 @@ import { ExcelButton } from "@/components/kitchen/excel-dialog";
 import { PlaybookEditor } from "@/components/sop/playbooks-tab";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { hasPermission, useCurrentUser } from "@/hooks/use-auth";
+import { useKitchenCan } from "@/hooks/use-kitchen-access";
 import { useBranch } from "@/hooks/use-branch";
 import { usePlaybooks, useSopActions, type PlaybookRow } from "@/hooks/use-sop";
 import { ApiError } from "@/lib/api";
@@ -47,8 +47,8 @@ function VehicleChart({ vehicles }: { vehicles: NonNullable<PlaybookRow["vehicle
 function Delivery() {
   const router = useRouter();
   const params = useSearchParams();
-  const { data: me } = useCurrentUser();
-  const manager = hasPermission(me?.user, "sop.manage");
+  const can = useKitchenCan();
+  const manager = can("delivery.add");
   const { branchId } = useBranch();
   const { data: playbooks, isLoading } = usePlaybooks();
   const { importPlaybooks, deletePlaybook } = useSopActions(branchId);
@@ -86,7 +86,7 @@ function Delivery() {
         title={{ en: "Delivery & Online", hi: "डिलीवरी और ऑनलाइन" }}
         sub={{ en: "Pick a channel, then a topic", hi: "चैनल चुनें, फिर टॉपिक" }}
         icon="delivery"
-        actions={manager ? <><Button size="sm" className={cn("gap-1.5", BRAND)} onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> New playbook</Button><ExcelButton scope="delivery" /></> : undefined}
+        actions={manager ? <><Button size="sm" className={cn("gap-1.5", BRAND)} onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> New playbook</Button>{can("tools.import") && <ExcelButton scope="delivery" />}</> : undefined}
       />
       {isLoading ? (
         <Skeleton className="h-48 rounded-xl" />
@@ -112,10 +112,10 @@ function Delivery() {
             <div className="flex flex-col gap-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-lg font-bold"><Bi t={current.title} subClassName="text-xs" /></h2>
-                {manager && (
+                {(can("delivery.edit") || can("delivery.delete")) && (
                   <div className="flex gap-2">
-                    <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setEditing(current)}><Pencil className="h-4 w-4" /> Edit</Button>
-                    <Button size="sm" variant="outline" className="border-[#C9524F] text-[#C9524F]" aria-label="Delete playbook" onClick={() => confirm(`Delete "${main(current.title)}"?`) && deletePlaybook.mutate(current.id, { onSuccess: () => go("") })}><Trash2 className="h-4 w-4" /></Button>
+                    {can("delivery.edit") && <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setEditing(current)}><Pencil className="h-4 w-4" /> Edit</Button>}
+                    {can("delivery.delete") && <Button size="sm" variant="outline" className="border-[#C9524F] text-[#C9524F]" aria-label="Delete playbook" onClick={() => confirm(`Delete "${main(current.title)}"?`) && deletePlaybook.mutate(current.id, { onSuccess: () => go("") })}><Trash2 className="h-4 w-4" /></Button>}
                   </div>
                 )}
               </div>

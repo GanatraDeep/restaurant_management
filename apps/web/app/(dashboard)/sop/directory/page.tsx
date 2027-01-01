@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
-import { hasPermission, useCurrentUser } from "@/hooks/use-auth";
+import { useKitchenCan } from "@/hooks/use-kitchen-access";
 import { useBranch } from "@/hooks/use-branch";
 import { useKitchenActions, useVendors, type VendorRow } from "@/hooks/use-kitchen";
 import { ApiError } from "@/lib/api";
@@ -85,8 +85,8 @@ function VendorDialog({ vendor, onClose }: { vendor?: VendorRow; onClose: () => 
 }
 
 export default function DirectoryPage() {
-  const { data: me } = useCurrentUser();
-  const manager = hasPermission(me?.user, "sop.manage");
+  const can = useKitchenCan();
+  const manager = can("directory.add");
   const { branchId } = useBranch();
   const { data, isLoading } = useVendors();
   const { deleteVendor } = useKitchenActions(branchId);
@@ -105,7 +105,7 @@ export default function DirectoryPage() {
       <KitchenHeader back={{ href: "/sop", label: "Back to Kitchen" }} eyebrow="Kitchen" title={{ en: "Directory", hi: "डायरेक्टरी" }}
         sub={{ en: "Vendors and service people — tap to call", hi: "वेंडर — टैप करके कॉल करें" }}
         icon="directory"
-        actions={manager ? <><Button size="sm" className={cn("gap-1.5", BRAND)} onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> New vendor</Button><ExcelButton scope="directory" /></> : undefined} />
+        actions={manager ? <><Button size="sm" className={cn("gap-1.5", BRAND)} onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> New vendor</Button>{can("tools.import") && <ExcelButton scope="directory" />}</> : undefined} />
       {used.size > 1 && (
         <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
           <button type="button" onClick={() => setCat("")} className={cn("shrink-0 rounded-full border px-3 py-1 text-xs font-semibold", !cat ? "border-[#AD4670] bg-[#AD4670] text-white" : "border-border bg-secondary text-muted-foreground")}>All</button>
@@ -138,10 +138,10 @@ export default function DirectoryPage() {
                   {v.phone && <a href={`tel:${v.phone}`} aria-label={`Call ${v.name}`} className="flex h-9 w-9 items-center justify-center rounded-full bg-[#3D8B49] text-white"><Phone className="h-4 w-4" /></a>}
                   <Button variant="ghost" size="icon" className="h-9 w-9" aria-label={`Save ${v.name} to contacts`} onClick={() => vcard(v)}><UserPlus className="h-4 w-4" /></Button>
                   {v.website && <a href={v.website} target="_blank" rel="noopener noreferrer" aria-label={`${v.name} website`} className="flex h-9 w-9 items-center justify-center rounded-md hover:bg-secondary"><ExternalLink className="h-4 w-4" /></a>}
-                  {manager && (
+                  {(can("directory.edit") || can("directory.delete")) && (
                     <>
-                      <Button variant="ghost" size="icon" className="h-9 w-9" aria-label={`Edit ${v.name}`} onClick={() => setEditing(v)}><Pencil className="h-4 w-4" /></Button>
-                      <Button variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground" aria-label={`Delete ${v.name}`} onClick={() => confirm(`Delete ${v.name}?`) && deleteVendor.mutate(v.id)}><Trash2 className="h-4 w-4" /></Button>
+                      {can("directory.edit") && <Button variant="ghost" size="icon" className="h-9 w-9" aria-label={`Edit ${v.name}`} onClick={() => setEditing(v)}><Pencil className="h-4 w-4" /></Button>}
+                      {can("directory.delete") && <Button variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground" aria-label={`Delete ${v.name}`} onClick={() => confirm(`Delete ${v.name}?`) && deleteVendor.mutate(v.id)}><Trash2 className="h-4 w-4" /></Button>}
                     </>
                   )}
                 </div>

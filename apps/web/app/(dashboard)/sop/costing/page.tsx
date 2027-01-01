@@ -74,7 +74,7 @@ function SettingsDialog({ initial, onClose }: { initial: SopCostSettingsDto; onC
 
 function CostingView() {
   const { data: me } = useCurrentUser();
-  const manager = hasPermission(me?.user, "sop.manage");
+  const manager = hasPermission(me?.user, "kitchen.costing.view");
   const { data, isLoading } = useCostOverview(manager);
   const { data: cats } = useSopCategories();
   const { main } = useBi();
@@ -102,7 +102,7 @@ function CostingView() {
     );
   }, [data, cat, variant, sort, main]);
 
-  if (me && !manager) return <EmptyState title="Managers only" />;
+  if (me && !manager) return <EmptyState title="Not allowed for your role" sub="Ask your owner to turn on Food Costing for your role." />;
   const priced = rows.filter((r) => r.v.foodCostPct != null);
   const over = priced.filter((r) => (r.v.foodCostPct ?? 0) > target).length;
   const avg = priced.length ? priced.reduce((n, r) => n + (r.v.foodCostPct ?? 0), 0) / priced.length : null;

@@ -5,7 +5,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { createHash } from 'node:crypto';
-import type { SessionUser } from '@nodedr-restaurant/types';
+import { sessionPermissions, type SessionUser } from '@nodedr-restaurant/types';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { AuthenticatedRequest } from '../types/authenticated-request';
 
@@ -63,7 +63,7 @@ export class StaffApiKeyGuard implements CanActivate {
       name: key.user.name,
       roleId: key.user.roleId,
       roleName: key.user.role.name,
-      permissions: key.user.role.permissions.map((rp) => rp.permission.key),
+      permissions: sessionPermissions(key.user.role),
     };
     request.user = sessionUser;
 

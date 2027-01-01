@@ -212,11 +212,11 @@ model Branch {
   // Where staff may punch in / out (Rasoi OS attendance): ANY, WIFI (only
   // from one of punchNetworks — [{ ip, label }], the kitchen's public internet
   // address) or RADIUS (within punchRadiusM metres of punchLat / punchLng).
-  punchRule     String  @default("ANY")
+  punchRule     String @default("ANY")
   punchLat      Float?
   punchLng      Float?
-  punchRadiusM  Int     @default(100)
-  punchNetworks Json    @default("[]")
+  punchRadiusM  Int    @default(100)
+  punchNetworks Json   @default("[]")
 
   // Self-service kiosk (2026-10-17). kioskToken is the opaque, unguessable
   // credential in the public /kiosk/<token> URL (same idea as
@@ -324,10 +324,13 @@ model Role {
   restaurantId String
   restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
 
-  name      String
-  label     String
-  isSystem  Boolean  @default(true) // seeded default role vs. custom role
-  createdAt DateTime @default(now())
+  name          String
+  label         String
+  isSystem      Boolean  @default(true) // seeded default role vs. custom role
+  /// Rasoi OS kitchen access grid: kitchen.<section>.<action> keys. Null =
+  /// never set, derived from sop.view / sop.manage (see kitchen-access.ts).
+  kitchenAccess Json?
+  createdAt     DateTime @default(now())
 
   permissions RolePermission[]
   users       User[]
@@ -3743,4 +3746,21 @@ model PayRunLine {
 
   @@unique([runId, employeeId])
   @@map("pay_run_lines")
+}
+
+/// Machine translations of kitchen content (English → hi / gu / mr), shared
+/// by source text so the same line is translated once. `resultHash` lets a
+/// later save tell an untouched machine translation from a hand-fixed one.
+model TranslationCache {
+  id         String   @id @default(cuid())
+  lang       String
+  sourceHash String
+  source     String
+  result     String
+  resultHash String
+  createdAt  DateTime @default(now())
+
+  @@unique([lang, sourceHash])
+  @@index([lang, resultHash])
+  @@map("translation_cache")
 }

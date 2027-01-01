@@ -11,7 +11,7 @@ import { ExcelButton, type ExcelScope } from "@/components/kitchen/excel-dialog"
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { hasPermission, useCurrentUser } from "@/hooks/use-auth";
+import { useKitchenCan } from "@/hooks/use-kitchen-access";
 import { useBranch } from "@/hooks/use-branch";
 import { useGuides, useKitchenActions, useKitchenLogs, type GuideRow } from "@/hooks/use-kitchen";
 import { ApiError } from "@/lib/api";
@@ -38,8 +38,8 @@ const localDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).pa
 /** Oil change log: date + note, last entries with who logged them. */
 function OilLog() {
   const { branchId } = useBranch();
-  const { data: me } = useCurrentUser();
-  const manager = hasPermission(me?.user, "sop.manage");
+  const can = useKitchenCan();
+  const manager = can("logs.delete");
   const { data: logs } = useKitchenLogs(branchId, "OIL", 120);
   const { addLog, deleteLog } = useKitchenActions(branchId);
   const [note, setNote] = useState("");
@@ -56,6 +56,7 @@ function OilLog() {
         <p className="text-2xl font-extrabold">{last ? (days === 0 ? "Today" : `${days} day${days === 1 ? "" : "s"} ago`) : "Not logged yet"}</p>
         {last && <p className="text-xs">{new Date(last.at).toLocaleString()} · {last.byName}{last.note ? ` · ${last.note}` : ""}</p>}
       </div>
+      {can("logs.add") && (
       <form
         className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3 sm:flex-row"
         onSubmit={(e) => {
@@ -72,6 +73,7 @@ function OilLog() {
         <Input className="self-end" placeholder="Note, e.g. Fryer 1, 15 L / नोट" aria-label="Oil change note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} />
         <Button type="submit" className={cn("shrink-0 gap-1.5 self-end", BRAND)} disabled={addLog.isPending}><Plus className="h-4 w-4" /> {date === today ? "Oil changed today" : "Log oil change"}</Button>
       </form>
+      )}
       <ul className="flex flex-col divide-y divide-border rounded-xl border border-border bg-card">
         {(logs ?? []).slice(0, 10).map((l) => (
           <li key={l.id} className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm">
@@ -219,8 +221,9 @@ function GuidesSection({ section }: { section: string }) {
   const meta = GUIDE_SECTION_META[S];
   const params = useSearchParams();
   const gid = params.get("g");
-  const { data: me } = useCurrentUser();
-  const manager = hasPermission(me?.user, "sop.manage");
+  const can = useKitchenCan();
+  const sec = section.toLowerCase();
+  const manager = can(`${sec}.add`);
   const { branchId } = useBranch();
   const { data: guides, isLoading } = useGuides(S);
   const { importGuides, deleteGuide } = useKitchenActions(branchId);
@@ -246,11 +249,11 @@ function GuidesSection({ section }: { section: string }) {
           eyebrow={sectionTitle}
           title={g.title}
           icon={section}
-          actions={manager ? (
+          actions={can(`${sec}.edit`) || can(`${sec}.delete`) ? (
             <>
-              <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setEditing(g)}><Pencil className="h-4 w-4" /> Edit</Button>
-              <ExcelButton scope={section as ExcelScope} />
-              <Button size="sm" variant="outline" className="gap-1.5 border-[#C9524F] text-[#C9524F]" onClick={() => confirm(`Delete "${main(g.title)}"?`) && deleteGuide.mutate(g.id, { onError: (e) => toast.error(errMsg(e)) })}><Trash2 className="h-4 w-4" /></Button>
+              {can(`${sec}.edit`) && <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setEditing(g)}><Pencil className="h-4 w-4" /> Edit</Button>}
+              {can("tools.import") && <ExcelButton scope={section as ExcelScope} />}
+              {can(`${sec}.delete`) && <Button size="sm" variant="outline" className="gap-1.5 border-[#C9524F] text-[#C9524F]" onClick={() => confirm(`Delete "${main(g.title)}"?`) && deleteGuide.mutate(g.id, { onError: (e) => toast.error(errMsg(e)) })}><Trash2 className="h-4 w-4" /></Button>}
             </>
           ) : undefined}
         />
@@ -271,7 +274,7 @@ function GuidesSection({ section }: { section: string }) {
         title={meta.title}
         sub={meta.sub}
         icon={section}
-        actions={manager ? <><Button size="sm" className={cn("gap-1.5", BRAND)} onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> New page</Button><ExcelButton scope={section as ExcelScope} /></> : undefined}
+        actions={manager ? <><Button size="sm" className={cn("gap-1.5", BRAND)} onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> New page</Button>{can("tools.import") && <ExcelButton scope={section as ExcelScope} />}</> : undefined}
       />
       {isLoading ? (
         <Skeleton className="h-48 rounded-xl" />

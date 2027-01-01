@@ -3,6 +3,9 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { PermissionChecklist } from "@/components/settings/permission-checklist";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { KitchenAccessGrid } from "@/components/settings/kitchen-access-grid";
+import { KITCHEN_READ_KEYS } from "@nodedr-restaurant/types";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -23,6 +26,8 @@ export function CreateRoleDialog({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState("");
   const [label, setLabel] = useState("");
   const [permissionKeys, setPermissionKeys] = useState<string[]>([]);
+  // New roles start as kitchen staff: read, fill checklists, add logs.
+  const [kitchen, setKitchen] = useState<string[]>(() => [...KITCHEN_READ_KEYS]);
   const createRole = useCreateRole();
 
   const togglePermission = (key: string) =>
@@ -33,7 +38,7 @@ export function CreateRoleDialog({ onClose }: { onClose: () => void }) {
   const onSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     createRole.mutate(
-      { name: name.trim(), label: label.trim(), permissionKeys },
+      { name: name.trim(), label: label.trim(), permissionKeys, kitchenAccess: kitchen },
       {
         onSuccess: () => {
           toast.success(`${label.trim()} role created`);
@@ -47,7 +52,7 @@ export function CreateRoleDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog open onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-3xl">
         <form onSubmit={onSubmit} className="flex flex-col gap-4">
           <DialogHeader>
             <DialogTitle>Create custom role</DialogTitle>
@@ -77,10 +82,18 @@ export function CreateRoleDialog({ onClose }: { onClose: () => void }) {
             </div>
           </div>
 
-          <div className="flex flex-col gap-2">
-            <Label>Permissions</Label>
-            <PermissionChecklist selected={permissionKeys} onToggle={togglePermission} />
-          </div>
+          <Tabs defaultValue="kitchen">
+            <TabsList>
+              <TabsTrigger value="kitchen">Kitchen access</TabsTrigger>
+              <TabsTrigger value="general">Billing, staff &amp; settings</TabsTrigger>
+            </TabsList>
+            <TabsContent value="kitchen" className="pt-3">
+              <KitchenAccessGrid value={kitchen} onChange={setKitchen} />
+            </TabsContent>
+            <TabsContent value="general" className="pt-3">
+              <PermissionChecklist selected={permissionKeys} onToggle={togglePermission} />
+            </TabsContent>
+          </Tabs>
 
           <DialogFooter>
             <Button type="submit" disabled={createRole.isPending}>

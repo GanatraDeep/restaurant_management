@@ -1,7 +1,7 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { PassportStrategy } from '@nestjs/passport';
-import type { SessionUser } from '@nodedr-restaurant/types';
+import { sessionPermissions, type SessionUser } from '@nodedr-restaurant/types';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { PrismaService } from '../prisma/prisma.service';
 import { isRootAdminUser, isSuperAdminUser } from '../common/super-admin';
@@ -47,7 +47,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       name: user.name,
       roleId: user.roleId,
       roleName: user.role.name,
-      permissions: user.role.permissions.map((rp) => rp.permission.key),
+      permissions: sessionPermissions(user.role),
       isSuperAdmin: isSuperAdminUser(user),
       isRootAdmin: isRootAdminUser(user),
     };

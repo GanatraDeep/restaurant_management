@@ -9,7 +9,7 @@ import { ExcelButton } from "@/components/kitchen/excel-dialog";
 import { ChecklistsTab } from "@/components/sop/checklists-tab";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { hasPermission, useCurrentUser } from "@/hooks/use-auth";
+import { useKitchenCan } from "@/hooks/use-kitchen-access";
 import { useBranch } from "@/hooks/use-branch";
 import { useKitchenActions, useKitchenLogs, type LogRow } from "@/hooks/use-kitchen";
 import { ApiError } from "@/lib/api";
@@ -21,8 +21,8 @@ const errMsg = (e: unknown) => (e instanceof ApiError ? e.message : "Something w
 /** Ledger of items coming in (deliveries) and going out (to an outlet, an event, wastage). */
 function DailyLog() {
   const { branchId } = useBranch();
-  const { data: me } = useCurrentUser();
-  const manager = hasPermission(me?.user, "sop.manage");
+  const can = useKitchenCan();
+  const manager = can("logs.delete");
   const [days, setDays] = useState(7);
   const inLog = useKitchenLogs(branchId, "IN", days);
   const outLog = useKitchenLogs(branchId, "OUT", days);
@@ -52,6 +52,7 @@ function DailyLog() {
 
   return (
     <div className="flex flex-col gap-4">
+      {can("logs.add") && (
       <form className="flex flex-col gap-2.5 rounded-xl border border-border bg-card p-3" onSubmit={(e) => { e.preventDefault(); add(); }}>
         <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Direction">
           {(["IN", "OUT"] as const).map((k) => (
@@ -70,6 +71,7 @@ function DailyLog() {
           <Button type="submit" className={cn("shrink-0 gap-1.5", BRAND)} disabled={addLog.isPending}><Save className="h-4 w-4" /> Save</Button>
         </div>
       </form>
+      )}
       <div className="flex gap-1.5">
         {[1, 7, 30].map((d) => (
           <button key={d} type="button" onClick={() => setDays(d)} className={cn("rounded-full border px-3 py-1 text-xs font-semibold", days === d ? "border-[#AD4670] bg-[#AD4670] text-white" : "border-border bg-secondary text-muted-foreground")}>
@@ -105,20 +107,19 @@ function DailyLog() {
 function ChecklistsPageInner() {
   const router = useRouter();
   const tab = useSearchParams().get("tab") === "log" ? "log" : "today";
-  const { data: me } = useCurrentUser();
-  const manager = hasPermission(me?.user, "sop.manage");
+  const can = useKitchenCan();
   return (
     <div className="flex flex-col gap-5">
       <KitchenHeader back={{ href: "/sop", label: "Back to Kitchen" }} eyebrow="Kitchen" title={{ en: "Checklists & Logs", hi: "चेकलिस्ट और लॉग" }}
         sub={{ en: "Each tick is saved with who and when. Staff can't untick — they add a note.", hi: "हर टिक नाम और समय के साथ सेव होता है।" }}
-        icon="checklists" actions={manager ? <ExcelButton scope="checklists" /> : undefined} />
+        icon="checklists" actions={can("tools.import") ? <ExcelButton scope="checklists" /> : undefined} />
       <div className="inline-flex w-fit rounded-lg bg-secondary p-1" role="tablist">
         {([["today", "Today's checklists"], ["log", "Daily in / out log"]] as const).map(([k, l]) => (
           <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => router.replace(`/sop/checklists${k === "log" ? "?tab=log" : ""}`, { scroll: false })}
             className={cn("rounded-md px-3.5 py-1.5 text-sm font-medium", tab === k ? "bg-background text-foreground shadow-sm" : "text-muted-foreground")}>{l}</button>
         ))}
       </div>
-      {tab === "today" ? <ChecklistsTab canManage={manager} /> : <DailyLog />}
+      {tab === "today" ? <ChecklistsTab canManage={can("checklists.edit") || can("checklists.add")} canHistory={can("checklists.history")} /> : <DailyLog />}
     </div>
   );
 }

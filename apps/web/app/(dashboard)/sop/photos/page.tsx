@@ -14,13 +14,14 @@ import { variantLabel } from "@/lib/sop";
 /** Plated photos chefs sent from dish pages — compare them with the SOP photo. */
 export default function PhotoLogPage() {
   const { data: me } = useCurrentUser();
-  const manager = hasPermission(me?.user, "sop.manage");
+  const manager = hasPermission(me?.user, "kitchen.photos.view");
+  const canDelete = hasPermission(me?.user, "kitchen.photos.delete");
   const { branchId } = useBranch();
   const { data, isLoading } = usePhotoLog(manager);
   const { deletePhoto } = useKitchenActions(branchId);
   const { main } = useBi();
   const [open, setOpen] = useState<number | null>(null);
-  if (me && !manager) return <EmptyState title="Managers only" />;
+  if (me && !manager) return <EmptyState title="Not allowed for your role" sub="Ask your owner to turn on the Photo Log for your role." />;
   const photos = data ?? [];
   return (
     <div className="flex flex-col gap-5">
@@ -46,7 +47,7 @@ export default function PhotoLogPage() {
                     {p.variant ? ` · ${variantLabel(p.variant)}` : ""}
                   </p>
                 </div>
-                <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0 text-muted-foreground" aria-label="Delete photo" onClick={() => confirm("Delete this photo?") && deletePhoto.mutate(p.id)}><Trash2 className="h-3.5 w-3.5" /></Button>
+                {canDelete && <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0 text-muted-foreground" aria-label="Delete photo" onClick={() => confirm("Delete this photo?") && deletePhoto.mutate(p.id)}><Trash2 className="h-3.5 w-3.5" /></Button>}
               </div>
             </div>
           ))}

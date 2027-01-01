@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { hasPermission, useCurrentUser } from "@/hooks/use-auth";
+import { useKitchenCan } from "@/hooks/use-kitchen-access";
 import { useBranch } from "@/hooks/use-branch";
 import { useMenuLinks } from "@/hooks/use-menu-link";
 import { useCostSettings, useSopCategories } from "@/hooks/use-kitchen";
@@ -64,20 +65,21 @@ function DishLibrary() {
   const params = useSearchParams();
   const catId = params.get("cat");
   const { data: me } = useCurrentUser();
-  const manager = hasPermission(me?.user, "sop.manage");
+  const can = useKitchenCan();
+  const manager = can("dishes.add") || can("dishes.edit") || can("tools.import");
   const { data: sops, isLoading } = useSops();
   const { data: cats } = useSopCategories();
-  const { data: costSettings } = useCostSettings(manager);
+  const { data: costSettings } = useCostSettings(can("costing.view"));
   const { main } = useBi();
   const [q, setQ] = useState("");
   const [sectionsOpen, setSectionsOpen] = useState(false);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const starter = useStarterSetup();
   // Dishes ↔ POS menu items (needs the menu too).
-  const menuLinker = manager && hasPermission(me?.user, "menu.manage");
+  const menuLinker = can("tools.menulink") && hasPermission(me?.user, "menu.manage");
   const { branchId } = useBranch();
   const [linkOpen, setLinkOpen] = useState(false);
-  const { data: links } = useMenuLinks(branchId, manager && hasPermission(me?.user, "menu.view"));
+  const { data: links } = useMenuLinks(branchId, can("tools.menulink") && hasPermission(me?.user, "menu.view"));
   const posName = useMemo(() => new Map((links?.dishes ?? []).filter((d) => d.item).map((d) => [d.id, d.item!.name])), [links]);
 
   const cat = cats?.find((c) => c.id === catId);
@@ -93,12 +95,14 @@ function DishLibrary() {
 
   const actions = manager ? (
     <>
-      <Link href={`/sop/new${catId && catId !== "other" ? `?cat=${catId}` : ""}`}>
-        <Button size="sm" className={cn("gap-1.5", BRAND)}><Plus className="h-4 w-4" /> New dish</Button>
-      </Link>
-      <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setSectionsOpen(true)}><Layers className="h-4 w-4" /> Sections</Button>
-      <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setLibraryOpen(true)}><Library className="h-4 w-4" /> Starter dishes</Button>
-      <ExcelButton scope="dishes" />
+      {can("dishes.add") && (
+        <Link href={`/sop/new${catId && catId !== "other" ? `?cat=${catId}` : ""}`}>
+          <Button size="sm" className={cn("gap-1.5", BRAND)}><Plus className="h-4 w-4" /> New dish</Button>
+        </Link>
+      )}
+      {can("dishes.edit") && <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setSectionsOpen(true)}><Layers className="h-4 w-4" /> Sections</Button>}
+      {can("tools.import") && <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setLibraryOpen(true)}><Library className="h-4 w-4" /> Starter dishes</Button>}
+      {can("tools.import") && <ExcelButton scope="dishes" />}
       {menuLinker && (
         <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setLinkOpen(true)}><Link2 className="h-4 w-4" /> POS menu</Button>
       )}
@@ -127,7 +131,7 @@ function DishLibrary() {
       ) : !inCategory && !q ? (
         sops?.length === 0 && !cats?.length ? (
           <EmptyState icon="dishes" title="No dishes yet" sub={manager ? "Add the starter library, fill the Excel template with your dishes, or write your first dish." : "Your manager hasn't added any dishes yet."}>
-            {manager && (
+            {can("tools.import") && (
               <>
                 <Button className={cn("gap-1.5", BRAND)} disabled={starter.busy} onClick={() => void starter.run()}><Sparkles className="h-4 w-4" /> Add the starter library</Button>
                 <ExcelButton scope="dishes" label="Import from Excel" />
@@ -160,8 +164,8 @@ function DishLibrary() {
       )}
 
       <ScrollAids backHref={inCategory ? "/sop/dishes" : "/sop"} backLabel="Back" />
-      {manager && <SectionsDialog open={sectionsOpen} onClose={() => setSectionsOpen(false)} />}
-      {manager && libraryOpen && <LibraryDialog onClose={() => setLibraryOpen(false)} />}
+      {can("dishes.edit") && <SectionsDialog open={sectionsOpen} onClose={() => setSectionsOpen(false)} />}
+      {can("tools.import") && libraryOpen && <LibraryDialog onClose={() => setLibraryOpen(false)} />}
       {menuLinker && <MenuLinkDialog open={linkOpen} onClose={() => setLinkOpen(false)} />}
     </div>
   );

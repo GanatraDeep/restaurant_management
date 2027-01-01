@@ -33,7 +33,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../../notifications/notifications.service';
 import { STARTER_CATEGORIES, STARTER_GUIDES } from './sop-library';
 import { extractFromHtml, mapLegacyDish } from './sop-import';
-import { SopService } from './sop.service';
+import { SopService, dishAccess } from './sop.service';
 
 const json = (v: unknown) => v as Prisma.InputJsonValue;
 /** A starter item without its library key. */
@@ -65,9 +65,13 @@ export class KitchenService {
   // ------------------------------------------------------------ Categories
 
   async listCategories(restaurantId: string, user: SessionUser) {
-    const manager = user.permissions.includes('sop.manage');
+    const access = dishAccess(user);
     const cats = await this.prisma.sopCategory.findMany({
-      where: { restaurantId, ...(manager ? {} : { staffVisible: true }) },
+      where: {
+        restaurantId,
+        ...(access.hidden ? {} : { staffVisible: true }),
+        ...(access.cats.length ? { id: { in: access.cats } } : {}),
+      },
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
       include: {
         _count: { select: { sops: { where: { isArchived: false } } } },
@@ -333,11 +337,25 @@ export class KitchenService {
 
   // ---------------------------------------------------------------- Guides
 
-  listGuides(restaurantId: string, section?: string) {
+  listGuides(restaurantId: string, section?: string, allowed?: string[]) {
     return this.prisma.kitchenGuide.findMany({
-      where: { restaurantId, ...(section ? { section } : {}) },
+      where: {
+        restaurantId,
+        ...(section ? { section } : {}),
+        ...(allowed ? { section: section ?? { in: allowed } } : {}),
+      },
       orderBy: [{ section: 'asc' }, { sortOrder: 'asc' }, { createdAt: 'asc' }],
     });
+  }
+
+  /** Which section a page is in (for the access check). */
+  async guideSection(restaurantId: string, id: string) {
+    const g = await this.prisma.kitchenGuide.findFirst({
+      where: { id, restaurantId },
+      select: { section: true },
+    });
+    if (!g) throw new NotFoundException('Page not found');
+    return g.section;
   }
 
   private guideData(dto: KitchenGuideDto) {

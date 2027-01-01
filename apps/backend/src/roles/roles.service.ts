@@ -4,7 +4,15 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { CreateRoleDto, UpdateRoleDto } from '@nodedr-restaurant/types';
+import {
+  KITCHEN_CATEGORY_PREFIX,
+  KITCHEN_KEYS,
+  legacySopPermissions,
+  resolveKitchenAccess,
+  type CreateRoleDto,
+  type UpdateRoleDto,
+} from '@nodedr-restaurant/types';
+import { Prisma } from '@prisma/client';
 import { AuditService } from '../audit/audit.service';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -13,6 +21,7 @@ const SELECT = {
   name: true,
   label: true,
   isSystem: true,
+  kitchenAccess: true,
   createdAt: true,
   permissions: {
     select: {
@@ -34,17 +43,70 @@ export class RolesService {
     private readonly audit: AuditService,
   ) {}
 
-  list(restaurantId: string) {
-    return this.prisma.role.findMany({
+  async list(restaurantId: string) {
+    const roles = await this.prisma.role.findMany({
       where: { restaurantId },
       select: SELECT,
       orderBy: { label: 'asc' },
     });
+    // The kitchen keys each role ends up with, saved grid or derived.
+    return roles.map((r) => ({
+      ...r,
+      kitchenKeys: resolveKitchenAccess(
+        r.name,
+        r.permissions.map((p) => p.permission.key),
+        r.kitchenAccess,
+      ),
+    }));
+  }
+
+  /**
+   * A saved kitchen grid: only known keys (or a dish-section limit on this
+   * restaurant's sections), and the older sop.view / sop.manage follow it.
+   */
+  private async cleanKitchen(
+    restaurantId: string,
+    keys: string[],
+  ): Promise<string[]> {
+    const catIds = keys
+      .filter((k) => k.startsWith(KITCHEN_CATEGORY_PREFIX))
+      .map((k) => k.slice(KITCHEN_CATEGORY_PREFIX.length));
+    const real = new Set(
+      (
+        await this.prisma.sopCategory.findMany({
+          where: { restaurantId, id: { in: catIds } },
+          select: { id: true },
+        })
+      ).map((c) => c.id),
+    );
+    return [
+      ...new Set(
+        keys.filter(
+          (k) =>
+            KITCHEN_KEYS.includes(k) ||
+            real.has(k.slice(KITCHEN_CATEGORY_PREFIX.length)),
+        ),
+      ),
+    ];
+  }
+
+  private withLegacySop(permissionKeys: string[], kitchen: string[]) {
+    const { view, manage } = legacySopPermissions(kitchen);
+    return [
+      ...permissionKeys.filter((k) => k !== 'sop.view' && k !== 'sop.manage'),
+      ...(view ? ['sop.view'] : []),
+      ...(manage ? ['sop.manage'] : []),
+    ];
   }
 
   async create(restaurantId: string, actorId: string, dto: CreateRoleDto) {
+    const kitchen = dto.kitchenAccess
+      ? await this.cleanKitchen(restaurantId, dto.kitchenAccess)
+      : null;
     const permissions = await this.assertPermissionKeysValid(
-      dto.permissionKeys,
+      kitchen
+        ? this.withLegacySop(dto.permissionKeys, kitchen)
+        : dto.permissionKeys,
     );
 
     const role = await this.prisma.role.create({
@@ -53,6 +115,7 @@ export class RolesService {
         name: dto.name,
         label: dto.label,
         isSystem: false,
+        ...(kitchen ? { kitchenAccess: kitchen } : {}),
         permissions: {
           create: permissions.map((p) => ({ permissionId: p.id })),
         },
@@ -83,8 +146,32 @@ export class RolesService {
   ) {
     const existing = await this.getForRestaurant(restaurantId, id);
 
-    const nextPermissions = dto.permissionKeys
-      ? await this.assertPermissionKeysValid(dto.permissionKeys)
+    if (dto.kitchenAccess !== undefined && existing.name === 'OWNER') {
+      throw new BadRequestException(
+        'The Owner role always has full kitchen access',
+      );
+    }
+    const kitchen =
+      dto.kitchenAccess === undefined || dto.kitchenAccess === null
+        ? dto.kitchenAccess
+        : await this.cleanKitchen(restaurantId, dto.kitchenAccess);
+    let keys = dto.permissionKeys;
+    // A saved grid decides sop.view / sop.manage, also when only the other
+    // permissions are being saved.
+    const grid =
+      kitchen ??
+      (kitchen === undefined && Array.isArray(existing.kitchenAccess)
+        ? (existing.kitchenAccess as string[])
+        : null);
+    if (grid && (kitchen || keys)) {
+      keys = this.withLegacySop(
+        keys ?? existing.permissions.map((p) => p.permission.key),
+        grid,
+      );
+    }
+
+    const nextPermissions = keys
+      ? await this.assertPermissionKeysValid(keys)
       : undefined;
 
     const updated = await this.prisma.$transaction(async (tx) => {
@@ -113,7 +200,12 @@ export class RolesService {
 
       return tx.role.update({
         where: { id },
-        data: { label: dto.label },
+        data: {
+          label: dto.label,
+          ...(kitchen !== undefined
+            ? { kitchenAccess: kitchen ?? Prisma.DbNull }
+            : {}),
+        },
         select: SELECT,
       });
     });
@@ -123,7 +215,11 @@ export class RolesService {
       action: 'role.updated',
       entity: 'Role',
       entityId: id,
-      metadata: { label: dto.label, permissionKeys: dto.permissionKeys },
+      metadata: {
+        label: dto.label,
+        permissionKeys: dto.permissionKeys,
+        kitchenAccess: dto.kitchenAccess,
+      },
     });
 
     return updated;

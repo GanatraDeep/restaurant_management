@@ -32,6 +32,7 @@ import { useI18n } from "@/lib/i18n/context";
 import { BRAND, JAIN_POINTS, tone, videoEmbed } from "@/lib/kitchen";
 import { ltext, variantLabel } from "@/lib/sop";
 import { cn } from "@/lib/utils";
+import { useKitchenCan } from "@/hooks/use-kitchen-access";
 
 const errMsg = (e: unknown) => (e instanceof ApiError ? e.message : "Something went wrong");
 
@@ -125,6 +126,7 @@ function LinesSheet({
 type MediaTab = "photo" | "video" | "cutting" | "audio";
 
 export function DishPage({ sop, manager }: { sop: SopFull; manager: boolean }) {
+  const can = useKitchenCan();
   const { t, locale } = useI18n();
   const router = useRouter();
   const { main, sub } = useBi();
@@ -306,18 +308,24 @@ export function DishPage({ sop, manager }: { sop: SopFull; manager: boolean }) {
           {media}
         </div>
 
-        {manager && (
+        {(can("dishes.edit") || can("dishes.delete") || can("dishes.share")) && (
           <div className="flex flex-wrap gap-2">
-            <Link href={`/sop/${sop.id}/edit`}><Button variant="outline" size="sm" className="gap-1.5"><Pencil className="h-4 w-4" /> Edit SOP</Button></Link>
-            <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setHistoryOpen(true)}><History className="h-4 w-4" /> {t("sop.history")}</Button>
-            <Button variant="outline" size="sm" className="gap-1.5 border-[#C9524F] text-[#C9524F]" onClick={archive}><Archive className="h-4 w-4" /> Remove dish</Button>
-            <Button size="sm" className={cn("w-full gap-1.5 sm:ml-auto sm:w-auto", BRAND)} onClick={() => setShareOpen(true)}>
-              <Share2 className="h-4 w-4" /> Share this SOP <span className="font-normal opacity-85">/ शेयर करें</span>
-            </Button>
+            {can("dishes.edit") && (
+              <>
+                <Link href={`/sop/${sop.id}/edit`}><Button variant="outline" size="sm" className="gap-1.5"><Pencil className="h-4 w-4" /> Edit SOP</Button></Link>
+                <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setHistoryOpen(true)}><History className="h-4 w-4" /> {t("sop.history")}</Button>
+              </>
+            )}
+            {can("dishes.delete") && <Button variant="outline" size="sm" className="gap-1.5 border-[#C9524F] text-[#C9524F]" onClick={archive}><Archive className="h-4 w-4" /> Remove dish</Button>}
+            {can("dishes.share") && (
+              <Button size="sm" className={cn("w-full gap-1.5 sm:ml-auto sm:w-auto", BRAND)} onClick={() => setShareOpen(true)}>
+                <Share2 className="h-4 w-4" /> Share this SOP <span className="font-normal opacity-85">/ शेयर करें</span>
+              </Button>
+            )}
           </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-secondary/40 p-3">
+        {can("dishes.photo") && <div className="flex flex-wrap items-center gap-3 rounded-xl border border-border bg-secondary/40 p-3">
           <p className="min-w-44 flex-1 text-xs text-muted-foreground">
             <Bi t={{ en: `Chef: plated the dish${sop.variants.length ? ` (${variant ? variantLabel(variant) : "Regular"})` : ""}? Snap it here — it goes to the photo log for the owner.`, hi: "प्लेटिंग हो गई? यहां फोटो लें — ओनर के फोटो लॉग में जाएगी।" }} />
           </p>
@@ -325,7 +333,7 @@ export function DishPage({ sop, manager }: { sop: SopFull; manager: boolean }) {
           <Button size="sm" className={cn("gap-1.5", BRAND)} disabled={sending} onClick={() => camRef.current?.click()}>
             <Camera className="h-4 w-4" /> {sending ? "Sending…" : "Photo for approval"}
           </Button>
-        </div>
+        </div>}
 
         <div className="grid grid-cols-2 gap-2.5">
           <button type="button" onClick={() => setSheet("accompaniments")} className="flex min-h-20 flex-col justify-center rounded-xl bg-[#C4922B] p-3 text-left text-white">

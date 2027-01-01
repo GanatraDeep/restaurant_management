@@ -29,3 +29,4 @@ export * from "./webhooks";
 export * from "./loyalty";
 export * from "./storefront";
 export * from "./payroll";
+export * from "./kitchen-access";

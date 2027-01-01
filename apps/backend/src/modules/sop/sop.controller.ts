@@ -38,7 +38,7 @@ import {
   audioUploadOptions,
 } from './audio-upload.config';
 import { RatesService } from './rates.service';
-import { SopService } from './sop.service';
+import { SopService, dishAccess } from './sop.service';
 
 function parse<T>(schema: ZodType<T>, body: unknown): T {
   const r = schema.safeParse(body);
@@ -68,19 +68,19 @@ export class SopController {
 
   // ---------------------------------------------------------------- SOPs
 
-  @Auth('sop.view')
+  @Auth('kitchen.dishes.view')
   @Get('sops')
   list(@CurrentUser() u: SessionUser) {
     return this.sop.listSops(u.restaurantId, u);
   }
 
-  @Auth('sop.manage')
+  @Auth('kitchen.tools.import')
   @Get('library')
   library(@CurrentUser() u: SessionUser) {
     return this.sop.library(u.restaurantId);
   }
 
-  @Auth('sop.manage')
+  @Auth('kitchen.tools.import')
   @Post('library/import')
   importLibrary(@CurrentUser() u: SessionUser, @Body() body: unknown) {
     return this.sop.importSops(
@@ -90,13 +90,13 @@ export class SopController {
     );
   }
 
-  @Auth('sop.manage')
+  @Auth('kitchen.training.view')
   @Get('training')
   training(@CurrentUser() u: SessionUser) {
     return this.sop.training(u.restaurantId);
   }
 
-  @Auth('sop.manage')
+  @Auth('kitchen.training.view')
   @Get('overview')
   overview(@CurrentUser() u: SessionUser) {
     return this.sop.overview(u.restaurantId);
@@ -123,7 +123,7 @@ export class SopController {
     return { url: `/api/uploads/${file.filename}` };
   }
 
-  @Auth('sop.manage')
+  @Auth('kitchen.dishes.add')
   @Post('sops')
   async create(@CurrentUser() u: SessionUser, @Body() body: unknown) {
     const out = await this.sop.createSop(
@@ -135,18 +135,13 @@ export class SopController {
     return out;
   }
 
-  @Auth('sop.view')
+  @Auth('kitchen.dishes.view')
   @Get('sops/:id')
   get(@CurrentUser() u: SessionUser, @Param('id') id: string) {
-    return this.sop.getSop(
-      u.restaurantId,
-      id,
-      u.id,
-      u.permissions.includes('sop.manage'),
-    );
+    return this.sop.getSop(u.restaurantId, id, u.id, dishAccess(u));
   }
 
-  @Auth('sop.manage')
+  @Auth('kitchen.dishes.edit')
   @Patch('sops/:id')
   async update(
     @CurrentUser() u: SessionUser,
@@ -163,19 +158,19 @@ export class SopController {
     return out;
   }
 
-  @Auth('sop.manage')
+  @Auth('kitchen.dishes.delete')
   @Delete('sops/:id')
   archive(@CurrentUser() u: SessionUser, @Param('id') id: string) {
     return this.sop.archiveSop(u.restaurantId, id);
   }
 
-  @Auth('sop.view')
+  @Auth('kitchen.dishes.view')
   @Get('sops/:id/versions')
   versions(@CurrentUser() u: SessionUser, @Param('id') id: string) {
     return this.sop.versions(u.restaurantId, id);
   }
 
-  @Auth('sop.view')
+  @Auth('kitchen.dishes.view')
   @Post('sops/:id/ack')
   ack(
     @CurrentUser() u: SessionUser,
@@ -190,13 +185,13 @@ export class SopController {
     );
   }
 
-  @Auth('sop.view')
+  @Auth('kitchen.dishes.share')
   @Post('sops/:id/share')
   share(@CurrentUser() u: SessionUser, @Param('id') id: string) {
     return this.sop.share(u.restaurantId, id, true);
   }
 
-  @Auth('sop.manage')
+  @Auth('kitchen.dishes.share')
   @Delete('sops/:id/share')
   unshare(@CurrentUser() u: SessionUser, @Param('id') id: string) {
     return this.sop.share(u.restaurantId, id, false);
@@ -204,25 +199,25 @@ export class SopController {
 
   // ------------------------------------------------------------ Playbooks
 
-  @Auth('sop.view')
+  @Auth('kitchen.delivery.view')
   @Get('playbooks')
   playbooks(@CurrentUser() u: SessionUser) {
     return this.sop.listPlaybooks(u.restaurantId);
   }
 
-  @Auth('sop.manage')
+  @Auth('kitchen.delivery.add')
   @Post('playbooks')
   createPlaybook(@CurrentUser() u: SessionUser, @Body() body: unknown) {
     return this.sop.createPlaybook(u.restaurantId, parse(playbookSchema, body));
   }
 
-  @Auth('sop.manage')
+  @Auth('kitchen.delivery.add')
   @Post('playbooks/import')
   importPlaybooks(@CurrentUser() u: SessionUser) {
     return this.sop.importPlaybooks(u.restaurantId);
   }
 
-  @Auth('sop.manage')
+  @Auth('kitchen.delivery.edit')
   @Patch('playbooks/:id')
   updatePlaybook(
     @CurrentUser() u: SessionUser,
@@ -236,7 +231,7 @@ export class SopController {
     );
   }
 
-  @Auth('sop.manage')
+  @Auth('kitchen.delivery.delete')
   @Delete('playbooks/:id')
   deletePlaybook(@CurrentUser() u: SessionUser, @Param('id') id: string) {
     return this.sop.deletePlaybook(u.restaurantId, id);
@@ -244,7 +239,7 @@ export class SopController {
 
   // ----------------------------------------------------------- Checklists
 
-  @Auth('sop.view')
+  @Auth('kitchen.checklists.view')
   @Get('checklists/today')
   async today(
     @CurrentUser() u: SessionUser,
@@ -254,7 +249,7 @@ export class SopController {
     return this.sop.today(branchId);
   }
 
-  @Auth('sop.view')
+  @Auth('kitchen.checklists.fill')
   @Post('checklists/:id/tick')
   async tick(
     @CurrentUser() u: SessionUser,
@@ -266,7 +261,7 @@ export class SopController {
     return this.sop.tick(branchId, u, id, parse(checklistEntrySchema, body));
   }
 
-  @Auth('sop.manage')
+  @Auth('kitchen.checklists.history')
   @Get('checklists/history')
   async history(
     @CurrentUser() u: SessionUser,
@@ -287,7 +282,7 @@ export class SopController {
     );
   }
 
-  @Auth('sop.manage')
+  @Auth('kitchen.checklists.view')
   @Get('checklists')
   async templates(
     @CurrentUser() u: SessionUser,
@@ -297,7 +292,7 @@ export class SopController {
     return this.sop.listTemplates(branchId);
   }
 
-  @Auth('sop.manage')
+  @Auth('kitchen.checklists.add')
   @Post('checklists')
   async createTemplate(
     @CurrentUser() u: SessionUser,
@@ -311,7 +306,7 @@ export class SopController {
     );
   }
 
-  @Auth('sop.manage')
+  @Auth('kitchen.checklists.add')
   @Post('checklists/import')
   async importChecklists(
     @CurrentUser() u: SessionUser,
@@ -321,7 +316,7 @@ export class SopController {
     return this.sop.importChecklists(branchId);
   }
 
-  @Auth('sop.manage')
+  @Auth('kitchen.checklists.edit')
   @Patch('checklists/:id')
   async updateTemplate(
     @CurrentUser() u: SessionUser,
@@ -337,7 +332,7 @@ export class SopController {
     );
   }
 
-  @Auth('sop.manage')
+  @Auth('kitchen.checklists.delete')
   @Delete('checklists/:id')
   async deleteTemplate(
     @CurrentUser() u: SessionUser,
@@ -350,7 +345,7 @@ export class SopController {
 
   // ------------------------------------------------------- Licences & AMCs
 
-  @Auth('sop.manage')
+  @Auth('kitchen.amc.view')
   @Get('compliance')
   async compliance(
     @CurrentUser() u: SessionUser,
@@ -360,7 +355,7 @@ export class SopController {
     return this.sop.listCompliance(branchId);
   }
 
-  @Auth('sop.manage')
+  @Auth('kitchen.amc.add')
   @Post('compliance')
   async createCompliance(
     @CurrentUser() u: SessionUser,
@@ -371,7 +366,7 @@ export class SopController {
     return this.sop.createCompliance(branchId, parse(complianceSchema, body));
   }
 
-  @Auth('sop.manage')
+  @Auth('kitchen.amc.add')
   @Post('compliance/import')
   async importCompliance(
     @CurrentUser() u: SessionUser,
@@ -381,7 +376,7 @@ export class SopController {
     return this.sop.importCompliance(branchId);
   }
 
-  @Auth('sop.manage')
+  @Auth('kitchen.amc.edit')
   @Patch('compliance/:id')
   async updateCompliance(
     @CurrentUser() u: SessionUser,
@@ -397,7 +392,7 @@ export class SopController {
     );
   }
 
-  @Auth('sop.manage')
+  @Auth('kitchen.amc.edit')
   @Post('compliance/:id/renew')
   async renew(
     @CurrentUser() u: SessionUser,
@@ -414,7 +409,7 @@ export class SopController {
     );
   }
 
-  @Auth('sop.manage')
+  @Auth('kitchen.amc.delete')
   @Delete('compliance/:id')
   async deleteCompliance(
     @CurrentUser() u: SessionUser,

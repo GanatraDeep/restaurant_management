@@ -17,6 +17,10 @@ export interface RoleWithPermissions {
   isSystem: boolean;
   createdAt: string;
   permissions: { permission: RolePermissionEntry }[];
+  /** Saved kitchen grid (null = derived from the two SOP permissions). */
+  kitchenAccess: string[] | null;
+  /** The kitchen keys the role ends up with. */
+  kitchenKeys: string[];
 }
 
 export function useRoles() {

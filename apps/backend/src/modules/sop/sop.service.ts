@@ -10,6 +10,7 @@ import { randomBytes } from 'node:crypto';
 import {
   cleanChannelPrices,
   dishCost,
+  kitchenCategoryLimit,
   ltext,
   prepCosts,
   type ChecklistEntryDto,
@@ -122,6 +123,46 @@ export function daysUntil(today: string, date: Date | null) {
   );
 }
 
+/** What one person may see in the Dish Library (from their kitchen keys). */
+export interface DishAccess {
+  /** Costs, rates, selling prices. */
+  cost: boolean;
+  /** Ingredient quantities. */
+  qty: boolean;
+  /** Sections marked hidden from staff. */
+  hidden: boolean;
+  /** Limited to these dish sections (empty = all). */
+  cats: string[];
+}
+export const FULL_DISH_ACCESS: DishAccess = {
+  cost: true,
+  qty: true,
+  hidden: true,
+  cats: [],
+};
+export function dishAccess(u: SessionUser): DishAccess {
+  const p = u.permissions;
+  return {
+    cost: p.includes('kitchen.dishes.cost'),
+    qty: p.includes('kitchen.dishes.qty'),
+    hidden: p.includes('kitchen.dishes.hidden'),
+    cats: kitchenCategoryLimit(p),
+  };
+}
+/** Prisma filter for the dishes a person may see. */
+export function dishVisibility(a: DishAccess) {
+  return {
+    AND: [
+      a.hidden
+        ? {}
+        : {
+            OR: [{ categoryId: null }, { sopCategory: { staffVisible: true } }],
+          },
+      a.cats.length ? { categoryId: { in: a.cats } } : {},
+    ],
+  };
+}
+
 @Injectable()
 export class SopService {
   private readonly logger = new Logger(SopService.name);
@@ -185,20 +226,13 @@ export class SopService {
 
   /** The Dish Library: every dish with what its row and the cost overview need. */
   async listSops(restaurantId: string, user: SessionUser) {
-    const manager = user.permissions.includes('sop.manage');
+    const access = dishAccess(user);
+    const manager = access.cost;
     const sops = await this.prisma.sop.findMany({
       where: {
         restaurantId,
         isArchived: false,
-        // Sections hidden from staff stay hidden in the list too.
-        ...(manager
-          ? {}
-          : {
-              OR: [
-                { categoryId: null },
-                { sopCategory: { staffVisible: true } },
-              ],
-            }),
+        ...dishVisibility(access),
       },
       orderBy: [{ sortOrder: 'asc' }, { updatedAt: 'desc' }],
       select: {
@@ -274,8 +308,9 @@ export class SopService {
     restaurantId: string,
     id: string,
     userId: string,
-    manager = true,
+    access: DishAccess = FULL_DISH_ACCESS,
   ) {
+    const manager = access.cost;
     const sop = await this.findSop(restaurantId, id);
     const [myAck, category] = await Promise.all([
       this.prisma.sopAck.findFirst({
@@ -286,10 +321,17 @@ export class SopService {
         ? this.prisma.sopCategory.findUnique({ where: { id: sop.categoryId } })
         : null,
     ]);
-    if (!manager && category && !category.staffVisible)
+    if (!access.hidden && category && !category.staffVisible)
       throw new NotFoundException('SOP not found');
-    const preps = await this.prepContext(restaurantId, sop, manager);
-    if (manager)
+    if (access.cats.length && !access.cats.includes(sop.categoryId ?? ''))
+      throw new NotFoundException('SOP not found');
+    const preps = await this.prepContext(
+      restaurantId,
+      sop,
+      manager,
+      access.qty,
+    );
+    if (manager && access.qty)
       return {
         ...sop,
         ...preps,
@@ -305,19 +347,24 @@ export class SopService {
           Object.entries(l).filter(([k]) => !keys.includes(k)),
         ),
       );
+    const costKeys = manager ? [] : ['rate', 'costQty', 'costUnit', 'wastePct'];
+    const qtyKeys = access.qty ? [] : ['qty', 'costQty', 'batchQty'];
     return {
       ...sop,
-      ingredients: strip(sop.ingredients, [
-        'rate',
-        'costQty',
-        'costUnit',
-        'wastePct',
+      ingredients: strip(sop.ingredients, [...costKeys, ...qtyKeys]),
+      accompaniments: strip(sop.accompaniments, [
+        ...(manager ? [] : ['cost']),
+        ...qtyKeys,
       ]),
-      accompaniments: strip(sop.accompaniments, ['cost']),
-      packaging: strip(sop.packaging, ['cost']),
-      costExtras: [],
-      channelPrices: [],
-      menuPrice: sop.menuPrice,
+      packaging: strip(sop.packaging, [
+        ...(manager ? [] : ['cost']),
+        ...qtyKeys,
+      ]),
+      costExtras: manager ? sop.costExtras : [],
+      channelPrices: manager ? sop.channelPrices : [],
+      menuPrice: manager ? sop.menuPrice : null,
+      ...(manager ? { cost: dishCost(sop) } : {}),
+      ...(access.qty ? {} : { batchQty: null, yieldText: null }),
       ...preps,
       myAck,
       sopCategory: category,
@@ -333,6 +380,7 @@ export class SopService {
     restaurantId: string,
     sop: { id: string; isPrep: boolean; ingredients: unknown },
     manager: boolean,
+    seeQty = true,
   ) {
     const ids = [
       ...new Set(
@@ -373,11 +421,11 @@ export class SopService {
       }),
     ]);
     const hide = (list: unknown) =>
-      manager
+      manager && seeQty
         ? list
         : ((list as SopIngredient[]) ?? []).map((i) => ({
             name: i.name,
-            qty: i.qty,
+            qty: seeQty ? i.qty : undefined,
             unit: i.unit,
             only: i.only,
             variants: i.variants,
@@ -950,7 +998,7 @@ export class SopService {
     const previous = (run?.entries as Record<string, Entry> | undefined)?.[
       item.id
     ];
-    const manager = user.permissions.includes('sop.manage');
+    const manager = user.permissions.includes('kitchen.checklists.correct');
 
     // A correction: the tick stays as it was; the note is added to it and to the log.
     if (dto.correction) {

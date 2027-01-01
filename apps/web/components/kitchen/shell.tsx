@@ -44,18 +44,18 @@ interface ShellNavItem {
 /** Rasoi OS's sections, in order: the kitchen, then the POS (rail on desktop, bottom bar on phones). */
 export const SHELL_NAV: ShellNavItem[] = [
   { key: "home", group: "kitchen", href: "/sop", label: { en: "Kitchen", hi: "किचन" }, short: "KITCHEN", permission: "sop.view" },
-  { key: "dishes", group: "kitchen", href: "/sop/dishes", label: { en: "Dish Library", hi: "डिश लाइब्रेरी" }, short: "DISHES", permission: "sop.view", match: ["/sop/new"] },
-  { key: "cleaning", group: "kitchen", href: "/sop/guides/cleaning", label: { en: "Cleaning & Washing", hi: "सफाई और धुलाई" }, short: "CLEANING", permission: "sop.view" },
-  { key: "storage", group: "kitchen", href: "/sop/guides/storage", label: { en: "Storage", hi: "स्टोरेज" }, short: "STORAGE", permission: "sop.view" },
-  { key: "hygiene", group: "kitchen", href: "/sop/guides/hygiene", label: { en: "Hygiene Tips", hi: "हाइजीन टिप्स" }, short: "HYGIENE", permission: "sop.view" },
-  { key: "delivery", group: "kitchen", href: "/sop/delivery", label: { en: "Delivery & Online", hi: "डिलीवरी और ऑनलाइन" }, short: "PLAYBOOKS", permission: "sop.view" },
-  { key: "checklists", group: "kitchen", href: "/sop/checklists", label: { en: "Checklist", hi: "चेकलिस्ट" }, short: "CHECKLIST", permission: "sop.view" },
-  { key: "party", group: "kitchen", href: "/sop/guides/party", label: { en: "Party List", hi: "पार्टी लिस्ट" }, short: "PARTY", permission: "sop.view" },
-  { key: "directory", group: "kitchen", href: "/sop/directory", label: { en: "Directory", hi: "डायरेक्टरी" }, short: "DIRECTORY", permission: "sop.view" },
-  { key: "amc", group: "kitchen", href: "/sop/amc", label: { en: "AMC & Maintenance", hi: "AMC और मेंटेनेंस" }, short: "AMC", permission: "sop.manage" },
-  { key: "costing", group: "kitchen", href: "/sop/costing", label: { en: "Food Costing", hi: "फूड कॉस्टिंग" }, short: "COSTING", permission: "sop.manage" },
-  { key: "photos", group: "kitchen", href: "/sop/photos", label: { en: "Photo Log", hi: "फोटो लॉग" }, short: "PHOTOS", permission: "sop.manage" },
-  { key: "training", group: "kitchen", href: "/sop/training", label: { en: "Training", hi: "ट्रेनिंग" }, short: "TRAINING", permission: "sop.manage" },
+  { key: "dishes", group: "kitchen", href: "/sop/dishes", label: { en: "Dish Library", hi: "डिश लाइब्रेरी" }, short: "DISHES", permission: "kitchen.dishes.view", match: ["/sop/new"] },
+  { key: "cleaning", group: "kitchen", href: "/sop/guides/cleaning", label: { en: "Cleaning & Washing", hi: "सफाई और धुलाई" }, short: "CLEANING", permission: "kitchen.cleaning.view" },
+  { key: "storage", group: "kitchen", href: "/sop/guides/storage", label: { en: "Storage", hi: "स्टोरेज" }, short: "STORAGE", permission: "kitchen.storage.view" },
+  { key: "hygiene", group: "kitchen", href: "/sop/guides/hygiene", label: { en: "Hygiene Tips", hi: "हाइजीन टिप्स" }, short: "HYGIENE", permission: "kitchen.hygiene.view" },
+  { key: "delivery", group: "kitchen", href: "/sop/delivery", label: { en: "Delivery & Online", hi: "डिलीवरी और ऑनलाइन" }, short: "PLAYBOOKS", permission: "kitchen.delivery.view" },
+  { key: "checklists", group: "kitchen", href: "/sop/checklists", label: { en: "Checklist", hi: "चेकलिस्ट" }, short: "CHECKLIST", permission: "kitchen.checklists.view" },
+  { key: "party", group: "kitchen", href: "/sop/guides/party", label: { en: "Party List", hi: "पार्टी लिस्ट" }, short: "PARTY", permission: "kitchen.party.view" },
+  { key: "directory", group: "kitchen", href: "/sop/directory", label: { en: "Directory", hi: "डायरेक्टरी" }, short: "DIRECTORY", permission: "kitchen.directory.view" },
+  { key: "amc", group: "kitchen", href: "/sop/amc", label: { en: "AMC & Maintenance", hi: "AMC और मेंटेनेंस" }, short: "AMC", permission: "kitchen.amc.view" },
+  { key: "costing", group: "kitchen", href: "/sop/costing", label: { en: "Food Costing", hi: "फूड कॉस्टिंग" }, short: "COSTING", permission: "kitchen.costing.view" },
+  { key: "photos", group: "kitchen", href: "/sop/photos", label: { en: "Photo Log", hi: "फोटो लॉग" }, short: "PHOTOS", permission: "kitchen.photos.view" },
+  { key: "training", group: "kitchen", href: "/sop/training", label: { en: "Training", hi: "ट्रेनिंग" }, short: "TRAINING", permission: "kitchen.training.view" },
   { key: "community", group: "kitchen", href: "/sop/community", label: { en: "Community", hi: "कम्युनिटी" }, short: "COMMUNITY", permission: "sop.manage", ownerOnly: true },
   { key: "pos", group: "pos", href: "/pos", label: { en: "Billing (POS)", hi: "बिलिंग" }, short: "POS", permission: "orders.create" },
   { key: "orders", group: "pos", href: "/orders", label: { en: "Orders", hi: "ऑर्डर" }, short: "ORDERS", permission: "orders.create" },
@@ -112,9 +112,8 @@ function NavIcon({ k, active, phone }: { k: string; active: boolean; phone?: boo
 
 function useBadges(user?: SessionUser) {
   const { branchId } = useBranch();
-  const manager = hasPermission(user, "sop.manage");
   const { data: today } = useChecklistsToday(branchId);
-  const { data: amc } = useCompliance(branchId, manager);
+  const { data: amc } = useCompliance(branchId, hasPermission(user, "kitchen.amc.view"));
   return {
     checklists: today?.checklists.filter((c) => c.overdue).length ?? 0,
     amc: amc?.filter((c) => c.overdue || c.dueSoon).length ?? 0,

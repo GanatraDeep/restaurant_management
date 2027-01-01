@@ -1,5 +1,6 @@
 "use client";
 
+import { KITCHEN_KEYS } from "@nodedr-restaurant/types";
 import { Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -88,24 +89,27 @@ export default function RolesPage() {
                     </Badge>
                   </TableCell>
                   <TableCell className="text-muted-foreground">
-                    {role.permissions.length} granted
+                    {role.permissions.filter((p) => !p.permission.key.startsWith("sop.")).length} granted
+                    <div className="text-xs">
+                      Kitchen: {role.name === "OWNER" ? "full" : `${role.kitchenKeys.filter((k) => !k.startsWith("kitchen.dishes.cat.")).length} of ${KITCHEN_KEYS.length}`}
+                    </div>
                   </TableCell>
                   <TableCell className="text-right">
-                    {role.isSystem ? (
-                      <span className="text-xs text-muted-foreground">—</span>
+                    {role.name === "OWNER" ? (
+                      <span className="text-xs text-muted-foreground">Everything</span>
                     ) : (
                       <div className="flex items-center justify-end gap-1">
                         <Button variant="ghost" size="sm" onClick={() => setEditingRole(role)}>
                           Edit
                         </Button>
-                        <Button
+                        {!role.isSystem && <Button
                           variant="ghost"
                           size="icon"
                           className="h-8 w-8 text-muted-foreground hover:text-destructive"
                           onClick={() => onDelete(role)}
                         >
                           <Trash2 className="h-4 w-4" />
-                        </Button>
+                        </Button>}
                       </div>
                     )}
                   </TableCell>

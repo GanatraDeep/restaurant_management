@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useBranch } from "@/hooks/use-branch";
-import { hasPermission, useCurrentUser } from "@/hooks/use-auth";
+import { useKitchenCan } from "@/hooks/use-kitchen-access";
 import {
   useChecklistHistory,
   useChecklistsToday,
@@ -70,8 +70,9 @@ function ChecklistCard({ c, lang }: { c: ChecklistToday; lang: SopLang }) {
   const { t } = useI18n();
   const { branchId } = useBranch();
   const { tick } = useSopActions(branchId);
-  const { data: me } = useCurrentUser();
-  const manager = hasPermission(me?.user, "sop.manage");
+  const can = useKitchenCan();
+  const manager = can("checklists.correct");
+  const canFill = can("checklists.fill");
   const [open, setOpen] = useState(!c.completed);
   // Staff add, they don't rewrite history: a ticked item gets a correction note.
   const correct = (itemId: string) => {
@@ -127,6 +128,7 @@ function ChecklistCard({ c, lang }: { c: ChecklistToday; lang: SopLang }) {
                   type="button"
                   role="checkbox"
                   aria-checked={ok}
+                  disabled={!canFill}
                   onClick={() => (ok && !manager ? correct(item.id) : send(item.id, { ok: !ok }))}
                   className="flex w-full items-center gap-3 px-3 py-3 text-left hover:bg-secondary/50"
                 >
@@ -355,7 +357,7 @@ function HistoryDialog({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function ChecklistsTab({ canManage }: { canManage: boolean }) {
+export function ChecklistsTab({ canManage, canHistory = canManage }: { canManage: boolean; canHistory?: boolean }) {
   const { t, locale } = useI18n();
   const { branchId } = useBranch();
   const { data, isLoading } = useChecklistsToday(branchId);
@@ -366,10 +368,10 @@ export function ChecklistsTab({ canManage }: { canManage: boolean }) {
 
   return (
     <div className="flex flex-col gap-4">
-      {canManage && (
+      {(canManage || canHistory) && (
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" className="gap-1.5" onClick={() => setManage(true)}><Pencil className="h-4 w-4" /> {t("sop.ck.manage")}</Button>
-          <Button variant="outline" className="gap-1.5" onClick={() => setHistory(true)}><History className="h-4 w-4" /> {t("sop.ck.history")}</Button>
+          {canManage && <Button variant="outline" className="gap-1.5" onClick={() => setManage(true)}><Pencil className="h-4 w-4" /> {t("sop.ck.manage")}</Button>}
+          {canHistory && <Button variant="outline" className="gap-1.5" onClick={() => setHistory(true)}><History className="h-4 w-4" /> {t("sop.ck.history")}</Button>}
         </div>
       )}
       {isLoading ? (

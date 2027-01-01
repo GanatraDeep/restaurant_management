@@ -10,7 +10,8 @@ import { ApiError } from "@/lib/api";
 export default function SopDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const { data: me } = useCurrentUser();
-  const manager = hasPermission(me?.user, "sop.manage");
+  // Costs, rates and selling prices on the page follow "See costs".
+  const manager = hasPermission(me?.user, "kitchen.dishes.cost");
   const { data: sop, isLoading, error } = useSop(id);
   if (error) return <p className="p-6 text-sm text-muted-foreground">{error instanceof ApiError ? error.message : "Something went wrong"}</p>;
   if (isLoading || !sop) return <Skeleton className="mx-auto h-96 w-full max-w-3xl rounded-2xl" />;

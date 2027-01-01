@@ -10,6 +10,7 @@ import {
   DEFAULT_ROLE_PERMISSIONS,
   PERMISSIONS,
   STAFF_ROLES,
+  sessionPermissions,
   type LoginDto,
   type PinLoginDto,
   type RegisterDto,
@@ -46,7 +47,11 @@ export class AuthService {
     roleId: string;
     email?: string | null;
     isSuperAdmin?: boolean;
-    role: { name: string; permissions: { permission: { key: string } }[] };
+    role: {
+      name: string;
+      permissions: { permission: { key: string } }[];
+      kitchenAccess?: unknown;
+    };
   }): SessionUser {
     return {
       id: user.id,
@@ -54,7 +59,7 @@ export class AuthService {
       name: user.name,
       roleId: user.roleId,
       roleName: user.role.name,
-      permissions: user.role.permissions.map((rp) => rp.permission.key),
+      permissions: sessionPermissions(user.role),
       isSuperAdmin: isSuperAdminUser(user),
       isRootAdmin: isRootAdminUser(user),
     };

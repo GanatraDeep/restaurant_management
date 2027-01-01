@@ -10,6 +10,7 @@ import { ImportDialog, SetupCard } from "@/components/kitchen/setup";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { hasPermission, useCurrentUser } from "@/hooks/use-auth";
+import { useKitchenCan } from "@/hooks/use-kitchen-access";
 import { useBranch } from "@/hooks/use-branch";
 import { useGuides, useSopCategories } from "@/hooks/use-kitchen";
 import { useChecklistsToday, useCompliance, useSops } from "@/hooks/use-sop";
@@ -44,13 +45,14 @@ function KitchenHome() {
   }, [legacy, router]);
 
   const { data: me } = useCurrentUser();
-  const manager = hasPermission(me?.user, "sop.manage");
+  const can = useKitchenCan();
+  const manager = can("tools.import");
   const { branchId } = useBranch();
   const { data: sops } = useSops();
   const { data: cats } = useSopCategories();
   const { data: guides } = useGuides();
   const { data: today } = useChecklistsToday(branchId);
-  const { data: compliance } = useCompliance(branchId, manager);
+  const { data: compliance } = useCompliance(branchId, can("amc.view"));
   const { main } = useBi();
   // The top-bar search lands here as ?q=…
   const urlQ = params.get("q") ?? "";
@@ -161,7 +163,7 @@ function KitchenHome() {
             </section>
           )}
           <QuickGrid wide>
-            {KITCHEN_SECTIONS.filter((s) => (manager || !s.managerOnly) && (!s.ownerOnly || me?.user?.roleName === "OWNER")).map((s, i) => (
+            {KITCHEN_SECTIONS.filter((s) => (s.ownerOnly ? me?.user?.roleName === "OWNER" : can(`${s.key}.view`))).map((s, i) => (
               <QuickTab
                 key={s.key}
                 href={s.href}

@@ -12,6 +12,7 @@ import {
   Res,
   UploadedFile,
   UseInterceptors,
+  ForbiddenException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiTags } from '@nestjs/swagger';
@@ -62,6 +63,17 @@ function parse<T>(schema: ZodType<T>, body: unknown): T {
   return r.data;
 }
 
+/** The kitchen keys are in the session's permission list. */
+const can = (u: SessionUser, key: string) => u.permissions.includes(key);
+
+/** Cleaning / storage / hygiene / party pages each have their own access. */
+function guideAccess(u: SessionUser, section: string, action: string) {
+  if (!can(u, `kitchen.${section.toLowerCase()}.${action}`))
+    throw new ForbiddenException(
+      `You can't ${action} ${section.toLowerCase()} pages`,
+    );
+}
+
 /** RasoiOS — sections, costing, guides, logs, directory, photo log, import. */
 @ApiTags('sop')
 @Controller('v1/sop')
@@ -82,13 +94,13 @@ export class KitchenController {
 
   // ------------------------------------------------------------ Categories
 
-  @Auth('sop.view')
+  @Auth('kitchen.dishes.view')
   @Get('categories')
   categories(@CurrentUser() u: SessionUser) {
     return this.kitchen.listCategories(u.restaurantId, u);
   }
 
-  @Auth('sop.manage')
+  @Auth('kitchen.dishes.edit')
   @Post('categories')
   createCategory(@CurrentUser() u: SessionUser, @Body() body: unknown) {
     return this.kitchen.createCategory(
@@ -97,13 +109,13 @@ export class KitchenController {
     );
   }
 
-  @Auth('sop.manage')
+  @Auth('kitchen.dishes.edit')
   @Post('categories/import')
   importCategories(@CurrentUser() u: SessionUser) {
     return this.kitchen.importStarterCategories(u.restaurantId);
   }
 
-  @Auth('sop.manage')
+  @Auth('kitchen.dishes.edit')
   @Patch('categories/:id')
   updateCategory(
     @CurrentUser() u: SessionUser,
@@ -117,7 +129,7 @@ export class KitchenController {
     );
   }
 
-  @Auth('sop.manage')
+  @Auth('kitchen.dishes.delete')
   @Delete('categories/:id')
   deleteCategory(@CurrentUser() u: SessionUser, @Param('id') id: string) {
     return this.kitchen.deleteCategory(u.restaurantId, id);
@@ -125,19 +137,19 @@ export class KitchenController {
 
   // --------------------------------------------------------------- Costing
 
-  @Auth('sop.manage')
+  @Auth('kitchen.costing.view')
   @Get('costing')
   costing(@CurrentUser() u: SessionUser) {
     return this.kitchen.costOverview(u.restaurantId);
   }
 
-  @Auth('sop.manage')
+  @Auth('kitchen.costing.view')
   @Get('costing/settings')
   costSettings(@CurrentUser() u: SessionUser) {
     return this.kitchen.costSettings(u.restaurantId);
   }
 
-  @Auth('sop.manage')
+  @Auth('kitchen.costing.edit')
   @Put('costing/settings')
   saveCostSettings(@CurrentUser() u: SessionUser, @Body() body: unknown) {
     return this.kitchen.saveCostSettings(
@@ -146,7 +158,7 @@ export class KitchenController {
     );
   }
 
-  @Auth('sop.manage')
+  @Auth('kitchen.costing.edit')
   @Patch('sops/:id/cost')
   async patchCost(
     @CurrentUser() u: SessionUser,
@@ -164,7 +176,7 @@ export class KitchenController {
 
   // ------------------------------------------------- Dishes ↔ POS menu items
 
-  @Auth('sop.manage', 'menu.view')
+  @Auth('kitchen.tools.menulink', 'menu.view')
   @Get('menu-link')
   async menuLinks(
     @CurrentUser() u: SessionUser,
@@ -177,7 +189,7 @@ export class KitchenController {
   }
 
   /** Preview (apply: false) or link every dish by name / add the rest. */
-  @Auth('sop.manage', 'menu.manage')
+  @Auth('kitchen.tools.menulink', 'menu.manage')
   @Post('menu-link/sync')
   async syncMenuLinks(
     @CurrentUser() u: SessionUser,
@@ -201,7 +213,7 @@ export class KitchenController {
     });
   }
 
-  @Auth('sop.manage', 'menu.manage')
+  @Auth('kitchen.tools.menulink', 'menu.manage')
   @Put('sops/:id/menu-item')
   async linkMenuItem(
     @CurrentUser() u: SessionUser,
@@ -222,13 +234,13 @@ export class KitchenController {
 
   // ------------------------------------------------------------- Rate book
 
-  @Auth('sop.manage')
+  @Auth('kitchen.costing.view')
   @Get('rates')
   rateBook(@CurrentUser() u: SessionUser) {
     return this.rates.list(u.restaurantId);
   }
 
-  @Auth('sop.manage')
+  @Auth('kitchen.costing.view')
   @Get('rates/history')
   rateHistory(@CurrentUser() u: SessionUser, @Query('name') name?: string) {
     if (!name?.trim()) throw new BadRequestException('name is required');
@@ -236,7 +248,7 @@ export class KitchenController {
   }
 
   // One ingredient's rate in every dish, and/or the vendor it comes from.
-  @Auth('sop.manage')
+  @Auth('kitchen.costing.edit')
   @Put('rates')
   setRate(@CurrentUser() u: SessionUser, @Body() body: unknown) {
     return this.rates.set(
@@ -253,25 +265,29 @@ export class KitchenController {
   guides(@CurrentUser() u: SessionUser, @Query('section') section?: string) {
     if (section && !(GUIDE_SECTIONS as readonly string[]).includes(section))
       throw new BadRequestException('Unknown section');
-    return this.kitchen.listGuides(u.restaurantId, section);
+    if (section) guideAccess(u, section, 'view');
+    const allowed = GUIDE_SECTIONS.filter((s) =>
+      can(u, `kitchen.${s.toLowerCase()}.view`),
+    );
+    return this.kitchen.listGuides(u.restaurantId, section, allowed);
   }
 
-  @Auth('sop.manage')
+  @Auth('sop.view')
   @Post('guides')
   createGuide(@CurrentUser() u: SessionUser, @Body() body: unknown) {
-    return this.kitchen.createGuide(
-      u.restaurantId,
-      u,
-      parse(kitchenGuideSchema, body),
-    );
+    const dto = parse(kitchenGuideSchema, body);
+    guideAccess(u, dto.section, 'add');
+    return this.kitchen.createGuide(u.restaurantId, u, dto);
   }
 
-  @Auth('sop.manage')
+  @Auth('sop.view')
   @Post('guides/import')
   importGuides(
     @CurrentUser() u: SessionUser,
     @Query('section') section?: string,
   ) {
+    for (const s of section ? [section] : GUIDE_SECTIONS)
+      guideAccess(u, s, 'add');
     return this.kitchen.importStarterGuides(
       u.restaurantId,
       u,
@@ -279,30 +295,33 @@ export class KitchenController {
     );
   }
 
-  @Auth('sop.manage')
+  @Auth('sop.view')
   @Patch('guides/:id')
-  updateGuide(
+  async updateGuide(
     @CurrentUser() u: SessionUser,
     @Param('id') id: string,
     @Body() body: unknown,
   ) {
-    return this.kitchen.updateGuide(
-      u.restaurantId,
-      u,
-      id,
-      parse(kitchenGuideSchema, body),
-    );
+    const dto = parse(kitchenGuideSchema, body);
+    guideAccess(u, await this.kitchen.guideSection(u.restaurantId, id), 'edit');
+    guideAccess(u, dto.section, 'edit');
+    return this.kitchen.updateGuide(u.restaurantId, u, id, dto);
   }
 
-  @Auth('sop.manage')
+  @Auth('sop.view')
   @Delete('guides/:id')
-  deleteGuide(@CurrentUser() u: SessionUser, @Param('id') id: string) {
+  async deleteGuide(@CurrentUser() u: SessionUser, @Param('id') id: string) {
+    guideAccess(
+      u,
+      await this.kitchen.guideSection(u.restaurantId, id),
+      'delete',
+    );
     return this.kitchen.deleteGuide(u.restaurantId, id);
   }
 
   // ------------------------------------------------------------------ Logs
 
-  @Auth('sop.view')
+  @Auth('kitchen.logs.view')
   @Get('logs')
   async logs(
     @CurrentUser() u: SessionUser,
@@ -320,7 +339,7 @@ export class KitchenController {
   }
 
   // Staff can add to a log …
-  @Auth('sop.view')
+  @Auth('kitchen.logs.add')
   @Post('logs')
   async addLog(
     @CurrentUser() u: SessionUser,
@@ -335,7 +354,7 @@ export class KitchenController {
   }
 
   // … only managers take a line out.
-  @Auth('sop.manage')
+  @Auth('kitchen.logs.delete')
   @Delete('logs/:id')
   async deleteLog(
     @CurrentUser() u: SessionUser,
@@ -347,19 +366,19 @@ export class KitchenController {
 
   // ------------------------------------------------------------- Directory
 
-  @Auth('sop.view')
+  @Auth('kitchen.directory.view')
   @Get('vendors')
   vendors(@CurrentUser() u: SessionUser) {
     return this.kitchen.listVendors(u.restaurantId);
   }
 
-  @Auth('sop.manage')
+  @Auth('kitchen.directory.add')
   @Post('vendors')
   createVendor(@CurrentUser() u: SessionUser, @Body() body: unknown) {
     return this.kitchen.createVendor(u.restaurantId, parse(vendorSchema, body));
   }
 
-  @Auth('sop.manage')
+  @Auth('kitchen.directory.edit')
   @Patch('vendors/:id')
   updateVendor(
     @CurrentUser() u: SessionUser,
@@ -373,7 +392,7 @@ export class KitchenController {
     );
   }
 
-  @Auth('sop.manage')
+  @Auth('kitchen.directory.delete')
   @Delete('vendors/:id')
   deleteVendor(@CurrentUser() u: SessionUser, @Param('id') id: string) {
     return this.kitchen.deleteVendor(u.restaurantId, id);
@@ -382,7 +401,7 @@ export class KitchenController {
   // ------------------------------------------------------------- Photo log
 
   // A chef sends a plated photo from the dish page.
-  @Auth('sop.view')
+  @Auth('kitchen.dishes.photo')
   @Post('sops/:id/photos')
   async addPhoto(
     @CurrentUser() u: SessionUser,
@@ -400,13 +419,13 @@ export class KitchenController {
     );
   }
 
-  @Auth('sop.manage')
+  @Auth('kitchen.photos.view')
   @Get('photos')
   photos(@CurrentUser() u: SessionUser, @Query('sopId') sopId?: string) {
     return this.kitchen.listPhotos(u.restaurantId, sopId || undefined);
   }
 
-  @Auth('sop.manage')
+  @Auth('kitchen.photos.delete')
   @Delete('photos/:id')
   deletePhoto(@CurrentUser() u: SessionUser, @Param('id') id: string) {
     return this.kitchen.deletePhoto(u.restaurantId, id);
@@ -415,7 +434,7 @@ export class KitchenController {
   // ---------------------------------------------------------------- Import
 
   // A RasoiOS bundle (.json) or a Kitchen SOP file (.html), up to 25 MB.
-  @Auth('sop.manage')
+  @Auth('kitchen.tools.import')
   @Post('import')
   @UseInterceptors(
     FileInterceptor('file', {
@@ -448,7 +467,7 @@ export class KitchenController {
 
   // scope = all | dishes | costing | cleaning | storage | hygiene | party |
   // delivery | checklists | amc | directory (which sheets the file has).
-  @Auth('sop.manage')
+  @Auth('kitchen.tools.import')
   @Get('sheets/template')
   async sheetTemplate(
     @CurrentUser() u: SessionUser,
@@ -465,7 +484,7 @@ export class KitchenController {
     );
   }
 
-  @Auth('sop.manage')
+  @Auth('kitchen.tools.import')
   @Get('sheets/export')
   async sheetExport(
     @CurrentUser() u: SessionUser,
@@ -483,7 +502,7 @@ export class KitchenController {
   }
 
   // Without apply=true nothing is saved: the answer says what would change.
-  @Auth('sop.manage')
+  @Auth('kitchen.tools.import')
   @Post('sheets/import')
   @UseInterceptors(
     FileInterceptor('file', {

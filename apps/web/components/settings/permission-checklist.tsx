@@ -8,6 +8,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 const GROUPED_PERMISSIONS = (() => {
   const map = new Map<string, (typeof PERMISSIONS)[number][]>();
   for (const permission of PERMISSIONS) {
+    // Kitchen SOP access is set in its own grid (Kitchen access tab).
+    if (permission.category === "Kitchen SOPs") continue;
     const list = map.get(permission.category) ?? [];
     list.push(permission);
     map.set(permission.category, list);
