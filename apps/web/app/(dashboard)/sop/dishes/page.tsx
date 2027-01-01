@@ -1,5 +1,7 @@
 "use client";
 
+import { T, dual, tr } from "@/lib/i18n/context";
+
 import { ChevronRight, Layers, Library, Link2, Plus, Search, Sparkles } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -35,11 +37,11 @@ function DishRow({ s, target, onPos }: { s: SopSummary; target?: number; onPos?:
       <span className="min-w-0 flex-1">
         <Bi t={s.title} className="block text-sm font-semibold text-foreground" subClassName="text-xs" />
         <span className="mt-1 flex flex-wrap items-center gap-1.5 font-mono text-[10.5px] text-muted-foreground">
-          {s.isPrep && <span className="rounded-full bg-[#F4E8D3] px-2 py-0.5 font-bold text-[#7a5410] dark:bg-[#3a2e14] dark:text-[#f2cd7a]">PREP</span>}
+          {s.isPrep && <span className="rounded-full bg-[#F4E8D3] px-2 py-0.5 font-bold text-[#7a5410] dark:bg-[#3a2e14] dark:text-[#f2cd7a]"><T s={"PREP"} /></span>}
           {price != null && !s.isPrep && <span className="rounded-full bg-secondary px-2 py-0.5 font-semibold">₹{price}</span>}
           {onPos && (
             <span title={`On the POS menu as “${onPos}”`} className="inline-flex items-center gap-1 rounded-full bg-[#E5EEF8] px-2 py-0.5 font-bold text-[#2c5d8f] dark:bg-[#16273a] dark:text-[#9cc3ea]">
-              <Link2 className="h-3 w-3" /> POS
+              <Link2 className="h-3 w-3" />{" "}<T s={"POS"} />
             </span>
           )}
           {s.variants.map((v) => (
@@ -47,15 +49,15 @@ function DishRow({ s, target, onPos }: { s: SopSummary; target?: number; onPos?:
               {variantLabel(v).toUpperCase()}
             </span>
           ))}
-          {s.stepCount ? <span>{s.stepCount} steps</span> : <span className="text-[#b9643f]">steps not added yet</span>}
+          {s.stepCount ? <span>{s.stepCount} steps</span> : <span className="text-[#b9643f]"><T s={"steps not added yet"} /></span>}
           {pct != null && (
             <span className={cn("rounded-full px-2 py-0.5 font-semibold", target && pct > target ? "bg-[#FBEAE3] text-[#b23f3c] dark:bg-[#3a1d18] dark:text-[#f2a19e]" : "bg-[#E7F3E8] text-[#2f7139] dark:bg-[#17301b] dark:text-[#8fd49a]")}>
-              food cost {pct.toFixed(1)}%
+              <T s={"food cost"} />{" "}{pct.toFixed(1)}%
             </span>
           )}
         </span>
       </span>
-      {!s.readCurrent && <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#C9524F]" aria-label="Not read yet" />}
+      {!s.readCurrent && <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-[#C9524F]" aria-label={tr("Not read yet")} />}
       <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
     </Link>
   );
@@ -97,14 +99,14 @@ function DishLibrary() {
     <>
       {can("dishes.add") && (
         <Link href={`/sop/new${catId && catId !== "other" ? `?cat=${catId}` : ""}`}>
-          <Button size="sm" className={cn("gap-1.5", BRAND)}><Plus className="h-4 w-4" /> New dish</Button>
+          <Button size="sm" className={cn("gap-1.5", BRAND)}><Plus className="h-4 w-4" />{" "}<T s={"New dish"} /></Button>
         </Link>
       )}
-      {can("dishes.edit") && <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setSectionsOpen(true)}><Layers className="h-4 w-4" /> Sections</Button>}
-      {can("tools.import") && <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setLibraryOpen(true)}><Library className="h-4 w-4" /> Starter dishes</Button>}
+      {can("dishes.edit") && <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setSectionsOpen(true)}><Layers className="h-4 w-4" />{" "}<T s={"Sections"} /></Button>}
+      {can("tools.import") && <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setLibraryOpen(true)}><Library className="h-4 w-4" />{" "}<T s={"Starter dishes"} /></Button>}
       {can("tools.import") && <ExcelButton scope="dishes" />}
       {menuLinker && (
-        <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setLinkOpen(true)}><Link2 className="h-4 w-4" /> POS menu</Button>
+        <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setLinkOpen(true)}><Link2 className="h-4 w-4" />{" "}<T s={"POS menu"} /></Button>
       )}
     </>
   ) : undefined;
@@ -123,18 +125,18 @@ function DishLibrary() {
 
       <div className="relative">
         <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <Input className="h-10 rounded-full pl-10" placeholder="Search dishes / डिश खोजें" aria-label="Search dishes" value={q} onChange={(e) => setQ(e.target.value)} />
+        <Input className="h-10 rounded-full pl-10" placeholder={dual("Search dishes", "डिश खोजें", " / ")} aria-label={tr("Search dishes")} value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
 
       {isLoading ? (
         <Skeleton className="h-60 rounded-xl" />
       ) : !inCategory && !q ? (
         sops?.length === 0 && !cats?.length ? (
-          <EmptyState icon="dishes" title="No dishes yet" sub={manager ? "Add the starter library, fill the Excel template with your dishes, or write your first dish." : "Your manager hasn't added any dishes yet."}>
+          <EmptyState icon="dishes" title={tr("No dishes yet")} sub={manager ? "Add the starter library, fill the Excel template with your dishes, or write your first dish." : "Your manager hasn't added any dishes yet."}>
             {can("tools.import") && (
               <>
-                <Button className={cn("gap-1.5", BRAND)} disabled={starter.busy} onClick={() => void starter.run()}><Sparkles className="h-4 w-4" /> Add the starter library</Button>
-                <ExcelButton scope="dishes" label="Import from Excel" />
+                <Button className={cn("gap-1.5", BRAND)} disabled={starter.busy} onClick={() => void starter.run()}><Sparkles className="h-4 w-4" />{" "}<T s={"Add the starter library"} /></Button>
+                <ExcelButton scope="dishes" label={tr("Import from Excel")} />
               </>
             )}
           </EmptyState>

@@ -1,5 +1,7 @@
 "use client";
 
+import { T, tr } from "@/lib/i18n/context";
+
 import { Plus, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -111,27 +113,27 @@ export function IngredientCost({ ing, onChange, fromPrep }: { ing: SopIngredient
     <div className="mt-2 grid grid-cols-[1fr_1fr_auto] gap-1.5 text-xs">
       <div className="flex items-center gap-1 rounded-lg border border-[#BFD7F5] bg-[#EAF1FB] px-2 dark:border-[#294a73] dark:bg-[#132233]">
         <Input
-          aria-label="Exact amount used"
+          aria-label={tr("Exact amount used")}
           inputMode="decimal"
           className="h-8 border-0 bg-transparent px-0 text-xs font-semibold shadow-none focus-visible:ring-0"
           placeholder={parsed ? String(parsed.qty) : "amount"}
           value={ing.costQty ?? ""}
           onChange={(e) => onChange({ costQty: num(e.target.value), costUnit: unit })}
         />
-        <select aria-label="Unit" className="bg-transparent text-xs font-semibold text-[#2B5FA8] dark:text-[#9fc3f0]" value={unit} onChange={(e) => onChange({ costUnit: e.target.value as CostUnit, costQty: ing.costQty ?? parsed?.qty ?? null })}>
+        <select aria-label={tr("Unit")} className="bg-transparent text-xs font-semibold text-[#2B5FA8] dark:text-[#9fc3f0]" value={unit} onChange={(e) => onChange({ costUnit: e.target.value as CostUnit, costQty: ing.costQty ?? parsed?.qty ?? null })}>
           {COST_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
         </select>
       </div>
       {fromPrep ? (
         // The rate of a prep line comes from the prep recipe's batch cost.
-        <div className="flex items-center rounded-lg border border-[#E9D8AE] bg-[#FBF3E3] px-2 font-semibold text-[#7a5410] dark:border-[#5a4517] dark:bg-[#2b2210] dark:text-[#f2cd7a]" title="Worked out from the prep recipe's batch cost">
+        <div className="flex items-center rounded-lg border border-[#E9D8AE] bg-[#FBF3E3] px-2 font-semibold text-[#7a5410] dark:border-[#5a4517] dark:bg-[#2b2210] dark:text-[#f2cd7a]" title={tr("Worked out from the prep recipe's batch cost")}>
           {ing.rate != null ? `${rupee(ing.rate)}/${rateBasis(unit) === "pc" ? "portion" : rateBasis(unit)} · prep` : "unit ≠ batch"}
         </div>
       ) : (
       <div className="flex items-center gap-1 rounded-lg border border-[#BFD7F5] bg-[#EAF1FB] px-2 dark:border-[#294a73] dark:bg-[#132233]">
         <span className="whitespace-nowrap font-semibold text-[#2B5FA8] dark:text-[#9fc3f0]">₹/{rateBasis(unit)}</span>
         <Input
-          aria-label="Rate"
+          aria-label={tr("Rate")}
           inputMode="decimal"
           className="h-8 border-0 bg-transparent px-0 text-xs font-bold text-[#2B5FA8] shadow-none focus-visible:ring-0 dark:text-[#9fc3f0]"
           placeholder="rate"
@@ -179,7 +181,7 @@ export function CostSummary({ state, variant, onPrice, onChannelPrice, onExtras 
   const vName = variant ? variant.charAt(0) + variant.slice(1).toLowerCase() : "";
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-[#E4D9C6] bg-card p-3.5 dark:border-[#4a3d26]">
-      <p className="font-mono text-[11px] font-bold tracking-wider text-muted-foreground">GOLD STANDARD COST CALCULATOR · MANAGERS ONLY</p>
+      <p className="font-mono text-[11px] font-bold tracking-wider text-muted-foreground"><T s={"GOLD STANDARD COST CALCULATOR · MANAGERS ONLY"} /></p>
       <div className="grid grid-cols-3 gap-2">
         <label className="rounded-lg border border-[#E9D8AE] bg-[#FBF3E3] px-2.5 py-2 dark:border-[#5a4517] dark:bg-[#2b2210]">
           <span className="block text-[10.5px] font-semibold text-[#8A6D1E] dark:text-[#e3c47f]">{variant ? `${variant} MENU PRICE` : "MENU PRICE"}</span>
@@ -187,27 +189,27 @@ export function CostSummary({ state, variant, onPrice, onChannelPrice, onExtras 
             ₹{variant ? (
               <PriceInput key={`menu|${variant}`} label={`${vName} menu price`} value={own("", variant)} placeholder={state.menuPrice != null ? String(state.menuPrice) : "—"} onChange={(n) => onChannelPrice("", variant, n)} />
             ) : (
-              <PriceInput key="menu" label="Menu price" value={state.menuPrice} placeholder="—" onChange={onPrice} />
+              <PriceInput key="menu" label={tr("Menu price")} value={state.menuPrice} placeholder="—" onChange={onPrice} />
             )}
           </span>
         </label>
         <div className="rounded-lg border border-[#F3C3C0] bg-[#FDEBEA] px-2.5 py-2 dark:border-[#5c2a28] dark:bg-[#2e1514]">
-          <span className="block text-[10.5px] font-semibold text-[#A31515] dark:text-[#f2a19e]">COST TO MAKE</span>
+          <span className="block text-[10.5px] font-semibold text-[#A31515] dark:text-[#f2a19e]"><T s={"COST TO MAKE"} /></span>
           <span className="text-base font-extrabold text-[#7A0F0F] dark:text-[#f7c1bf]">{rupee(c.total)}</span>
         </div>
         <div className={cn("rounded-lg border px-2.5 py-2", ok ? "border-[#CBDDC0] bg-[#EEF3EA] dark:border-[#2f4a26] dark:bg-[#17241a]" : "border-[#F3C3C0] bg-[#FDEBEA] dark:border-[#5c2a28] dark:bg-[#2e1514]")}>
-          <span className={cn("block text-[10.5px] font-semibold", ok ? "text-[#1E6B34] dark:text-[#8fd49a]" : "text-[#A31515] dark:text-[#f2a19e]")}>FOOD COST (≤{target}%)</span>
+          <span className={cn("block text-[10.5px] font-semibold", ok ? "text-[#1E6B34] dark:text-[#8fd49a]" : "text-[#A31515] dark:text-[#f2a19e]")}><T s={"FOOD COST (≤"} />{target}%)</span>
           <span className={cn("text-base font-extrabold", pct == null ? "text-muted-foreground" : ok ? "text-[#1E6B34] dark:text-[#8fd49a]" : "text-[#A31515] dark:text-[#f2a19e]")}>{pct != null ? `${pct.toFixed(1)}%` : "—"}</span>
         </div>
       </div>
       <p className="text-[11px] text-muted-foreground">
-        Ingredients {rupee(c.ingredients)} + accompaniments {rupee(c.accompaniments)} + packaging {rupee(c.packaging)} + other {rupee(c.extras)}
-        {c.missing > 0 && <> · <b className="text-[#b9643f]">{c.missing} ingredient{c.missing === 1 ? "" : "s"} still need an amount or rate</b></>}
-        {price && c.total != null && <> · target ceiling {rupee(price * target / 100)}{pct != null && pct > target ? `, ${rupee(c.total - price * target / 100)} over` : ""}</>}
+        <T s={"Ingredients"} />{" "}{rupee(c.ingredients)}{" "}<T s={"+ accompaniments"} />{" "}{rupee(c.accompaniments)}{" "}<T s={"+ packaging"} />{" "}{rupee(c.packaging)}{" "}<T s={"+ other"} />{" "}{rupee(c.extras)}
+        {c.missing > 0 && <> · <b className="text-[#b9643f]">{c.missing} ingredient{c.missing === 1 ? "" : "s"}{" "}<T s={"still need an amount or rate"} /></b></>}
+        {price && c.total != null && <>{" "}<T s={"· target ceiling"} />{" "}{rupee(price * target / 100)}{pct != null && pct > target ? `, ${rupee(c.total - price * target / 100)} over` : ""}</>}
       </p>
       {settings?.channels.length ? (
         <div className="flex flex-col gap-1.5">
-          <p className="text-[11px] font-semibold text-muted-foreground">SELLING PRICE BY CHANNEL{variant ? ` · ${variant}` : ""} — blank sells at the {variant ? `${vName.toLowerCase()} ` : ""}menu price</p>
+          <p className="text-[11px] font-semibold text-muted-foreground"><T s={"SELLING PRICE BY CHANNEL"} />{variant ? ` · ${variant}` : ""}{" "}<T s={"— blank sells at the"} />{" "}{variant ? `${vName.toLowerCase()} ` : ""}<T s={"menu price"} /></p>
           <div className="grid gap-1.5 sm:grid-cols-2">
             {settings.channels.map((ch) => {
               const p = priceFor(state, ch.name, variant);
@@ -220,8 +222,8 @@ export function CostSummary({ state, variant, onPrice, onChannelPrice, onExtras 
                   <span className="flex w-20 items-center rounded-md border border-input bg-background px-1.5 py-1 font-bold">
                     ₹<PriceInput key={`${ch.name}|${variant}`} label={`${ch.name} price${variant ? ` (${vName})` : ""}`} value={own(ch.name, variant)} placeholder={fallback != null ? String(fallback) : "—"} onChange={(n) => onChannelPrice(ch.name, variant, n)} />
                   </span>
-                  <span className={cn("w-12 text-right tabular-nums", chPct == null ? "text-muted-foreground" : chPct > target ? "text-[#A31515] dark:text-[#f2a19e]" : "text-[#1E6B34] dark:text-[#8fd49a]")} title="Food cost %">{chPct != null ? `${chPct.toFixed(1)}%` : "—"}</span>
-                  <span className={cn("w-[4.5rem] text-right font-bold tabular-nums", left != null && left < 0 && "text-[#A31515] dark:text-[#f2a19e]")} title="Left after commission and cost">{left != null ? `${rupee(left)} left` : "—"}</span>
+                  <span className={cn("w-12 text-right tabular-nums", chPct == null ? "text-muted-foreground" : chPct > target ? "text-[#A31515] dark:text-[#f2a19e]" : "text-[#1E6B34] dark:text-[#8fd49a]")} title={tr("Food cost %")}>{chPct != null ? `${chPct.toFixed(1)}%` : "—"}</span>
+                  <span className={cn("w-[4.5rem] text-right font-bold tabular-nums", left != null && left < 0 && "text-[#A31515] dark:text-[#f2a19e]")} title={tr("Left after commission and cost")}>{left != null ? `${rupee(left)} left` : "—"}</span>
                 </div>
               );
             })}
@@ -236,7 +238,7 @@ export function CostSummary({ state, variant, onPrice, onChannelPrice, onExtras 
 function ExtrasEditor({ extras, onChange }: { extras: CostState["costExtras"]; onChange: (e: CostState["costExtras"]) => void }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <p className="text-[11px] font-semibold text-muted-foreground">OTHER COSTS PER PLATE (gas, garnish bought ready…)</p>
+      <p className="text-[11px] font-semibold text-muted-foreground"><T s={"OTHER COSTS PER PLATE (gas, garnish bought ready…)"} /></p>
       <div className="flex flex-wrap gap-1.5">
         {extras.map((x, i) => (
           <div key={i} className="flex items-center gap-1 rounded-lg border border-[#E4D9C6] bg-[#F5F0E4] px-2 py-1 dark:border-[#4a3d26] dark:bg-[#26200f]">
@@ -247,7 +249,7 @@ function ExtrasEditor({ extras, onChange }: { extras: CostState["costExtras"]; o
           </div>
         ))}
         <Button type="button" size="sm" variant="outline" className="h-8 gap-1 text-xs" disabled={extras.length >= 20} onClick={() => onChange([...extras, { label: "", amount: 0 }])}>
-          <Plus className="h-3.5 w-3.5" /> Add cost line
+          <Plus className="h-3.5 w-3.5" />{" "}<T s={"Add cost line"} />
         </Button>
       </div>
     </div>

@@ -1,5 +1,7 @@
 "use client";
 
+import { T } from "@/lib/i18n/context";
+
 import { useQueryClient } from "@tanstack/react-query";
 import {
   AlertTriangle,
@@ -146,41 +148,41 @@ export function ExcelDialog({ scope, onClose }: { scope: ExcelScope; onClose: ()
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <FileSpreadsheet className="h-5 w-5 text-[#1D6F42] dark:text-[#93dbad]" /> Excel — {text.title}
+            <FileSpreadsheet className="h-5 w-5 text-[#1D6F42] dark:text-[#93dbad]" />{" "}<T s={"Excel —"} />{" "}{text.title}
           </DialogTitle>
-          <DialogDescription>Sheets: {text.sheets}.</DialogDescription>
+          <DialogDescription><T s={"Sheets:"} />{" "}{text.sheets}.</DialogDescription>
         </DialogHeader>
 
         <ol className="flex flex-col gap-4">
           <li className="flex flex-col gap-2">
-            <p className="text-sm font-semibold"><span className="mr-1.5 text-muted-foreground">1.</span>Get the file</p>
+            <p className="text-sm font-semibold"><span className="mr-1.5 text-muted-foreground">1.</span><T s={"Get the file"} /></p>
             <div className="grid gap-2 sm:grid-cols-2">
               <Button variant="outline" className="h-auto justify-start gap-2.5 py-2.5 text-left" disabled={!!busy} onClick={() => void download("template")}>
                 {busy === "template" ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> : <FileDown className="h-4 w-4 shrink-0 text-[#1D6F42]" />}
                 <span className="flex flex-col">
-                  <span className="text-sm font-semibold">Blank template</span>
-                  <span className="text-xs font-normal text-muted-foreground">With example rows and help</span>
+                  <span className="text-sm font-semibold"><T s={"Blank template"} /></span>
+                  <span className="text-xs font-normal text-muted-foreground"><T s={"With example rows and help"} /></span>
                 </span>
               </Button>
               <Button variant="outline" className="h-auto justify-start gap-2.5 py-2.5 text-left" disabled={!!busy} onClick={() => void download("export")}>
                 {busy === "export" ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> : <Download className="h-4 w-4 shrink-0 text-[#1D6F42]" />}
                 <span className="flex flex-col">
-                  <span className="text-sm font-semibold">Download my data</span>
-                  <span className="text-xs font-normal text-muted-foreground">What is in Rasoi OS now, to edit</span>
+                  <span className="text-sm font-semibold"><T s={"Download my data"} /></span>
+                  <span className="text-xs font-normal text-muted-foreground"><T s={"What is in Rasoi OS now, to edit"} /></span>
                 </span>
               </Button>
             </div>
           </li>
 
           <li className="flex flex-col gap-2">
-            <p className="text-sm font-semibold"><span className="mr-1.5 text-muted-foreground">2.</span>Fill it in Excel or Google Sheets, then upload</p>
+            <p className="text-sm font-semibold"><span className="mr-1.5 text-muted-foreground">2.</span><T s={"Fill it in Excel or Google Sheets, then upload"} /></p>
             <input ref={input} type="file" accept=".xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
             <Button className="h-11 gap-2 bg-[#1D6F42] text-white hover:bg-[#258a53]" disabled={!!busy} onClick={() => input.current?.click()}>
               {busy === "check" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
               {busy === "check" ? "Checking the file…" : file ? "Choose another file" : "Upload filled file (.xlsx)"}
             </Button>
             <p className="text-xs text-muted-foreground">
-              Matched by English name: existing ones are updated, new ones added, nothing is deleted. You see what will change before anything is saved.
+              <T s={"Matched by English name: existing ones are updated, new ones added, nothing is deleted. You see what will change before anything is saved."} />
             </p>
           </li>
         </ol>
@@ -196,20 +198,20 @@ export function ExcelDialog({ scope, onClose }: { scope: ExcelScope; onClose: ()
               ))}
             </div>
             {preview.skippedExamples > 0 && (
-              <p className="text-xs text-muted-foreground">{preview.skippedExamples} example row{preview.skippedExamples === 1 ? "" : "s"} from the template were skipped.</p>
+              <p className="text-xs text-muted-foreground">{preview.skippedExamples}{" "}<T s={"example row"} />{preview.skippedExamples === 1 ? "" : "s"}{" "}<T s={"from the template were skipped."} /></p>
             )}
             {preview.ignoredSheets.length > 0 && (
-              <p className="text-xs text-muted-foreground">Not imported here: {preview.ignoredSheets.join(", ")} (use the Excel button on that screen).</p>
+              <p className="text-xs text-muted-foreground"><T s={"Not imported here:"} />{" "}{preview.ignoredSheets.join(", ")}{" "}<T s={"(use the Excel button on that screen)."} /></p>
             )}
             {preview.errorCount > 0 && (
               <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-2.5">
                 <p className="mb-1 flex items-center gap-1.5 text-sm font-semibold text-destructive">
-                  <AlertTriangle className="h-4 w-4" /> {preview.errorCount} row{preview.errorCount === 1 ? "" : "s"} will be skipped
+                  <AlertTriangle className="h-4 w-4" /> {preview.errorCount} row{preview.errorCount === 1 ? "" : "s"}{" "}<T s={"will be skipped"} />
                 </p>
                 <ul className="flex max-h-44 flex-col gap-0.5 overflow-y-auto text-xs">
                   {preview.errors.map((e, i) => (
                     <li key={i}>
-                      <b>{e.sheet}</b>, row {e.row}: {e.message}
+                      <b>{e.sheet}</b><T s={", row"} />{" "}{e.row}: {e.message}
                     </li>
                   ))}
                 </ul>
@@ -221,7 +223,7 @@ export function ExcelDialog({ scope, onClose }: { scope: ExcelScope; onClose: ()
                 {changes ? `Save ${changes} change${changes === 1 ? "" : "s"}` : "Nothing to change"}
               </Button>
               <Button variant="ghost" className="gap-1.5" disabled={!!busy} onClick={() => file && void send(file, false)}>
-                <RotateCcw className="h-4 w-4" /> Check again
+                <RotateCcw className="h-4 w-4" />{" "}<T s={"Check again"} />
               </Button>
             </div>
           </div>

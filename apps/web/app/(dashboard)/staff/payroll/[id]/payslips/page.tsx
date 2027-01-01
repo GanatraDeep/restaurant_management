@@ -1,5 +1,7 @@
 "use client";
 
+import { T, tr } from "@/lib/i18n/context";
+
 import { useQueries } from "@tanstack/react-query";
 import { Printer } from "lucide-react";
 import { useParams } from "next/navigation";
@@ -24,13 +26,13 @@ export default function AllPayslipsPage() {
     })),
   });
   if (isLoading) return <Skeleton className="h-96" />;
-  if (!run) return <EmptyState title="Payroll not found" />;
+  if (!run) return <EmptyState title={tr("Payroll not found")} />;
   const ready = slips.every((s) => s.data);
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between gap-2 print:hidden">
         <BackButton href={`/staff/payroll/${run.id}`} label={run.name} />
-        <Button onClick={() => window.print()} disabled={!ready}><Printer /> Print all {run.lines.length}</Button>
+        <Button onClick={() => window.print()} disabled={!ready}><Printer />{" "}<T s={"Print all"} />{" "}{run.lines.length}</Button>
       </div>
       {slips.map((s, i) => (s.data ? <PayslipView key={run.lines[i].id} p={s.data} /> : <Skeleton key={i} className="h-[600px]" />))}
     </div>

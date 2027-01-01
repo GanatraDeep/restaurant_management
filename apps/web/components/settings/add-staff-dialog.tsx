@@ -1,5 +1,7 @@
 "use client";
 
+import { T, tr } from "@/lib/i18n/context";
+
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -55,11 +57,11 @@ export function AddStaffDialog() {
   const onSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!roleId) {
-      toast.error("Choose a role");
+      toast.error(tr("Choose a role"));
       return;
     }
     if (branchIds.length === 0) {
-      toast.error("Select at least one branch");
+      toast.error(tr("Select at least one branch"));
       return;
     }
     createStaff.mutate(
@@ -85,31 +87,31 @@ export function AddStaffDialog() {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger render={<Button size="sm">Add staff</Button>} />
+      <DialogTrigger render={<Button size="sm"><T s={"Add staff"} /></Button>} />
       <DialogContent className="sm:max-w-md">
         <form onSubmit={onSubmit} className="flex flex-col gap-4">
           <DialogHeader>
-            <DialogTitle>New staff account</DialogTitle>
+            <DialogTitle><T s={"New staff account"} /></DialogTitle>
           </DialogHeader>
 
           <div className="flex flex-col gap-2">
-            <Label htmlFor="s-name">Name</Label>
+            <Label htmlFor="s-name"><T s={"Name"} /></Label>
             <Input id="s-name" value={name} onChange={(e) => setName(e.target.value)} required autoFocus />
           </div>
 
           <div className="grid grid-cols-2 gap-4">
             <div className="flex flex-col gap-2">
-              <Label htmlFor="s-email">Email</Label>
+              <Label htmlFor="s-email"><T s={"Email"} /></Label>
               <Input id="s-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
             </div>
             <div className="flex flex-col gap-2">
-              <Label htmlFor="s-phone">WhatsApp number (for OTP sign-in)</Label>
+              <Label htmlFor="s-phone"><T s={"WhatsApp number (for OTP sign-in)"} /></Label>
               <Input id="s-phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
             </div>
           </div>
 
           <div className="flex flex-col gap-2">
-            <Label htmlFor="s-password">Password</Label>
+            <Label htmlFor="s-password"><T s={"Password"} /></Label>
             <PasswordInput
               id="s-password"
               
@@ -121,10 +123,10 @@ export function AddStaffDialog() {
           </div>
 
           <div className="flex flex-col gap-2">
-            <Label>Role</Label>
+            <Label><T s={"Role"} /></Label>
             <Select value={roleId} onValueChange={(v) => setRoleId(v ?? "")}>
               <SelectTrigger>
-                <SelectValue placeholder="Select role" />
+                <SelectValue placeholder={tr("Select role")} />
               </SelectTrigger>
               <SelectContent>
                 {roles?.map((role) => (
@@ -137,7 +139,7 @@ export function AddStaffDialog() {
           </div>
 
           <div className="flex flex-col gap-2">
-            <Label>Branches</Label>
+            <Label><T s={"Branches"} /></Label>
             <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
               {branches.map((b) => (
                 <label key={b.id} className="flex items-center gap-2 text-sm">

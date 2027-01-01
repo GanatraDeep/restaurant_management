@@ -1,5 +1,7 @@
 "use client";
 
+import { T, tr } from "@/lib/i18n/context";
+
 import { useState } from "react";
 import { toast } from "sonner";
 import { INTEGRATION_SCOPES, type IntegrationScope } from "@nodedr-restaurant/types";
@@ -37,7 +39,7 @@ export function CreateIntegrationKeyDialog({
   const onSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (scopes.length === 0) {
-      toast.error("Select at least one permission this key should have");
+      toast.error(tr("Select at least one permission this key should have"));
       return;
     }
     createKey.mutate(
@@ -54,11 +56,11 @@ export function CreateIntegrationKeyDialog({
       <DialogContent className="sm:max-w-md">
         <form onSubmit={onSubmit} className="flex flex-col gap-4">
           <DialogHeader>
-            <DialogTitle>New integration API key</DialogTitle>
+            <DialogTitle><T s={"New integration API key"} /></DialogTitle>
           </DialogHeader>
 
           <div className="flex flex-col gap-2">
-            <Label htmlFor="ik-name">Name</Label>
+            <Label htmlFor="ik-name"><T s={"Name"} /></Label>
             <Input
               id="ik-name"
               value={name}
@@ -70,10 +72,10 @@ export function CreateIntegrationKeyDialog({
           </div>
 
           <div className="flex flex-col gap-2">
-            <Label htmlFor="ik-branch">Location</Label>
+            <Label htmlFor="ik-branch"><T s={"Location"} /></Label>
             <Select value={branchId} onValueChange={(v) => setBranchId(v ?? ALL_LOCATIONS)}>
               <SelectTrigger id="ik-branch">
-                <SelectValue placeholder="All locations">
+                <SelectValue placeholder={tr("All locations")}>
                   {(value: string | null) =>
                     !value || value === ALL_LOCATIONS
                       ? "All locations"
@@ -82,7 +84,7 @@ export function CreateIntegrationKeyDialog({
                 </SelectValue>
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={ALL_LOCATIONS}>All locations</SelectItem>
+                <SelectItem value={ALL_LOCATIONS}><T s={"All locations"} /></SelectItem>
                 {branches.map((b) => (
                   <SelectItem key={b.id} value={b.id}>
                     {b.name}
@@ -91,13 +93,12 @@ export function CreateIntegrationKeyDialog({
               </SelectContent>
             </Select>
             <p className="text-xs text-muted-foreground">
-              Scope this key to one location, or leave it as all locations for a key a central booking widget can use
-              across every branch.
+              <T s={"Scope this key to one location, or leave it as all locations for a key a central booking widget can use across every branch."} />
             </p>
           </div>
 
           <div className="flex flex-col gap-2">
-            <Label>Permissions</Label>
+            <Label><T s={"Permissions"} /></Label>
             <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
               {INTEGRATION_SCOPES.map((scope) => (
                 <label key={scope.key} className="flex items-start gap-2 text-sm text-foreground">
@@ -117,7 +118,7 @@ export function CreateIntegrationKeyDialog({
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose} disabled={createKey.isPending}>
-              Cancel
+              <T s={"Cancel"} />
             </Button>
             <Button type="submit" disabled={createKey.isPending}>
               {createKey.isPending ? "Creating…" : "Create key"}

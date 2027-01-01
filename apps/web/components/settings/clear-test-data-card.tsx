@@ -1,5 +1,7 @@
 "use client";
 
+import { T } from "@/lib/i18n/context";
+
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Eraser, TriangleAlert } from "lucide-react";
 import { useState } from "react";
@@ -61,25 +63,23 @@ export function ClearTestDataCard({ branchId, branchName }: { branchId: string |
     <Card className="flex flex-col gap-4 border-destructive/30 p-6">
       <div>
         <h2 className="flex items-center gap-2 text-[18px] font-medium text-foreground">
-          <Eraser className="h-5 w-5 text-destructive" /> Clear test data
+          <Eraser className="h-5 w-5 text-destructive" />{" "}<T s={"Clear test data"} />
         </h2>
         <p className="text-sm text-muted-foreground">
-          Done testing? Remove the test bills from <b>{branchName}</b> before going live, and optionally the test customers and
-          menu, then import the real data. Staff, tables, kitchen stations, printers, settings, stock and the Dish Library are
-          kept. Only the owner sees this.
+          <T s={"Done testing? Remove the test bills from"} />{" "}<b>{branchName}</b>{" "}<T s={"before going live, and optionally the test customers and menu, then import the real data. Staff, tables, kitchen stations, printers, settings, stock and the Dish Library are kept. Only the owner sees this."} />
         </p>
       </div>
       <div>
         <Button variant="outline" className="gap-1.5 border-destructive/40 text-destructive hover:bg-destructive/5" onClick={() => setOpen(true)}>
-          <Eraser className="h-4 w-4" /> Clear test data…
+          <Eraser className="h-4 w-4" />{" "}<T s={"Clear test data…"} />
         </Button>
       </div>
 
       <Dialog open={open} onOpenChange={(o) => !clear.isPending && setOpen(o)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Clear test data from {branchName}?</DialogTitle>
-            <DialogDescription>This can&apos;t be undone. Take a backup first if you&apos;re not sure.</DialogDescription>
+            <DialogTitle><T s={"Clear test data from"} />{" "}{branchName}?</DialogTitle>
+            <DialogDescription><T s={"This can't be undone. Take a backup first if you're not sure."} /></DialogDescription>
           </DialogHeader>
           {!c ? (
             <p className="text-sm text-muted-foreground">{counts.isError ? "Could not load the counts." : "Counting…"}</p>
@@ -88,16 +88,15 @@ export function ClearTestDataCard({ branchId, branchName }: { branchId: string |
           ) : (
             <div className="flex flex-col gap-3 text-sm">
               <div className="rounded-lg border border-border p-3">
-                <p className="font-medium">Always removed</p>
+                <p className="font-medium"><T s={"Always removed"} /></p>
                 <p className="text-muted-foreground">
-                  {n(c.orders, "bill")} with their items, KOTs and payments; {n(c.reservations, "reservation")}; table calls and cash
-                  closings. Order numbers start again from 0001. Reports start empty.
+                  {n(c.orders, "bill")}{" "}<T s={"with their items, KOTs and payments;"} />{" "}{n(c.reservations, "reservation")}<T s={"; table calls and cash closings. Order numbers start again from 0001. Reports start empty."} />
                 </p>
               </div>
               <label className="flex cursor-pointer gap-2.5 rounded-lg border border-border p-3">
                 <Checkbox checked={customers} onCheckedChange={(v) => setCustomers(!!v)} className="mt-0.5" />
                 <span>
-                  <span className="font-medium">Customers too ({c.customers})</span>
+                  <span className="font-medium"><T s={"Customers too ("} />{c.customers})</span>
                   <span className="block text-muted-foreground">
                     {customers ? "Customers, their points and gift cards are deleted." : "Customers are kept, with visits, spend and points set back to 0."}
                   </span>
@@ -106,16 +105,16 @@ export function ClearTestDataCard({ branchId, branchName }: { branchId: string |
               <label className="flex cursor-pointer gap-2.5 rounded-lg border border-border p-3">
                 <Checkbox checked={menu} onCheckedChange={(v) => setMenu(!!v)} className="mt-0.5" />
                 <span>
-                  <span className="font-medium">Menu too ({n(c.items, "item")}, {n(c.categories, "category", "categories")}, {n(c.addOns, "add-on group")})</span>
-                  <span className="block text-muted-foreground">So the real menu can be imported fresh. Kitchen stations stay.</span>
+                  <span className="font-medium"><T s={"Menu too ("} />{n(c.items, "item")}, {n(c.categories, "category", "categories")}, {n(c.addOns, "add-on group")})</span>
+                  <span className="block text-muted-foreground"><T s={"So the real menu can be imported fresh. Kitchen stations stay."} /></span>
                 </span>
               </label>
               <label className="flex flex-col gap-1.5">
-                <span>Type <b>{branchName}</b> to confirm</span>
+                <span><T s={"Type"} />{" "}<b>{branchName}</b>{" "}<T s={"to confirm"} /></span>
                 <Input value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder={branchName} autoComplete="off" />
               </label>
               <div className="flex justify-end gap-2">
-                <Button variant="outline" disabled={clear.isPending} onClick={() => setOpen(false)}>Cancel</Button>
+                <Button variant="outline" disabled={clear.isPending} onClick={() => setOpen(false)}><T s={"Cancel"} /></Button>
                 <Button variant="destructive" disabled={!matches || clear.isPending} onClick={() => clear.mutate()}>
                   {clear.isPending ? "Clearing…" : "Clear test data"}
                 </Button>

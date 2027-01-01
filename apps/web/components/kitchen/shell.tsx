@@ -19,7 +19,7 @@ import { useRestaurantBranding } from "@/hooks/use-settings";
 import { useChecklistsToday, useCompliance } from "@/hooks/use-sop";
 import { useNavBadges } from "@/hooks/use-nav-badges";
 import { BRAND } from "@/lib/brand";
-import { useI18n } from "@/lib/i18n/context";
+import { T, dual, tr, useI18n } from "@/lib/i18n/context";
 import { ltext } from "@/lib/sop";
 import { cn } from "@/lib/utils";
 
@@ -143,8 +143,8 @@ function TopSearch() {
       <input
         value={q}
         onChange={(e) => setQ(e.target.value)}
-        placeholder="Search dishes…  /  डिश खोजें"
-        aria-label="Search dishes"
+        placeholder={dual("Search dishes…", "डिश खोजें", "  /  ")}
+        aria-label={tr("Search dishes")}
         className="h-9 w-full rounded-full border border-border bg-secondary pl-8 pr-3 text-[13.5px] outline-none placeholder:text-muted-foreground/80 focus:border-primary"
       />
     </form>
@@ -203,7 +203,7 @@ export function KitchenShell({ user, children }: { user: SessionUser; children: 
         <NavIcon k={n.key} active={active} />
         <span className="min-w-0 flex-1 truncate">{ltext(n.label, locale)}</span>
         {badge ? <span className="rounded-full bg-[#C9524F] px-1.5 font-mono text-[10px] font-bold text-white">{badge}</span> : null}
-        {!badge && dot(n.href) ? <span aria-label="New" className="h-2 w-2 rounded-full bg-[#C9524F]" /> : null}
+        {!badge && dot(n.href) ? <span aria-label={tr("New")} className="h-2 w-2 rounded-full bg-[#C9524F]" /> : null}
       </Link>
     );
   };
@@ -234,7 +234,7 @@ export function KitchenShell({ user, children }: { user: SessionUser; children: 
           <TopSearch />
         </Suspense>
         <span className="hidden shrink-0 items-center gap-1.5 rounded-full border border-border bg-secondary px-3 py-1.5 text-xs text-muted-foreground md:flex">
-          Role: <b className="font-bold text-primary">{role}</b>
+          <T s={"Role:"} />{" "}<b className="font-bold text-primary">{role}</b>
         </span>
         <div className="flex shrink-0 items-center">
           <LanguageSwitcher compact />
@@ -244,7 +244,7 @@ export function KitchenShell({ user, children }: { user: SessionUser; children: 
       </header>
 
       <div className={cn("mx-auto flex w-full flex-1", wide ? "max-w-none" : "max-w-[1180px]")}>
-        <nav aria-label="Sections" className="hidden w-[220px] shrink-0 flex-col gap-0.5 border-r border-border px-2.5 py-4 lg:flex print:hidden">
+        <nav aria-label={tr("Sections")} className="hidden w-[220px] shrink-0 flex-col gap-0.5 border-r border-border px-2.5 py-4 lg:flex print:hidden">
           <div className="mb-3 px-1"><BranchSwitcher /></div>
           {/* The open group first, so the POS isn't below fourteen kitchen sections while billing. */}
           {([group, ...(["kitchen", "pos", "staff"] as const).filter((g) => g !== group)] as const).map((g) => {
@@ -266,7 +266,7 @@ export function KitchenShell({ user, children }: { user: SessionUser; children: 
       </div>
       <EntityDialogHost />
 
-      <nav aria-label="Sections" className="fixed inset-x-0 bottom-0 z-40 flex justify-start gap-0.5 overflow-x-auto border-t border-border bg-background/[0.98] px-1 pb-[calc(0.6rem+env(safe-area-inset-bottom))] pt-2 backdrop-blur lg:hidden print:hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <nav aria-label={tr("Sections")} className="fixed inset-x-0 bottom-0 z-40 flex justify-start gap-0.5 overflow-x-auto border-t border-border bg-background/[0.98] px-1 pb-[calc(0.6rem+env(safe-area-inset-bottom))] pt-2 backdrop-blur lg:hidden print:hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {others.map(({ g, item }) => (
           <Link
             key={g}
@@ -286,7 +286,7 @@ export function KitchenShell({ user, children }: { user: SessionUser; children: 
               <NavIcon k={n.key} active={active} phone />
               {n.short}
               {badge ? <span className="absolute right-1 top-0 rounded-full bg-[#C9524F] px-1 text-[9px] font-bold text-white">{badge}</span> : null}
-              {!badge && dot(n.href) ? <span aria-label="New" className="absolute right-3 top-0.5 h-2 w-2 rounded-full bg-[#C9524F]" /> : null}
+              {!badge && dot(n.href) ? <span aria-label={tr("New")} className="absolute right-3 top-0.5 h-2 w-2 rounded-full bg-[#C9524F]" /> : null}
             </Link>
           );
         })}

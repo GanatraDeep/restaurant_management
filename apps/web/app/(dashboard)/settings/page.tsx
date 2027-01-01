@@ -1,5 +1,7 @@
 "use client";
 
+import { T, tr } from "@/lib/i18n/context";
+
 import { ImagePlus, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
@@ -57,8 +59,8 @@ export default function SettingsPage() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-[32px] font-semibold tracking-tight text-foreground">Settings</h1>
-        <p className="text-sm text-muted-foreground">Kitchen, branch and staff setup</p>
+        <h1 className="text-[32px] font-semibold tracking-tight text-foreground"><T s={"Settings"} /></h1>
+        <p className="text-sm text-muted-foreground"><T s={"Kitchen, branch and staff setup"} /></p>
       </div>
 
       <SettingsTabs />
@@ -124,25 +126,23 @@ function OnlineOrdersCard({
     qrCollectGuestInfo?: boolean;
   }) =>
     update.mutate(dto, {
-      onSuccess: () => toast.success("Saved"),
+      onSuccess: () => toast.success(tr("Saved")),
       onError: (err) => toast.error(err instanceof Error ? err.message : "Could not save"),
     });
 
   return (
     <Card className="flex flex-col gap-4 p-6">
       <div>
-        <h2 className="text-[18px] font-medium text-foreground">Online orders &amp; table bookings</h2>
+        <h2 className="text-[18px] font-medium text-foreground"><T s={"Online orders & table bookings"} /></h2>
         <p className="text-sm text-muted-foreground">
-          Choose whether orders from your table QR codes and website, and table bookings, are accepted
-          automatically or wait for you to accept them. You can always cancel an order or booking from its window.
+          <T s={"Choose whether orders from your table QR codes and website, and table bookings, are accepted automatically or wait for you to accept them. You can always cancel an order or booking from its window."} />
         </p>
       </div>
       <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-4">
         <div className="flex flex-col gap-0.5">
-          <Label htmlFor="auto-confirm-orders">Auto-confirm online orders</Label>
+          <Label htmlFor="auto-confirm-orders"><T s={"Auto-confirm online orders"} /></Label>
           <p className="text-xs text-muted-foreground">
-            Off = each new order rings, then waits for you to Accept or Reject before it reaches the
-            kitchen. On = sent to the kitchen straight away.
+            <T s={"Off = each new order rings, then waits for you to Accept or Reject before it reaches the kitchen. On = sent to the kitchen straight away."} />
           </p>
         </div>
         <Switch
@@ -154,9 +154,9 @@ function OnlineOrdersCard({
       </div>
       <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-4">
         <div className="flex flex-col gap-0.5">
-          <Label htmlFor="auto-confirm-bookings">Auto-confirm table bookings</Label>
+          <Label htmlFor="auto-confirm-bookings"><T s={"Auto-confirm table bookings"} /></Label>
           <p className="text-xs text-muted-foreground">
-            Off = new bookings wait for you to Accept. On = confirmed automatically.
+            <T s={"Off = new bookings wait for you to Accept. On = confirmed automatically."} />
           </p>
         </div>
         <Switch
@@ -168,10 +168,9 @@ function OnlineOrdersCard({
       </div>
       <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-4">
         <div className="flex flex-col gap-0.5">
-          <Label htmlFor="qr-guest-info">Table QR: ask guest&rsquo;s name and number</Label>
+          <Label htmlFor="qr-guest-info"><T s={"Table QR: ask guest’s name and number"} /></Label>
           <p className="text-xs text-muted-foreground">
-            On = guests enter their name and mobile before their first order (shown on the order, saved as a customer).
-            Off = guests go straight to the menu and order. The takeaway QR always asks, so the counter can call them.
+            <T s={"On = guests enter their name and mobile before their first order (shown on the order, saved as a customer). Off = guests go straight to the menu and order. The takeaway QR always asks, so the counter can call them."} />
           </p>
         </div>
         <Switch
@@ -183,10 +182,9 @@ function OnlineOrdersCard({
       </div>
       <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-4">
         <div className="flex flex-col gap-0.5">
-          <Label htmlFor="qr-otp">QR orders: verify phone by WhatsApp OTP</Label>
+          <Label htmlFor="qr-otp"><T s={"QR orders: verify phone by WhatsApp OTP"} /></Label>
           <p className="text-xs text-muted-foreground">
-            On = a guest&rsquo;s number is confirmed once with a WhatsApp code before their first QR order. Off = guests
-            just enter their name and number and start ordering.
+            <T s={"On = a guest’s number is confirmed once with a WhatsApp code before their first QR order. Off = guests just enter their name and number and start ordering."} />
           </p>
         </div>
         <Switch
@@ -198,10 +196,9 @@ function OnlineOrdersCard({
       </div>
       <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-4">
         <div className="flex flex-col gap-0.5">
-          <Label htmlFor="qr-pay-first">Table QR orders: pay first</Label>
+          <Label htmlFor="qr-pay-first"><T s={"Table QR orders: pay first"} /></Label>
           <p className="text-xs text-muted-foreground">
-            On = after ordering, guests see a UPI QR for the exact amount and pay before anything is cooked. The order
-            waits on the Kitchen Display until you see the money and tap Payment received.
+            <T s={"On = after ordering, guests see a UPI QR for the exact amount and pay before anything is cooked. The order waits on the Kitchen Display until you see the money and tap Payment received."} />
             {!hasUpi && " Add your UPI ID above to use this."}
           </p>
         </div>
@@ -223,14 +220,13 @@ function TokenCard({ branchId, enabled }: { branchId: string | null; enabled: bo
     <Card className="flex flex-col gap-4 p-6">
       <div className="flex items-center justify-between gap-4">
         <div className="flex flex-col gap-0.5">
-          <h2 className="text-[18px] font-medium text-foreground">Token system</h2>
+          <h2 className="text-[18px] font-medium text-foreground"><T s={"Token system"} /></h2>
           <p className="text-sm text-muted-foreground">
-            Every order gets a token number for the day (1, 2, 3…). It is printed large on the KOT and the bill, and a
-            token slip for the guest prints together with the order&rsquo;s first KOT.
+            <T s={"Every order gets a token number for the day (1, 2, 3…). It is printed large on the KOT and the bill, and a token slip for the guest prints together with the order’s first KOT."} />
           </p>
         </div>
         <Switch
-          aria-label="Token system"
+          aria-label={tr("Token system")}
           checked={enabled}
           disabled={update.isPending}
           onCheckedChange={(v) =>
@@ -255,17 +251,16 @@ function NotificationSettingsCard() {
   return (
     <Card className="flex flex-col gap-4 p-6">
       <div>
-        <h2 className="text-[18px] font-medium text-foreground">Notifications</h2>
+        <h2 className="text-[18px] font-medium text-foreground"><T s={"Notifications"} /></h2>
         <p className="text-sm text-muted-foreground">
-          Photo approvals, overdue checklists and AMC reminders on this device.
+          <T s={"Photo approvals, overdue checklists and AMC reminders on this device."} />
         </p>
       </div>
       <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-4">
         <div className="flex flex-col gap-0.5">
-          <Label htmlFor="notification-sound">Notification sound</Label>
+          <Label htmlFor="notification-sound"><T s={"Notification sound"} /></Label>
           <p className="text-xs text-muted-foreground">
-            Plays a chime when a new notification arrives. This only
-            affects this device/browser.
+            <T s={"Plays a chime when a new notification arrives. This only affects this device/browser."} />
           </p>
         </div>
         <Switch
@@ -276,10 +271,9 @@ function NotificationSettingsCard() {
       </div>
       <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-4">
         <div className="flex flex-col gap-0.5">
-          <Label htmlFor="payment-sound">Payment received sound</Label>
+          <Label htmlFor="payment-sound"><T s={"Payment received sound"} /></Label>
           <p className="text-xs text-muted-foreground">
-            Chime and voice (&ldquo;Payment received, ₹150&rdquo;) at checkout and on the
-            customer display. Off by default; only affects this device/browser.
+            <T s={"Chime and voice (&ldquo;Payment received, ₹150&rdquo;) at checkout and on the customer display. Off by default; only affects this device/browser."} />
           </p>
         </div>
         <Switch id="payment-sound" checked={paySound} onCheckedChange={setPaySound} />
@@ -343,7 +337,7 @@ function GeneralSettingsForm({
         loyaltyEarnPerCurrency: Number(loyaltyEarnPerCurrency) || 1,
       },
       {
-        onSuccess: () => toast.success("Restaurant details saved"),
+        onSuccess: () => toast.success(tr("Restaurant details saved")),
         onError: (err) => toast.error(err instanceof ApiError ? err.message : "Could not save"),
       },
     );
@@ -364,7 +358,7 @@ function GeneralSettingsForm({
         taxId: taxId || null,
       },
       {
-        onSuccess: () => toast.success("Branch details saved"),
+        onSuccess: () => toast.success(tr("Branch details saved")),
         onError: (err) => toast.error(err instanceof ApiError ? err.message : "Could not save"),
       },
     );
@@ -383,10 +377,10 @@ function GeneralSettingsForm({
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
       <Card className="flex flex-col gap-4 p-6">
-        <h2 className="text-[18px] font-medium text-foreground">Restaurant</h2>
+        <h2 className="text-[18px] font-medium text-foreground"><T s={"Restaurant"} /></h2>
         <form onSubmit={onSubmitRestaurant} className="flex flex-col gap-4">
           <div className="flex flex-col gap-2">
-            <Label>Logo</Label>
+            <Label><T s={"Logo"} /></Label>
             <div className="flex items-center gap-4">
               <input
                 ref={logoInputRef}
@@ -414,7 +408,7 @@ function GeneralSettingsForm({
                       if (logoInputRef.current) logoInputRef.current.value = "";
                     }}
                     className="absolute right-0.5 top-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-background/80 text-foreground"
-                    aria-label="Remove logo"
+                    aria-label={tr("Remove logo")}
                   >
                     <X className="h-3 w-3" />
                   </button>
@@ -433,13 +427,12 @@ function GeneralSettingsForm({
                 </button>
               )}
               <p className="text-xs text-muted-foreground">
-                Shows in the top bar instead of the Rasoi OS mark.
-                Square, at least 256×256px, PNG with a transparent background works best.
+                <T s={"Shows in the top bar instead of the Rasoi OS mark. Square, at least 256×256px, PNG with a transparent background works best."} />
               </p>
             </div>
           </div>
           <div className="flex flex-col gap-2">
-            <Label htmlFor="r-name">Name</Label>
+            <Label htmlFor="r-name"><T s={"Name"} /></Label>
             <Input
               id="r-name"
               value={name}
@@ -452,12 +445,12 @@ function GeneralSettingsForm({
             </p>
           </div>
           <div className="flex flex-col gap-2">
-            <Label htmlFor="r-legal">Legal name</Label>
+            <Label htmlFor="r-legal"><T s={"Legal name"} /></Label>
             <Input id="r-legal" value={legalName} onChange={(e) => setLegalName(e.target.value)} />
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div className="flex flex-col gap-2">
-              <Label htmlFor="r-currency">Currency</Label>
+              <Label htmlFor="r-currency"><T s={"Currency"} /></Label>
               <Input
                 id="r-currency"
                 value={currency}
@@ -467,7 +460,7 @@ function GeneralSettingsForm({
               />
             </div>
             <div className="flex flex-col gap-2">
-              <Label htmlFor="r-timezone">Timezone</Label>
+              <Label htmlFor="r-timezone"><T s={"Timezone"} /></Label>
               <Input id="r-timezone" value={timezone} onChange={(e) => setTimezone(e.target.value)} required />
             </div>
           </div>
@@ -475,14 +468,14 @@ function GeneralSettingsForm({
           {SHOW_POS_SETTINGS && (
           <>
           <div className="flex flex-col gap-2 border-t border-border pt-4">
-            <h3 className="text-sm font-medium text-foreground">Loyalty program</h3>
+            <h3 className="text-sm font-medium text-foreground"><T s={"Loyalty program"} /></h3>
             <p className="text-xs text-muted-foreground">
-              How customers earn and redeem points at checkout.
+              <T s={"How customers earn and redeem points at checkout."} />
             </p>
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div className="flex flex-col gap-2">
-              <Label htmlFor="r-loyalty-earn">Earn 1 point per</Label>
+              <Label htmlFor="r-loyalty-earn"><T s={"Earn 1 point per"} /></Label>
               <div className="flex items-center gap-2">
                 <span className="text-sm text-muted-foreground">{currency}</span>
                 <Input
@@ -497,7 +490,7 @@ function GeneralSettingsForm({
               </div>
             </div>
             <div className="flex flex-col gap-2">
-              <Label htmlFor="r-loyalty-value">1 point redeems for</Label>
+              <Label htmlFor="r-loyalty-value"><T s={"1 point redeems for"} /></Label>
               <div className="flex items-center gap-2">
                 <span className="text-sm text-muted-foreground">{currency}</span>
                 <Input
@@ -519,7 +512,7 @@ function GeneralSettingsForm({
           <>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-2">
-              <Label htmlFor="r-upi">UPI id (for QR payments)</Label>
+              <Label htmlFor="r-upi"><T s={"UPI id (for QR payments)"} /></Label>
               <Input
                 id="r-upi"
                 value={upiVpa}
@@ -528,11 +521,11 @@ function GeneralSettingsForm({
                 autoComplete="off"
               />
               <p className="text-xs text-muted-foreground">
-                Shown as a scannable QR at checkout and on the customer display, with the exact bill amount filled in.
+                <T s={"Shown as a scannable QR at checkout and on the customer display, with the exact bill amount filled in."} />
               </p>
             </div>
             <div className="flex flex-col gap-2">
-              <Label htmlFor="r-upi-name">UPI payee name</Label>
+              <Label htmlFor="r-upi-name"><T s={"UPI payee name"} /></Label>
               <Input
                 id="r-upi-name"
                 value={upiPayeeName}
@@ -544,17 +537,16 @@ function GeneralSettingsForm({
           </div>
 
           <div className="flex flex-col gap-2">
-            <Label htmlFor="r-footer">Bill footer</Label>
+            <Label htmlFor="r-footer"><T s={"Bill footer"} /></Label>
             <Input
               id="r-footer"
               value={receiptFooter}
               onChange={(e) => setReceiptFooter(e.target.value)}
-              placeholder="Thank you! Visit again."
+              placeholder={tr("Thank you! Visit again.")}
               maxLength={120}
             />
             <p className="text-xs text-muted-foreground">
-              The last line of every printed bill, e.g. &ldquo;Thanks! Connect with us @yourhandle&rdquo;. Bills with an
-              amount due also print a UPI Scan &amp; Pay QR when a UPI id is set.
+              <T s={"The last line of every printed bill, e.g. &ldquo;Thanks! Connect with us @yourhandle&rdquo;. Bills with an amount due also print a UPI Scan & Pay QR when a UPI id is set."} />
             </p>
           </div>
           </>
@@ -567,23 +559,23 @@ function GeneralSettingsForm({
       </Card>
 
       <Card className="flex flex-col gap-4 p-6">
-        <h2 className="text-[18px] font-medium text-foreground">This branch</h2>
+        <h2 className="text-[18px] font-medium text-foreground"><T s={"This branch"} /></h2>
         <form onSubmit={onSubmitBranch} className="flex flex-col gap-4">
           <div className="flex flex-col gap-2">
-            <Label htmlFor="b-name">Branch name</Label>
+            <Label htmlFor="b-name"><T s={"Branch name"} /></Label>
             <Input id="b-name" value={branchName} onChange={(e) => setBranchName(e.target.value)} required />
           </div>
           <div className="flex flex-col gap-2">
-            <Label htmlFor="b-address">Address</Label>
+            <Label htmlFor="b-address"><T s={"Address"} /></Label>
             <Input id="b-address" value={address} onChange={(e) => setAddress(e.target.value)} />
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div className="flex flex-col gap-2">
-              <Label htmlFor="b-phone">Phone</Label>
+              <Label htmlFor="b-phone"><T s={"Phone"} /></Label>
               <Input id="b-phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
             </div>
             <div className="flex flex-col gap-2">
-              <Label htmlFor="b-gst">GST number</Label>
+              <Label htmlFor="b-gst"><T s={"GST number"} /></Label>
               <Input id="b-gst" value={gstNumber} onChange={(e) => setGstNumber(e.target.value)} />
             </div>
           </div>
@@ -591,14 +583,14 @@ function GeneralSettingsForm({
           {SHOW_POS_SETTINGS && (
           <>
           <div className="flex flex-col gap-2 border-t border-border pt-4">
-            <h3 className="text-sm font-medium text-foreground">Tax</h3>
+            <h3 className="text-sm font-medium text-foreground"><T s={"Tax"} /></h3>
             <p className="text-xs text-muted-foreground">
-              Picks how menu prices and receipts handle tax for this branch.
+              <T s={"Picks how menu prices and receipts handle tax for this branch."} />
             </p>
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div className="flex flex-col gap-2">
-              <Label htmlFor="b-tax-regime">Region / regime</Label>
+              <Label htmlFor="b-tax-regime"><T s={"Region / regime"} /></Label>
               <Select value={taxRegime} onValueChange={onRegimeChange}>
                 <SelectTrigger id="b-tax-regime">
                   <SelectValue />
@@ -613,24 +605,24 @@ function GeneralSettingsForm({
               </Select>
             </div>
             <div className="flex flex-col gap-2">
-              <Label htmlFor="b-tax-mode">Menu prices are</Label>
+              <Label htmlFor="b-tax-mode"><T s={"Menu prices are"} /></Label>
               <Select value={taxMode} onValueChange={(v) => setTaxMode(v as TaxMode)}>
                 <SelectTrigger id="b-tax-mode">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="INCLUSIVE">Tax-inclusive</SelectItem>
-                  <SelectItem value="EXCLUSIVE">Tax-exclusive (tax added at checkout)</SelectItem>
+                  <SelectItem value="INCLUSIVE"><T s={"Tax-inclusive"} /></SelectItem>
+                  <SelectItem value="EXCLUSIVE"><T s={"Tax-exclusive (tax added at checkout)"} /></SelectItem>
                 </SelectContent>
               </Select>
             </div>
           </div>
           <p className="text-xs text-muted-foreground">
-            {preset.exampleRates} — set the exact rate per menu item under Menu.
+            {preset.exampleRates}{" "}<T s={"— set the exact rate per menu item under Menu."} />
           </p>
           <div className="grid grid-cols-2 gap-4">
             <div className="flex flex-col gap-2">
-              <Label htmlFor="b-country">Country code</Label>
+              <Label htmlFor="b-country"><T s={"Country code"} /></Label>
               <Input
                 id="b-country"
                 value={country}
@@ -644,7 +636,7 @@ function GeneralSettingsForm({
             </div>
           </div>
           <div className="flex flex-col gap-2">
-            <Label htmlFor="b-tax-label">Receipt label override (optional)</Label>
+            <Label htmlFor="b-tax-label"><T s={"Receipt label override (optional)"} /></Label>
             <Input
               id="b-tax-label"
               value={taxLabel}

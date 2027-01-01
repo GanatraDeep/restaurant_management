@@ -1,5 +1,7 @@
 "use client";
 
+import { T, tr } from "@/lib/i18n/context";
+
 import { ChefHat, Printer, Receipt } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -49,11 +51,9 @@ export function DesktopPrinters() {
   if (!app) {
     return (
       <div className="flex flex-col gap-1 rounded-lg border border-border p-4">
-        <p className="text-sm font-medium text-foreground">Two printers — kitchen and counter?</p>
+        <p className="text-sm font-medium text-foreground"><T s={"Two printers — kitchen and counter?"} /></p>
         <p className="text-xs text-muted-foreground">
-          Use the Rasoi OS desktop app on the counter computer: it sends KOTs to the kitchen printer and bills to the
-          counter printer, with no print dialog. Or keep a computer by the kitchen printer with the Kitchen Display open
-          and <strong>Auto-print KOTs</strong> on, and print bills from the counter.
+          <T s={"Use the Rasoi OS desktop app on the counter computer: it sends KOTs to the kitchen printer and bills to the counter printer, with no print dialog. Or keep a computer by the kitchen printer with the Kitchen Display open and"} />{" "}<strong><T s={"Auto-print KOTs"} /></strong>{" "}<T s={"on, and print bills from the counter."} />
         </p>
       </div>
     );
@@ -62,10 +62,9 @@ export function DesktopPrinters() {
   if (app.outdated) {
     return (
       <div className="flex flex-col gap-2 rounded-lg border border-warning/50 bg-warning/10 p-4">
-        <p className="text-sm font-medium text-foreground">Update the Rasoi OS desktop app</p>
+        <p className="text-sm font-medium text-foreground"><T s={"Update the Rasoi OS desktop app"} /></p>
         <p className="text-xs text-muted-foreground">
-          This is version {app.version}. Version 1.2 prints KOTs and bills without the print dialog and lets you pick a
-          separate kitchen and counter printer here.
+          <T s={"This is version"} />{" "}{app.version}<T s={". Version 1.2 prints KOTs and bills without the print dialog and lets you pick a separate kitchen and counter printer here."} />
           {!downloads?.desktopAppUrl && !isOwner && " Ask the owner to download it from Settings → Apps."}
         </p>
         {downloads?.desktopAppUrl && (
@@ -75,7 +74,7 @@ export function DesktopPrinters() {
             rel="noopener noreferrer"
             className="self-start text-sm font-medium text-primary underline-offset-2 hover:underline"
           >
-            Download the new version{downloads.desktopAppVersion ? ` (${downloads.desktopAppVersion})` : ""}
+            <T s={"Download the new version"} />{downloads.desktopAppVersion ? ` (${downloads.desktopAppVersion})` : ""}
           </a>
         )}
       </div>
@@ -88,10 +87,9 @@ export function DesktopPrinters() {
   return (
     <div className="flex flex-col gap-3 rounded-lg border border-success/40 bg-success/5 p-4">
       <div>
-        <p className="text-sm font-medium text-foreground">Printers on this computer</p>
+        <p className="text-sm font-medium text-foreground"><T s={"Printers on this computer"} /></p>
         <p className="text-xs text-muted-foreground">
-          You&rsquo;re in the Rasoi OS desktop app {app.version}: prints go straight to these printers, no dialog. Saved on
-          this computer.
+          <T s={"You’re in the Rasoi OS desktop app"} />{" "}{app.version}<T s={": prints go straight to these printers, no dialog. Saved on this computer."} />
         </p>
       </div>
       {ROWS.map(({ kind, label, hint, icon: Icon }) => (
@@ -109,7 +107,7 @@ export function DesktopPrinters() {
             onChange={async (e) => {
               const name = e.target.value;
               const ok = await desktopPrinters.set(kind, name);
-              if (!ok) return toast.error("Could not save the printer");
+              if (!ok) return toast.error(tr("Could not save the printer"));
               setChosen(await desktopPrinters.settings());
               toast.success(`${label}: ${name || (kind === "default" ? "system default" : "same as default")}`);
             }}

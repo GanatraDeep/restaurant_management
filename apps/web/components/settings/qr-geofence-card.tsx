@@ -1,5 +1,7 @@
 "use client";
 
+import { T, tr } from "@/lib/i18n/context";
+
 import type { GeofenceScope } from "@nodedr-restaurant/types";
 import { ExternalLink, LocateFixed, MapPin } from "lucide-react";
 import { useState } from "react";
@@ -51,7 +53,7 @@ export function QrGeofenceCard({ branchId, branch }: { branchId: string | null; 
 
   const useHere = () => {
     if (!("geolocation" in navigator)) {
-      toast.error("This device can't share its location");
+      toast.error(tr("This device can't share its location"));
       return;
     }
     setLocating(true);
@@ -81,12 +83,12 @@ export function QrGeofenceCard({ branchId, branch }: { branchId: string | null; 
 
   const save = () => {
     if (enabled && !hasPoint) {
-      toast.error("Set the restaurant's location first");
+      toast.error(tr("Set the restaurant's location first"));
       return;
     }
     const r = Math.round(Number(radius));
     if (!Number.isFinite(r) || r < 20 || r > 5000) {
-      toast.error("Radius must be between 20 m and 5000 m");
+      toast.error(tr("Radius must be between 20 m and 5000 m"));
       return;
     }
     update.mutate(
@@ -107,25 +109,23 @@ export function QrGeofenceCard({ branchId, branch }: { branchId: string | null; 
   return (
     <Card className="flex flex-col gap-4 p-6">
       <div>
-        <h2 className="text-[18px] font-medium text-foreground">QR orders only from inside the restaurant</h2>
+        <h2 className="text-[18px] font-medium text-foreground"><T s={"QR orders only from inside the restaurant"} /></h2>
         <p className="text-sm text-muted-foreground">
-          Stops fake orders from a QR photo that has been forwarded around. When on, the guest&rsquo;s phone asks to share
-          its location before ordering, and orders from farther than the radius are turned away. Staff orders (POS,
-          kiosk) are never affected.
+          <T s={"Stops fake orders from a QR photo that has been forwarded around. When on, the guest’s phone asks to share its location before ordering, and orders from farther than the radius are turned away. Staff orders (POS, kiosk) are never affected."} />
         </p>
       </div>
 
       <div className="flex items-center justify-between gap-4 rounded-lg border border-border p-4">
         <div className="flex flex-col gap-0.5">
-          <Label htmlFor="geo-enabled">Check the guest&rsquo;s location</Label>
-          <p className="text-xs text-muted-foreground">Guests who don&rsquo;t allow location can still ask the staff to order.</p>
+          <Label htmlFor="geo-enabled"><T s={"Check the guest’s location"} /></Label>
+          <p className="text-xs text-muted-foreground"><T s={"Guests who don’t allow location can still ask the staff to order."} /></p>
         </div>
         <Switch id="geo-enabled" checked={enabled} onCheckedChange={setEnabled} />
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-2">
-          <Label htmlFor="geo-scope">Applies to</Label>
+          <Label htmlFor="geo-scope"><T s={"Applies to"} /></Label>
           <Select value={scope} onValueChange={(v) => v && setScope(v as GeofenceScope)}>
             <SelectTrigger id="geo-scope" className="w-full">
               <SelectValue>{SCOPES.find((s) => s.value === scope)?.label}</SelectValue>
@@ -140,16 +140,16 @@ export function QrGeofenceCard({ branchId, branch }: { branchId: string | null; 
           </Select>
         </div>
         <div className="flex flex-col gap-2">
-          <Label htmlFor="geo-radius">Radius (metres)</Label>
+          <Label htmlFor="geo-radius"><T s={"Radius (metres)"} /></Label>
           <Input id="geo-radius" type="number" inputMode="numeric" min={20} max={5000} value={radius} onChange={(e) => setRadius(e.target.value)} />
-          <p className="text-xs text-muted-foreground">150–300 m suits most restaurants (phone GPS drifts indoors).</p>
+          <p className="text-xs text-muted-foreground"><T s={"150–300 m suits most restaurants (phone GPS drifts indoors)."} /></p>
         </div>
       </div>
 
       <div className="flex flex-col gap-3 rounded-lg border border-border p-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="flex items-center gap-1.5 text-sm font-medium">
-            <MapPin className="h-4 w-4 text-primary" /> Restaurant location
+            <MapPin className="h-4 w-4 text-primary" />{" "}<T s={"Restaurant location"} />
           </span>
           <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={useHere} disabled={locating}>
             <LocateFixed className="h-3.5 w-3.5" />
@@ -157,22 +157,21 @@ export function QrGeofenceCard({ branchId, branch }: { branchId: string | null; 
           </Button>
         </div>
         <p className="text-xs text-muted-foreground">
-          Press the button while standing in the restaurant, or paste a Google Maps link / &ldquo;latitude, longitude&rdquo;.
+          <T s={"Press the button while standing in the restaurant, or paste a Google Maps link / &ldquo;latitude, longitude&rdquo;."} />
         </p>
-        <Input placeholder="Paste a Google Maps link or 21.1702, 72.8311" value={paste} onChange={(e) => applyPaste(e.target.value)} aria-label="Paste a map link" />
+        <Input placeholder={tr("Paste a Google Maps link or 21.1702, 72.8311")} value={paste} onChange={(e) => applyPaste(e.target.value)} aria-label={tr("Paste a map link")} />
         {paste && !parseLatLng(paste) && (
           <p className="text-xs text-destructive">
-            Couldn&rsquo;t read a location from that. Short links (maps.app.goo.gl) don&rsquo;t carry it: open the link, then copy the
-            address-bar URL.
+            <T s={"Couldn’t read a location from that. Short links (maps.app.goo.gl) don’t carry it: open the link, then copy the address-bar URL."} />
           </p>
         )}
         <div className="grid grid-cols-2 gap-3">
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="geo-lat" className="text-xs">Latitude</Label>
+            <Label htmlFor="geo-lat" className="text-xs"><T s={"Latitude"} /></Label>
             <Input id="geo-lat" inputMode="decimal" value={lat} onChange={(e) => setLat(e.target.value)} placeholder="21.170200" />
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="geo-lng" className="text-xs">Longitude</Label>
+            <Label htmlFor="geo-lng" className="text-xs"><T s={"Longitude"} /></Label>
             <Input id="geo-lng" inputMode="decimal" value={lng} onChange={(e) => setLng(e.target.value)} placeholder="72.831100" />
           </div>
         </div>
@@ -183,7 +182,7 @@ export function QrGeofenceCard({ branchId, branch }: { branchId: string | null; 
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1 self-start text-xs font-medium text-primary hover:underline"
           >
-            Check this point on Google Maps <ExternalLink className="h-3 w-3" />
+            <T s={"Check this point on Google Maps"} />{" "}<ExternalLink className="h-3 w-3" />
           </a>
         )}
       </div>

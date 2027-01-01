@@ -1,5 +1,7 @@
 "use client";
 
+import { tr } from "@/lib/i18n/context";
+
 import { Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -21,7 +23,7 @@ export default function PhotoLogPage() {
   const { deletePhoto } = useKitchenActions(branchId);
   const { main } = useBi();
   const [open, setOpen] = useState<number | null>(null);
-  if (me && !manager) return <EmptyState title="Not allowed for your role" sub="Ask your owner to turn on the Photo Log for your role." />;
+  if (me && !manager) return <EmptyState title={tr("Not allowed for your role")} sub={tr("Ask your owner to turn on the Photo Log for your role.")} />;
   const photos = data ?? [];
   return (
     <div className="flex flex-col gap-5">
@@ -30,12 +32,12 @@ export default function PhotoLogPage() {
       {isLoading ? (
         <Skeleton className="h-60 rounded-xl" />
       ) : photos.length === 0 ? (
-        <EmptyState title="No photos yet" sub="Chefs tap “Photo for approval” on a dish page after plating." />
+        <EmptyState title={tr("No photos yet")} sub={tr("Chefs tap “Photo for approval” on a dish page after plating.")} />
       ) : (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
           {photos.map((p, i) => (
             <div key={p.id} className="overflow-hidden rounded-xl border border-border bg-card">
-              <button type="button" className="block aspect-square w-full" onClick={() => setOpen(i)} aria-label="Open photo">
+              <button type="button" className="block aspect-square w-full" onClick={() => setOpen(i)} aria-label={tr("Open photo")}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={p.url} alt="" className="h-full w-full object-cover" loading="lazy" />
               </button>
@@ -47,7 +49,7 @@ export default function PhotoLogPage() {
                     {p.variant ? ` · ${variantLabel(p.variant)}` : ""}
                   </p>
                 </div>
-                {canDelete && <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0 text-muted-foreground" aria-label="Delete photo" onClick={() => confirm("Delete this photo?") && deletePhoto.mutate(p.id)}><Trash2 className="h-3.5 w-3.5" /></Button>}
+                {canDelete && <Button variant="ghost" size="icon" className="h-7 w-7 shrink-0 text-muted-foreground" aria-label={tr("Delete photo")} onClick={() => confirm(tr("Delete this photo?")) && deletePhoto.mutate(p.id)}><Trash2 className="h-3.5 w-3.5" /></Button>}
               </div>
             </div>
           ))}

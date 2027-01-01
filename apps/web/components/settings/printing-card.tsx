@@ -1,5 +1,7 @@
 "use client";
 
+import { T, tr } from "@/lib/i18n/context";
+
 import { Bluetooth, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AutoPrintToggle } from "@/components/kds/auto-print-toggle";
@@ -33,14 +35,14 @@ export function PrintingCard() {
     <Card className="flex flex-col gap-4 p-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <h2 className="text-[18px] font-medium text-foreground">Printing</h2>
+          <h2 className="text-[18px] font-medium text-foreground"><T s={"Printing"} /></h2>
           <p className="text-sm text-muted-foreground">
-            KOTs, bills and receipts print through your browser to any printer connected to the device you&rsquo;re using.
+            <T s={"KOTs, bills and receipts print through your browser to any printer connected to the device you’re using."} />
           </p>
         </div>
         <Button variant="outline" className="shrink-0" onClick={openSampleKotPrint}>
           <Printer className="h-4 w-4" />
-          Print a test KOT
+          <T s={"Print a test KOT"} />
         </Button>
       </div>
 
@@ -57,13 +59,12 @@ export function PrintingCard() {
 
       <div className="flex flex-col gap-3 rounded-lg border border-border p-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="text-sm font-medium text-foreground">Paper width on this device</p>
+          <p className="text-sm font-medium text-foreground"><T s={"Paper width on this device"} /></p>
           <p className="text-xs text-muted-foreground">
-            Pick 58 mm for small &ldquo;2 inch&rdquo; printers (EZO and most Bluetooth ones) so nothing is cut off on the
-            right. Saved on this device only.
+            <T s={"Pick 58 mm for small &ldquo;2 inch&rdquo; printers (EZO and most Bluetooth ones) so nothing is cut off on the right. Saved on this device only."} />
           </p>
         </div>
-        <div role="radiogroup" aria-label="Paper width" className="flex shrink-0 rounded-lg border border-border p-0.5">
+        <div role="radiogroup" aria-label={tr("Paper width")} className="flex shrink-0 rounded-lg border border-border p-0.5">
           {([80, 58] as const).map((w) => (
             <button
               key={w}
@@ -87,11 +88,9 @@ export function PrintingCard() {
 
       <div className="flex flex-col gap-2 rounded-lg border border-border p-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="text-sm font-medium text-foreground">Auto-print KOTs on this device</p>
+          <p className="text-sm font-medium text-foreground"><T s={"Auto-print KOTs on this device"} /></p>
           <p className="text-xs text-muted-foreground">
-            Turn this on at the computer the kitchen printer is connected to. Every order&rsquo;s KOT then prints as soon as
-            it&rsquo;s accepted (or arrives already accepted), from any Rasoi OS page — each KOT prints once, even if two
-            devices have this on.
+            <T s={"Turn this on at the computer the kitchen printer is connected to. Every order’s KOT then prints as soon as it’s accepted (or arrives already accepted), from any Rasoi OS page — each KOT prints once, even if two devices have this on."} />
           </p>
         </div>
         <AutoPrintToggle branchId={branchId} />
@@ -111,42 +110,40 @@ function AndroidAppPrinting({ canOpenSettings, branchId }: { canOpenSettings: bo
     <Card className="flex flex-col gap-4 p-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <h2 className="text-[18px] font-medium text-foreground">Printing</h2>
+          <h2 className="text-[18px] font-medium text-foreground"><T s={"Printing"} /></h2>
           <p className="text-sm text-muted-foreground">
-            This phone prints KOTs and bills straight to its Bluetooth printer, with no print dialog.
+            <T s={"This phone prints KOTs and bills straight to its Bluetooth printer, with no print dialog."} />
           </p>
         </div>
         <Button variant="outline" className="shrink-0" onClick={openSampleKotPrint}>
           <Printer className="h-4 w-4" />
-          Print a test KOT
+          <T s={"Print a test KOT"} />
         </Button>
       </div>
 
       <div className="flex flex-col gap-3 rounded-lg border border-border p-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="text-sm font-medium text-foreground">Bluetooth printer</p>
+          <p className="text-sm font-medium text-foreground"><T s={"Bluetooth printer"} /></p>
           <p className="text-xs text-muted-foreground">
-            Pair the printer in the phone&rsquo;s Bluetooth settings once, then pick it here and set the paper width (58 mm
-            or 80 mm). The app reconnects to it by itself.
+            <T s={"Pair the printer in the phone’s Bluetooth settings once, then pick it here and set the paper width (58 mm or 80 mm). The app reconnects to it by itself."} />
             {!canOpenSettings && " To open it, shake the phone twice."}
           </p>
         </div>
         {canOpenSettings ? (
           <Button className="shrink-0" onClick={openAppPrinterSettings}>
             <Bluetooth className="h-4 w-4" />
-            Printer settings
+            <T s={"Printer settings"} />
           </Button>
         ) : (
-          <p className="shrink-0 text-xs font-medium text-muted-foreground">Shake the phone twice to open</p>
+          <p className="shrink-0 text-xs font-medium text-muted-foreground"><T s={"Shake the phone twice to open"} /></p>
         )}
       </div>
 
       <div className="flex flex-col gap-2 rounded-lg border border-border p-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="text-sm font-medium text-foreground">Auto-print KOTs on this device</p>
+          <p className="text-sm font-medium text-foreground"><T s={"Auto-print KOTs on this device"} /></p>
           <p className="text-xs text-muted-foreground">
-            Turn this on if this phone stays by the kitchen printer: every order&rsquo;s KOT prints as soon as it&rsquo;s
-            accepted — each KOT prints once, even if two devices have this on.
+            <T s={"Turn this on if this phone stays by the kitchen printer: every order’s KOT prints as soon as it’s accepted — each KOT prints once, even if two devices have this on."} />
           </p>
         </div>
         <AutoPrintToggle branchId={branchId} />

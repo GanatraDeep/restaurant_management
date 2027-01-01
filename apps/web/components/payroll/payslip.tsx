@@ -1,5 +1,7 @@
 "use client";
 
+import { T } from "@/lib/i18n/context";
+
 import type { Payslip } from "@/hooks/use-payroll";
 import { maskAccount, rupeesInWords } from "@/lib/payroll";
 import { fmtDate, money, n, PAY_TYPE } from "./ui";
@@ -34,7 +36,7 @@ export function PayslipView({ p }: { p: Payslip }) {
           </div>
         </div>
         <div className="text-right">
-          <p className="text-base font-extrabold uppercase tracking-wide">Payslip</p>
+          <p className="text-base font-extrabold uppercase tracking-wide"><T s={"Payslip"} /></p>
           <p className="font-semibold">{p.run.name}</p>
           <p className="text-[11px] text-neutral-600">
             {fmtDate(p.run.periodStart, true)} – {fmtDate(p.run.periodEnd, true)}
@@ -80,9 +82,9 @@ export function PayslipView({ p }: { p: Payslip }) {
       <table className="mt-3 w-full border-collapse text-[12.5px]">
         <thead>
           <tr className="bg-neutral-100">
-            <th className="border border-neutral-300 px-2 py-1.5 text-left">Earnings</th>
+            <th className="border border-neutral-300 px-2 py-1.5 text-left"><T s={"Earnings"} /></th>
             <th className="w-28 border border-neutral-300 px-2 py-1.5 text-right">₹</th>
-            <th className="border border-neutral-300 px-2 py-1.5 text-left">Deductions</th>
+            <th className="border border-neutral-300 px-2 py-1.5 text-left"><T s={"Deductions"} /></th>
             <th className="w-28 border border-neutral-300 px-2 py-1.5 text-right">₹</th>
           </tr>
         </thead>
@@ -104,9 +106,9 @@ export function PayslipView({ p }: { p: Payslip }) {
             );
           })}
           <tr className="bg-neutral-100 font-bold">
-            <td className="border border-neutral-300 px-2 py-1.5">Gross earnings</td>
+            <td className="border border-neutral-300 px-2 py-1.5"><T s={"Gross earnings"} /></td>
             <td className="border border-neutral-300 px-2 py-1.5 text-right tabular-nums">{n(p.gross).toFixed(2)}</td>
-            <td className="border border-neutral-300 px-2 py-1.5">Total deductions</td>
+            <td className="border border-neutral-300 px-2 py-1.5"><T s={"Total deductions"} /></td>
             <td className="border border-neutral-300 px-2 py-1.5 text-right tabular-nums">{n(p.deductions).toFixed(2)}</td>
           </tr>
         </tbody>
@@ -114,7 +116,7 @@ export function PayslipView({ p }: { p: Payslip }) {
 
       <section className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border-2 border-neutral-900 px-4 py-3">
         <div>
-          <p className="text-[11px] uppercase tracking-wide text-neutral-500">Net pay</p>
+          <p className="text-[11px] uppercase tracking-wide text-neutral-500"><T s={"Net pay"} /></p>
           <p className="text-[11px] italic text-neutral-700">{rupeesInWords(n(p.net))}</p>
         </div>
         <p className="text-2xl font-extrabold tabular-nums">{money(p.net)}</p>
@@ -123,19 +125,19 @@ export function PayslipView({ p }: { p: Payslip }) {
       <section className="mt-3 grid gap-1 text-[11px] text-neutral-600 sm:grid-cols-2">
         {p.employer.length > 0 && (
           <p>
-            Paid by the restaurant on top: {p.employer.map((x) => `${x.label} ${money(x.amount)}`).join(", ")} · Cost to company {money(p.employerCost)}
+            <T s={"Paid by the restaurant on top:"} />{" "}{p.employer.map((x) => `${x.label} ${money(x.amount)}`).join(", ")}{" "}<T s={"· Cost to company"} />{" "}{money(p.employerCost)}
           </p>
         )}
-        {p.advanceDueAfter > 0 && <p>Advance balance today: {money(p.advanceDueAfter)}</p>}
-        {p.run.paidAt && <p>Paid on {fmtDate(p.run.paidAt, true)}{p.run.paidVia ? ` by ${p.run.paidVia}` : ""}</p>}
+        {p.advanceDueAfter > 0 && <p><T s={"Advance balance today:"} />{" "}{money(p.advanceDueAfter)}</p>}
+        {p.run.paidAt && <p><T s={"Paid on"} />{" "}{fmtDate(p.run.paidAt, true)}{p.run.paidVia ? ` by ${p.run.paidVia}` : ""}</p>}
       </section>
 
       <footer className="mt-10 grid grid-cols-2 gap-10 text-[11px] text-neutral-600">
-        <p className="border-t border-neutral-400 pt-1">Employee signature</p>
-        <p className="border-t border-neutral-400 pt-1 text-right">For {p.branch.restaurantName}</p>
+        <p className="border-t border-neutral-400 pt-1"><T s={"Employee signature"} /></p>
+        <p className="border-t border-neutral-400 pt-1 text-right"><T s={"For"} />{" "}{p.branch.restaurantName}</p>
       </footer>
       <p className="mt-4 text-center text-[10px] text-neutral-400">
-        {p.run.status === "DRAFT" ? "DRAFT — not final. " : ""}Computer-generated payslip.
+        {p.run.status === "DRAFT" ? "DRAFT — not final. " : ""}<T s={"Computer-generated payslip."} />
       </p>
     </article>
   );

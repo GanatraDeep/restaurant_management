@@ -1,5 +1,7 @@
 "use client";
 
+import { T } from "@/lib/i18n/context";
+
 import {
   KITCHEN_CATEGORY_PREFIX,
   KITCHEN_KEYS,
@@ -67,17 +69,17 @@ export function KitchenAccessGrid({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs text-muted-foreground">Quick set:</span>
-        <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={() => onChange([...KITCHEN_KEYS])}>Full access</Button>
-        <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={() => onChange([...KITCHEN_READ_KEYS])}>Staff (read & fill)</Button>
-        <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={() => onChange([])}>No kitchen access</Button>
+        <span className="text-xs text-muted-foreground"><T s={"Quick set:"} /></span>
+        <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={() => onChange([...KITCHEN_KEYS])}><T s={"Full access"} /></Button>
+        <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={() => onChange([...KITCHEN_READ_KEYS])}><T s={"Staff (read & fill)"} /></Button>
+        <Button type="button" size="sm" variant="outline" className="h-7 text-xs" onClick={() => onChange([])}><T s={"No kitchen access"} /></Button>
       </div>
 
       <div className="overflow-x-auto rounded-lg border border-border">
         <table className="w-full text-sm">
           <thead className="bg-secondary/60 text-xs text-muted-foreground">
             <tr>
-              <th className="px-3 py-2 text-left font-medium">Section</th>
+              <th className="px-3 py-2 text-left font-medium"><T s={"Section"} /></th>
               {COLUMNS.map((c) => <th key={c.action} className="w-14 px-1 py-2 text-center font-medium">{c.label}</th>)}
             </tr>
           </thead>
@@ -123,10 +125,10 @@ export function KitchenAccessGrid({
 
       {cats && cats.length > 0 && has("kitchen.dishes.view") && (
         <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
-          <p className="text-sm font-medium text-foreground">Dish sections this role sees</p>
+          <p className="text-sm font-medium text-foreground"><T s={"Dish sections this role sees"} /></p>
           <label className="flex items-center gap-2 text-sm">
             <Checkbox checked={!limited} onCheckedChange={() => set(catKeys, false)} />
-            All sections
+            <T s={"All sections"} />
           </label>
           <div className="flex flex-wrap gap-x-5 gap-y-2">
             {(cats ?? []).map((c) => {
@@ -139,7 +141,7 @@ export function KitchenAccessGrid({
               );
             })}
           </div>
-          <p className="text-xs text-muted-foreground">Tick some sections to show only those dishes (e.g. the bar team sees only Beverages).</p>
+          <p className="text-xs text-muted-foreground"><T s={"Tick some sections to show only those dishes (e.g. the bar team sees only Beverages)."} /></p>
         </div>
       )}
     </div>

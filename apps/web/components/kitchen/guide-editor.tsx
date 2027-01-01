@@ -1,5 +1,7 @@
 "use client";
 
+import { T, tr } from "@/lib/i18n/context";
+
 import { ArrowDown, ArrowUp, Plus, Save, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -36,14 +38,14 @@ function LList({ label, items, onChange, multiline }: { label: string; items: LD
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between">
         <Label>{label}</Label>
-        <Button type="button" size="sm" variant="outline" className="h-8 gap-1" onClick={() => onChange([...items, {}])}><Plus className="h-3.5 w-3.5" /> Add</Button>
+        <Button type="button" size="sm" variant="outline" className="h-8 gap-1" onClick={() => onChange([...items, {}])}><Plus className="h-3.5 w-3.5" />{" "}<T s={"Add"} /></Button>
       </div>
       {items.map((it, i) => (
         <div key={i} className="flex items-start gap-1.5">
           <span className="mt-2 w-5 shrink-0 text-right font-mono text-xs text-muted-foreground">{i + 1}</span>
           <div className="flex-1"><LTextField label={`${label} ${i + 1}`} value={it} onChange={(v) => onChange(items.map((x, j) => (j === i ? v : x)))} lang2="hi" multiline={multiline} /></div>
-          <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp className="h-3.5 w-3.5" /></Button>
-          <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label="Move down" disabled={i === items.length - 1} onClick={() => move(i, 1)}><ArrowDown className="h-3.5 w-3.5" /></Button>
+          <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label={tr("Move up")} disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp className="h-3.5 w-3.5" /></Button>
+          <Button type="button" variant="ghost" size="icon" className="h-8 w-8" aria-label={tr("Move down")} disabled={i === items.length - 1} onClick={() => move(i, 1)}><ArrowDown className="h-3.5 w-3.5" /></Button>
           <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground" aria-label={`Remove ${label} ${i + 1}`} onClick={() => onChange(items.filter((_, j) => j !== i))}><Trash2 className="h-3.5 w-3.5" /></Button>
         </div>
       ))}
@@ -74,7 +76,7 @@ export function GuideEditor({ section, guide, onClose }: { section: KitchenGuide
 
   const save = () => {
     const tl = toLText(title);
-    if (!tl) return toast.error("Give the page a title");
+    if (!tl) return toast.error(tr("Give the page a title"));
     const dto: KitchenGuideDto = {
       section,
       kind,
@@ -99,7 +101,7 @@ export function GuideEditor({ section, guide, onClose }: { section: KitchenGuide
     };
     saveGuide.mutate(
       { id: guide?.id, dto },
-      { onSuccess: () => { toast.success("Page saved"); onClose(); }, onError: (e) => toast.error(e instanceof ApiError ? e.message : "Could not save") },
+      { onSuccess: () => { toast.success(tr("Page saved")); onClose(); }, onError: (e) => toast.error(e instanceof ApiError ? e.message : "Could not save") },
     );
   };
 
@@ -109,19 +111,19 @@ export function GuideEditor({ section, guide, onClose }: { section: KitchenGuide
         <DialogHeader><DialogTitle>{guide ? "Edit page" : "New page"}</DialogTitle></DialogHeader>
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
-            <Label>Title</Label>
-            <LTextField label="Title" value={title} onChange={setTitle} lang2="hi" placeholder="Leafy Greens & Herbs" />
+            <Label><T s={"Title"} /></Label>
+            <LTextField label={tr("Title")} value={title} onChange={setTitle} lang2="hi" placeholder={tr("Leafy Greens & Herbs")} />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-1.5 text-sm">
-              Page type
+              <T s={"Page type"} />
               <select className={NATIVE_SELECT} value={kind} onChange={(e) => setKind(e.target.value as KitchenGuideDto["kind"])}>
                 {GUIDE_KINDS.map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
               </select>
             </label>
             <div className="flex flex-col gap-1.5 text-sm">
-              Colour
-              <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Colour">
+              <T s={"Colour"} />
+              <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={tr("Colour")}>
                 {(Object.keys(TONES) as Tone[]).map((k) => (
                   <button key={k} type="button" role="radio" aria-checked={color === k} aria-label={k} onClick={() => setColor(k)}
                     className={cn("h-6 w-6 rounded-full border-2", TONES[k].tile, color === k ? "border-foreground" : "border-border")} />
@@ -130,17 +132,17 @@ export function GuideEditor({ section, guide, onClose }: { section: KitchenGuide
             </div>
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label>How often to check (optional)</Label>
-            <LTextField label="Frequency" value={frequency} onChange={setFrequency} lang2="hi" placeholder="Check daily — end of day" />
+            <Label><T s={"How often to check (optional)"} /></Label>
+            <LTextField label={tr("Frequency")} value={frequency} onChange={setFrequency} lang2="hi" placeholder={tr("Check daily — end of day")} />
           </div>
           {kind === "TABLE" && (
             <div className="flex flex-col gap-1.5">
-              <Label>Target (optional)</Label>
-              <LTextField label="Target" value={target} onChange={setTarget} lang2="hi" placeholder="Target 1–4°C" />
+              <Label><T s={"Target (optional)"} /></Label>
+              <LTextField label={tr("Target")} value={target} onChange={setTarget} lang2="hi" placeholder={tr("Target 1–4°C")} />
             </div>
           )}
           <label className="flex items-center gap-2 text-sm">
-            <Switch checked={featured} onCheckedChange={setFeatured} /> Show as a big tile at the top
+            <Switch checked={featured} onCheckedChange={setFeatured} />{" "}<T s={"Show as a big tile at the top"} />
           </label>
 
           {(kind === "STEPS" || kind === "POINTS") && <LList label={kind === "STEPS" ? "Step" : "Point"} items={points} onChange={setPoints} multiline />}
@@ -148,15 +150,15 @@ export function GuideEditor({ section, guide, onClose }: { section: KitchenGuide
             <div className="flex flex-col gap-3">
               <div className="flex items-center justify-between">
                 <Label>{kind === "CHECKLIST" ? "Groups of items" : "Sections with a heading"}</Label>
-                <Button type="button" size="sm" variant="outline" className="h-8 gap-1" onClick={() => setGroups((g) => [...g, { name: {}, items: [{}] }])}><Plus className="h-3.5 w-3.5" /> Add group</Button>
+                <Button type="button" size="sm" variant="outline" className="h-8 gap-1" onClick={() => setGroups((g) => [...g, { name: {}, items: [{}] }])}><Plus className="h-3.5 w-3.5" />{" "}<T s={"Add group"} /></Button>
               </div>
               {groups.map((g, i) => (
                 <div key={i} className="flex flex-col gap-2 rounded-xl border border-border p-3">
                   <div className="flex items-start gap-2">
-                    <div className="flex-1"><LTextField label={`Group ${i + 1} name`} value={g.name} onChange={(name) => setGroups((l) => l.map((x, j) => (j === i ? { ...x, name } : x)))} lang2="hi" placeholder="Equipment" /></div>
+                    <div className="flex-1"><LTextField label={`Group ${i + 1} name`} value={g.name} onChange={(name) => setGroups((l) => l.map((x, j) => (j === i ? { ...x, name } : x)))} lang2="hi" placeholder={tr("Equipment")} /></div>
                     <Button type="button" variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground" aria-label={`Remove group ${i + 1}`} onClick={() => setGroups((l) => l.filter((_, j) => j !== i))}><Trash2 className="h-4 w-4" /></Button>
                   </div>
-                  <LList label="Item" items={g.items} onChange={(items) => setGroups((l) => l.map((x, j) => (j === i ? { ...x, items } : x)))} />
+                  <LList label={tr("Item")} items={g.items} onChange={(items) => setGroups((l) => l.map((x, j) => (j === i ? { ...x, items } : x)))} />
                 </div>
               ))}
             </div>
@@ -164,14 +166,14 @@ export function GuideEditor({ section, guide, onClose }: { section: KitchenGuide
           {kind === "TABLE" && (
             <div className="flex flex-col gap-2">
               <div className="flex items-center justify-between">
-                <Label>Rows</Label>
-                <Button type="button" size="sm" variant="outline" className="h-8 gap-1" onClick={() => setRows((r) => [...r, { item: {}, notes: {} }])}><Plus className="h-3.5 w-3.5" /> Add row</Button>
+                <Label><T s={"Rows"} /></Label>
+                <Button type="button" size="sm" variant="outline" className="h-8 gap-1" onClick={() => setRows((r) => [...r, { item: {}, notes: {} }])}><Plus className="h-3.5 w-3.5" />{" "}<T s={"Add row"} /></Button>
               </div>
               {rows.map((r, i) => (
                 <div key={i} className="flex flex-col gap-1.5 rounded-lg border border-border p-2.5">
-                  <LTextField label={`Row ${i + 1} item`} value={r.item} onChange={(item) => setRows((l) => l.map((x, j) => (j === i ? { ...x, item } : x)))} lang2="hi" placeholder="Cut vegetables" />
+                  <LTextField label={`Row ${i + 1} item`} value={r.item} onChange={(item) => setRows((l) => l.map((x, j) => (j === i ? { ...x, item } : x)))} lang2="hi" placeholder={tr("Cut vegetables")} />
                   <div className="flex items-start gap-2">
-                    <div className="flex-1"><LTextField label={`Row ${i + 1} note`} value={r.notes} onChange={(notes) => setRows((l) => l.map((x, j) => (j === i ? { ...x, notes } : x)))} lang2="hi" placeholder="Labelled box, FIFO" /></div>
+                    <div className="flex-1"><LTextField label={`Row ${i + 1} note`} value={r.notes} onChange={(notes) => setRows((l) => l.map((x, j) => (j === i ? { ...x, notes } : x)))} lang2="hi" placeholder={tr("Labelled box, FIFO")} /></div>
                     <Button type="button" variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground" aria-label={`Remove row ${i + 1}`} onClick={() => setRows((l) => l.filter((_, j) => j !== i))}><Trash2 className="h-4 w-4" /></Button>
                   </div>
                 </div>
@@ -180,14 +182,14 @@ export function GuideEditor({ section, guide, onClose }: { section: KitchenGuide
           )}
           {kind === "CHECKLIST" && (
             <>
-              <LList label="Do" items={doList} onChange={setDoList} />
-              <LList label="Don't" items={dontList} onChange={setDontList} />
+              <LList label={tr("Do")} items={doList} onChange={setDoList} />
+              <LList label={tr("Don't")} items={dontList} onChange={setDontList} />
             </>
           )}
-          {kind === "LOG" && <p className="rounded-lg bg-secondary/50 p-3 text-sm text-muted-foreground">Staff add dated entries on the page (oil changes); the last ones are kept with who logged them.</p>}
-          <PhotoList label="Photos" photos={photos} onChange={setPhotos} />
+          {kind === "LOG" && <p className="rounded-lg bg-secondary/50 p-3 text-sm text-muted-foreground"><T s={"Staff add dated entries on the page (oil changes); the last ones are kept with who logged them."} /></p>}
+          <PhotoList label={tr("Photos")} photos={photos} onChange={setPhotos} />
           <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={onClose}>Cancel</Button>
+            <Button variant="outline" onClick={onClose}><T s={"Cancel"} /></Button>
             <Button className="gap-1.5" onClick={save} disabled={saveGuide.isPending}><Save className="h-4 w-4" /> {saveGuide.isPending ? "Saving…" : "Save"}</Button>
           </div>
         </div>

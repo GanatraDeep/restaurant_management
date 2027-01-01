@@ -1,5 +1,7 @@
 "use client";
 
+import { T } from "@/lib/i18n/context";
+
 import { ChevronRight, CookingPot } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -39,18 +41,18 @@ export const batchLabel = (p: Pick<LinkedPrep, "batchQty" | "batchUnit" | "batch
 export function PrepLineDetail({ line, prep }: { line: SopIngredient; prep: LinkedPrep | undefined }) {
   const { main } = useBi();
   const [open, setOpen] = useState(false);
-  if (!prep) return <p className="mt-1 text-[11px] text-muted-foreground">Prep recipe removed — relink it in Edit SOP.</p>;
+  if (!prep) return <p className="mt-1 text-[11px] text-muted-foreground"><T s={"Prep recipe removed — relink it in Edit SOP."} /></p>;
   const share = batchShare(line, prep);
   return (
     <div className="mt-1.5">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="inline-flex items-center gap-1 rounded-full bg-[#F4E8D3] px-2.5 py-1 text-[11px] font-bold text-[#7a5410] dark:bg-[#3a2e14] dark:text-[#f2cd7a]">
-        <CookingPot className="h-3.5 w-3.5" /> Prep recipe · {prep.ingredients.length} ingredient{prep.ingredients.length === 1 ? "" : "s"}
+        <CookingPot className="h-3.5 w-3.5" />{" "}<T s={"Prep recipe ·"} />{" "}{prep.ingredients.length} ingredient{prep.ingredients.length === 1 ? "" : "s"}
         <ChevronRight className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-90")} />
       </button>
       {open && (
         <div className="mt-2 rounded-lg border border-[#E9D8AE] bg-[#FBF6EC] p-2.5 dark:border-[#5a4517] dark:bg-[#221b0d]">
           <p className="mb-1.5 text-[11px] text-muted-foreground">
-            {share != null ? <>For the {line.qty ?? "amount"} used here{batchLabel(prep) && <> (one batch makes {batchLabel(prep)})</>}:</> : <>One batch{batchLabel(prep) && <> makes {batchLabel(prep)}</>}:</>}
+            {share != null ? <><T s={"For the"} />{" "}{line.qty ?? "amount"}{" "}<T s={"used here"} />{batchLabel(prep) && <>{" "}<T s={"(one batch makes"} />{" "}{batchLabel(prep)})</>}:</> : <><T s={"One batch"} />{batchLabel(prep) && <> makes {batchLabel(prep)}</>}:</>}
           </p>
           <ul className="flex flex-col gap-1">
             {prep.ingredients.map((i, k) => {
@@ -58,14 +60,14 @@ export function PrepLineDetail({ line, prep }: { line: SopIngredient; prep: Link
               const q = share != null && p ? fmtQty(p.qty * share, p.unit) : i.qty;
               return (
                 <li key={k} className="flex justify-between gap-3 font-mono text-[12px]">
-                  <span className="font-sans">{main(i.name)}{i.prepId && <span className="ml-1 text-[10px] font-bold text-[#7a5410] dark:text-[#f2cd7a]">PREP</span>}</span>
+                  <span className="font-sans">{main(i.name)}{i.prepId && <span className="ml-1 text-[10px] font-bold text-[#7a5410] dark:text-[#f2cd7a]"><T s={"PREP"} /></span>}</span>
                   {q && <span className="whitespace-nowrap font-semibold text-[#AD4670]">{q}</span>}
                 </li>
               );
             })}
           </ul>
           <Link href={`/sop/${prep.id}`} className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-[#3b6a8f] hover:underline dark:text-[#a5c8e6]">
-            Open the full recipe (method, photos) <ChevronRight className="h-3.5 w-3.5" />
+            <T s={"Open the full recipe (method, photos)"} />{" "}<ChevronRight className="h-3.5 w-3.5" />
           </Link>
         </div>
       )}
@@ -82,8 +84,8 @@ export function PrepPanel({ sop, state, manager }: { sop: SopFull; state: CostSt
   const per = c?.unitBasis === "L" ? "litre" : "kg";
   return (
     <div className="flex flex-col gap-3 rounded-xl border border-[#E9D8AE] bg-[#FBF6EC] p-3.5 dark:border-[#5a4517] dark:bg-[#221b0d]">
-      <p className="flex items-center gap-1.5 font-mono text-[11px] font-bold tracking-wider text-[#7a5410] dark:text-[#f2cd7a]"><CookingPot className="h-4 w-4" /> PREP RECIPE (MISO) · MADE IN A BATCH</p>
-      <p className="text-sm">{batch ? <>One batch makes <b>{batch}</b>.</> : <span className="text-[#b9643f]">Add what one batch makes (Edit SOP) so dishes using it can be costed.</span>}</p>
+      <p className="flex items-center gap-1.5 font-mono text-[11px] font-bold tracking-wider text-[#7a5410] dark:text-[#f2cd7a]"><CookingPot className="h-4 w-4" />{" "}<T s={"PREP RECIPE (MISO) · MADE IN A BATCH"} /></p>
+      <p className="text-sm">{batch ? <><T s={"One batch makes"} />{" "}<b>{batch}</b>.</> : <span className="text-[#b9643f]"><T s={"Add what one batch makes (Edit SOP) so dishes using it can be costed."} /></span>}</p>
       {manager && (
         <div className="grid grid-cols-3 gap-2">
           {[
@@ -98,9 +100,9 @@ export function PrepPanel({ sop, state, manager }: { sop: SopFull; state: CostSt
           ))}
         </div>
       )}
-      {manager && c && c.missing > 0 && <p className="text-[11px] font-semibold text-[#b9643f]">{c.missing} ingredient{c.missing === 1 ? "" : "s"} still need an amount or rate.</p>}
+      {manager && c && c.missing > 0 && <p className="text-[11px] font-semibold text-[#b9643f]">{c.missing} ingredient{c.missing === 1 ? "" : "s"}{" "}<T s={"still need an amount or rate."} /></p>}
       <div className="text-xs">
-        <span className="font-semibold text-muted-foreground">Used in: </span>
+        <span className="font-semibold text-muted-foreground"><T s={"Used in:"} />{" "}</span>
         {sop.usedIn?.length ? (
           sop.usedIn.map((d, i) => (
             <span key={d.id}>
@@ -109,7 +111,7 @@ export function PrepPanel({ sop, state, manager }: { sop: SopFull; state: CostSt
             </span>
           ))
         ) : (
-          <span className="text-muted-foreground">no dish yet — in a dish, pick it under “Made from prep” (Edit SOP).</span>
+          <span className="text-muted-foreground"><T s={"no dish yet — in a dish, pick it under “Made from prep” (Edit SOP)."} /></span>
         )}
       </div>
     </div>

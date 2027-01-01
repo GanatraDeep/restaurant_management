@@ -1,5 +1,7 @@
 "use client";
 
+import { T, tr } from "@/lib/i18n/context";
+
 import { useState } from "react";
 import { toast } from "sonner";
 import { PermissionChecklist } from "@/components/settings/permission-checklist";
@@ -55,28 +57,28 @@ export function CreateRoleDialog({ onClose }: { onClose: () => void }) {
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-3xl">
         <form onSubmit={onSubmit} className="flex flex-col gap-4">
           <DialogHeader>
-            <DialogTitle>Create custom role</DialogTitle>
+            <DialogTitle><T s={"Create custom role"} /></DialogTitle>
           </DialogHeader>
 
           <div className="grid grid-cols-2 gap-4">
             <div className="flex flex-col gap-2">
-              <Label htmlFor="r-name">Name</Label>
+              <Label htmlFor="r-name"><T s={"Name"} /></Label>
               <Input
                 id="r-name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="DISPLAY"
+                placeholder={tr("DISPLAY")}
                 required
                 autoFocus
               />
             </div>
             <div className="flex flex-col gap-2">
-              <Label htmlFor="r-label">Display label</Label>
+              <Label htmlFor="r-label"><T s={"Display label"} /></Label>
               <Input
                 id="r-label"
                 value={label}
                 onChange={(e) => setLabel(e.target.value)}
-                placeholder="Display"
+                placeholder={tr("Display")}
                 required
               />
             </div>
@@ -84,8 +86,8 @@ export function CreateRoleDialog({ onClose }: { onClose: () => void }) {
 
           <Tabs defaultValue="kitchen">
             <TabsList>
-              <TabsTrigger value="kitchen">Kitchen access</TabsTrigger>
-              <TabsTrigger value="general">Billing, staff &amp; settings</TabsTrigger>
+              <TabsTrigger value="kitchen"><T s={"Kitchen access"} /></TabsTrigger>
+              <TabsTrigger value="general"><T s={"Billing, staff & settings"} /></TabsTrigger>
             </TabsList>
             <TabsContent value="kitchen" className="pt-3">
               <KitchenAccessGrid value={kitchen} onChange={setKitchen} />

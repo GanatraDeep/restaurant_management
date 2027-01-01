@@ -1,5 +1,7 @@
 "use client";
 
+import { T, dual, tr } from "@/lib/i18n/context";
+
 import { AlertTriangle, FileUp, Search } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -109,31 +111,31 @@ function KitchenHome() {
         actions={manager || can("tools.translate") ? (
           <>
             {can("tools.translate") && <TranslateButton />}
-            {manager && <ExcelButton scope="all" label="Excel — whole kitchen" />}
-            {manager && <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setImportOpen(true)}><FileUp className="h-4 w-4" /> Import</Button>}
+            {manager && <ExcelButton scope="all" label={tr("Excel — whole kitchen")} />}
+            {manager && <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setImportOpen(true)}><FileUp className="h-4 w-4" />{" "}<T s={"Import"} /></Button>}
           </>
         ) : undefined}
       />
 
       <div className="relative">
         <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <Input className="h-11 rounded-full pl-10" placeholder="Search dishes and pages… / डिश खोजें…" aria-label="Search the kitchen" value={q} onChange={(e) => setQ(e.target.value)} />
+        <Input className="h-11 rounded-full pl-10" placeholder={dual("Search dishes and pages…", "डिश खोजें…", " / ")} aria-label={tr("Search the kitchen")} value={q} onChange={(e) => setQ(e.target.value)} />
       </div>
 
       {(amcOverdue > 0 || overdueLists > 0) && !results && (
         <div className="flex flex-col gap-1 rounded-xl border border-[#C9524F] bg-[#FBEAE3] p-3 text-sm text-[#7A2610] dark:bg-[#3a1d18] dark:text-[#f2a19e]">
           {amcOverdue > 0 && (
-            <Link href="/sop/amc" className="flex items-center gap-2 font-semibold"><AlertTriangle className="h-4 w-4" /> {amcOverdue} AMC / licence item{amcOverdue === 1 ? "" : "s"} overdue</Link>
+            <Link href="/sop/amc" className="flex items-center gap-2 font-semibold"><AlertTriangle className="h-4 w-4" /> {amcOverdue}{" "}<T s={"AMC / licence item"} />{amcOverdue === 1 ? "" : "s"} overdue</Link>
           )}
           {overdueLists > 0 && (
-            <Link href="/sop/checklists" className="flex items-center gap-2 font-semibold"><AlertTriangle className="h-4 w-4" /> {overdueLists} checklist{overdueLists === 1 ? "" : "s"} not done on time</Link>
+            <Link href="/sop/checklists" className="flex items-center gap-2 font-semibold"><AlertTriangle className="h-4 w-4" /> {overdueLists} checklist{overdueLists === 1 ? "" : "s"}{" "}<T s={"not done on time"} /></Link>
           )}
         </div>
       )}
 
       {results ? (
         <div className="flex flex-col gap-2">
-          {results.dishes.length === 0 && results.pages.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">Nothing matches “{q}”.</p>}
+          {results.dishes.length === 0 && results.pages.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground"><T s={"Nothing matches “"} />{q}”.</p>}
           {results.dishes.map((s) => (
             <Link key={s.id} href={`/sop/${s.id}`} className="flex items-center gap-3 rounded-xl border border-border bg-card p-2.5 hover:bg-secondary/50">
               <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border bg-secondary">
@@ -154,14 +156,14 @@ function KitchenHome() {
         <>
           {empty && <SetupCard onImport={() => setImportOpen(true)} />}
           {posTiles.length > 0 && (
-            <section aria-label="POS" className="flex flex-col gap-2">
-              <p className="font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">POS · बिलिंग</p>
+            <section aria-label={tr("POS")} className="flex flex-col gap-2">
+              <p className="font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">{dual("POS", "बिलिंग", " · ")}</p>
               <QuickGrid wide>
                 {posTiles.map((t) => (
                   <QuickTab key={t.key} href={t.href} title={t.title} meta={t.sub} toneKey={t.tone} icon={t.key} />
                 ))}
               </QuickGrid>
-              <p className="mt-2 font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Kitchen · किचन</p>
+              <p className="mt-2 font-mono text-[11px] font-bold uppercase tracking-[0.12em] text-muted-foreground">{dual("Kitchen", "किचन", " · ")}</p>
             </section>
           )}
           <QuickGrid wide>

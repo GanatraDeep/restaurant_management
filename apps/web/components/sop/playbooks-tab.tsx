@@ -12,7 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useBranch } from "@/hooks/use-branch";
 import { usePlaybooks, useSopActions, type PlaybookRow } from "@/hooks/use-sop";
 import { ApiError } from "@/lib/api";
-import { useI18n } from "@/lib/i18n/context";
+import { useI18n, tr } from "@/lib/i18n/context";
 import { ltext, whatsappUrl } from "@/lib/sop";
 import { LTextField, NATIVE_SELECT, toLText, type LDraft } from "./ltext-field";
 
@@ -60,7 +60,7 @@ export function PlaybookEditor({ playbook, onClose }: { playbook?: PlaybookRow; 
           </label>
           <div className="flex flex-col gap-1.5">
             <Label>{t("sop.pb.title")}</Label>
-            <LTextField label={t("sop.pb.title")} placeholder="Zomato orders" value={title} onChange={setTitle} lang2={lang2} />
+            <LTextField label={t("sop.pb.title")} placeholder={tr("Zomato orders")} value={title} onChange={setTitle} lang2={lang2} />
           </div>
           {sections.map((s, i) => (
             <div key={i} className="flex flex-col gap-2 rounded-lg border border-border p-3">

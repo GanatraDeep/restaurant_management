@@ -1,5 +1,7 @@
 "use client";
 
+import { T, tr } from "@/lib/i18n/context";
+
 import { MessageCircle, Wallet } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -44,17 +46,15 @@ export default function WhatsAppSettingsPage() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-[32px]">Settings</h1>
-        <p className="text-sm text-muted-foreground">Restaurant, branch, and staff configuration</p>
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-[32px]"><T s={"Settings"} /></h1>
+        <p className="text-sm text-muted-foreground"><T s={"Restaurant, branch, and staff configuration"} /></p>
       </div>
       <SettingsTabs />
 
       <div>
-        <h2 className="text-lg font-semibold text-foreground">WhatsApp bills</h2>
+        <h2 className="text-lg font-semibold text-foreground"><T s={"WhatsApp bills"} /></h2>
         <p className="text-sm text-muted-foreground">
-          Send each guest their bill on WhatsApp — with your restaurant&rsquo;s name and a link to the invoice — from F
-          Cartel&rsquo;s WhatsApp number. No WhatsApp API of your own needed. Each message is paid from your credit below.
-          Already have your own WhatsApp API? Use Webhooks instead.
+          <T s={"Send each guest their bill on WhatsApp — with your restaurant’s name and a link to the invoice — from F Cartel’s WhatsApp number. No WhatsApp API of your own needed. Each message is paid from your credit below. Already have your own WhatsApp API? Use Webhooks instead."} />
         </p>
       </div>
 
@@ -67,7 +67,7 @@ export default function WhatsAppSettingsPage() {
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
-                    <Wallet className="h-4 w-4" /> WhatsApp credit
+                    <Wallet className="h-4 w-4" />{" "}<T s={"WhatsApp credit"} />
                   </p>
                   <p className="mt-1 text-3xl font-semibold tracking-tight text-foreground">{rupees(data.balanceMinor)}</p>
                   <p className="text-xs text-muted-foreground">
@@ -75,14 +75,14 @@ export default function WhatsAppSettingsPage() {
                       ? `${data.messagesLeft} messages left at ${data.messagePriceMinor} paise each`
                       : "Messages are free right now"}
                     {" · "}
-                    {data.sent30d} sent in the last 30 days
+                    {data.sent30d}{" "}<T s={"sent in the last 30 days"} />
                   </p>
                 </div>
-                {!data.available && <Badge variant="secondary">Not available yet</Badge>}
+                {!data.available && <Badge variant="secondary"><T s={"Not available yet"} /></Badge>}
               </div>
               {data.onlinePayments ? (
                 <div className="flex flex-col gap-2">
-                  <Label>Add credit</Label>
+                  <Label><T s={"Add credit"} /></Label>
                   <div className="flex flex-wrap gap-2">
                     {presets.map((p) => (
                       <Button key={p} variant="outline" size="sm" disabled={topUp.isPending} onClick={() => pay(p)}>
@@ -101,7 +101,7 @@ export default function WhatsAppSettingsPage() {
                   >
                     <Input
                       inputMode="decimal"
-                      aria-label="Other amount (₹)"
+                      aria-label={tr("Other amount (₹)")}
                       placeholder={`Other amount, min ${rupees(data.minTopUpMinor)}`}
                       value={amount}
                       onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))}
@@ -113,7 +113,7 @@ export default function WhatsAppSettingsPage() {
                 </div>
               ) : (
                 <p className="rounded-lg bg-secondary/60 p-3 text-xs text-muted-foreground">
-                  Online top-up isn&rsquo;t switched on yet. Ask the Rasoi OS team to add credit for you.
+                  <T s={"Online top-up isn’t switched on yet. Ask the Rasoi OS team to add credit for you."} />
                 </p>
               )}
             </Card>
@@ -121,15 +121,13 @@ export default function WhatsAppSettingsPage() {
             <Card className="flex flex-col gap-3 p-5">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <p className="font-medium text-foreground">Send the bill when an order is paid</p>
+                  <p className="font-medium text-foreground"><T s={"Send the bill when an order is paid"} /></p>
                   <p className="text-xs text-muted-foreground">
-                    Goes out by itself to the guest&rsquo;s mobile number on the order. Orders without a number, or when
-                    the credit runs out, are skipped. You can always send one by hand from the order&rsquo;s bill
-                    (WhatsApp button).
+                    <T s={"Goes out by itself to the guest’s mobile number on the order. Orders without a number, or when the credit runs out, are skipped. You can always send one by hand from the order’s bill (WhatsApp button)."} />
                   </p>
                 </div>
                 <Switch
-                  aria-label="Send the bill when an order is paid"
+                  aria-label={tr("Send the bill when an order is paid")}
                   checked={data.autoSendBill}
                   disabled={setAuto.isPending}
                   onCheckedChange={(v) =>
@@ -142,7 +140,7 @@ export default function WhatsAppSettingsPage() {
               </div>
               <div className="rounded-lg border border-border bg-secondary/40 p-3 text-xs text-muted-foreground">
                 <p className="mb-1 flex items-center gap-1 font-medium text-foreground">
-                  <MessageCircle className="h-3.5 w-3.5" /> What the guest gets
+                  <MessageCircle className="h-3.5 w-3.5" />{" "}<T s={"What the guest gets"} />
                 </p>
                 <p className="whitespace-pre-line">
                   {"Hi Riya 👋\n\nThank you for dining at Your Restaurant!\nBill #20261122-0042: ₹450.00 (paid)\n\nView your bill: https://…/invoice/…"}
@@ -152,9 +150,9 @@ export default function WhatsAppSettingsPage() {
           </div>
 
           <Card className="flex flex-col gap-2 p-5">
-            <p className="font-medium text-foreground">History</p>
+            <p className="font-medium text-foreground"><T s={"History"} /></p>
             {data.transactions.length === 0 ? (
-              <p className="py-6 text-center text-sm text-muted-foreground">Nothing yet.</p>
+              <p className="py-6 text-center text-sm text-muted-foreground"><T s={"Nothing yet."} /></p>
             ) : (
               <ul className="flex flex-col divide-y divide-border">
                 {data.transactions.map((t) => (

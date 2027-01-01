@@ -1,5 +1,7 @@
 "use client";
 
+import { T, dual, tr } from "@/lib/i18n/context";
+
 import { ArrowDownToLine, ArrowUpFromLine, Save, Trash2 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useMemo, useState } from "react";
@@ -43,10 +45,10 @@ function DailyLog() {
   }, [inLog.data, outLog.data]);
 
   const add = () => {
-    if (!item.trim()) return toast.error("Enter the item");
+    if (!item.trim()) return toast.error(tr("Enter the item"));
     addLog.mutate(
       { kind, item: item.trim(), qty: qty.trim() || undefined, note: note.trim() || undefined },
-      { onSuccess: () => { setItem(""); setQty(""); setNote(""); toast.success("Saved"); }, onError: (e) => toast.error(errMsg(e)) },
+      { onSuccess: () => { setItem(""); setQty(""); setNote(""); toast.success(tr("Saved")); }, onError: (e) => toast.error(errMsg(e)) },
     );
   };
 
@@ -54,21 +56,21 @@ function DailyLog() {
     <div className="flex flex-col gap-4">
       {can("logs.add") && (
       <form className="flex flex-col gap-2.5 rounded-xl border border-border bg-card p-3" onSubmit={(e) => { e.preventDefault(); add(); }}>
-        <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Direction">
+        <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label={tr("Direction")}>
           {(["IN", "OUT"] as const).map((k) => (
             <button key={k} type="button" role="radio" aria-checked={kind === k} onClick={() => setKind(k)}
               className={cn("flex items-center justify-center gap-1.5 rounded-lg py-2 text-sm font-bold", kind === k ? (k === "IN" ? "bg-[#3D8B49] text-white" : "bg-[#D9825F] text-white") : "bg-secondary text-muted-foreground")}>
-              {k === "IN" ? <ArrowDownToLine className="h-4 w-4" /> : <ArrowUpFromLine className="h-4 w-4" />} {k === "IN" ? "Incoming / आया" : "Outgoing / गया"}
+              {k === "IN" ? <ArrowDownToLine className="h-4 w-4" /> : <ArrowUpFromLine className="h-4 w-4" />} {k === "IN" ? dual("Incoming", "आया") : dual("Outgoing", "गया")}
             </button>
           ))}
         </div>
         <div className="grid gap-2 sm:grid-cols-[2fr_1fr]">
-          <Input placeholder="Item, e.g. Paneer / सामान" aria-label="Item" value={item} onChange={(e) => setItem(e.target.value)} maxLength={120} />
-          <Input placeholder="Qty, e.g. 5 kg" aria-label="Quantity" value={qty} onChange={(e) => setQty(e.target.value)} maxLength={40} />
+          <Input placeholder={dual("Item, e.g. Paneer", "सामान", " / ")} aria-label={tr("Item")} value={item} onChange={(e) => setItem(e.target.value)} maxLength={120} />
+          <Input placeholder={tr("Qty, e.g. 5 kg")} aria-label={tr("Quantity")} value={qty} onChange={(e) => setQty(e.target.value)} maxLength={40} />
         </div>
         <div className="flex gap-2">
-          <Input placeholder="Note (vendor, bill no., reason…)" aria-label="Note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} />
-          <Button type="submit" className={cn("shrink-0 gap-1.5", BRAND)} disabled={addLog.isPending}><Save className="h-4 w-4" /> Save</Button>
+          <Input placeholder={tr("Note (vendor, bill no., reason…)")} aria-label={tr("Note")} value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} />
+          <Button type="submit" className={cn("shrink-0 gap-1.5", BRAND)} disabled={addLog.isPending}><Save className="h-4 w-4" />{" "}<T s={"Save"} /></Button>
         </div>
       </form>
       )}
@@ -79,7 +81,7 @@ function DailyLog() {
           </button>
         ))}
       </div>
-      {byDay.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">Nothing logged in this period.</p>}
+      {byDay.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground"><T s={"Nothing logged in this period."} /></p>}
       {byDay.map(([day, rows]) => (
         <section key={day} className="flex flex-col gap-1.5">
           <h3 className="font-mono text-[11px] uppercase tracking-wider text-muted-foreground">{day}</h3>
@@ -93,13 +95,13 @@ function DailyLog() {
                   <b className="font-semibold">{l.item}</b>{l.qty && <span className="font-mono text-[#AD4670]"> · {l.qty}</span>}
                   <span className="block text-xs text-muted-foreground">{new Date(l.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · {l.byName}{l.note ? ` · ${l.note}` : ""}</span>
                 </span>
-                {manager && <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground" aria-label="Delete entry" onClick={() => confirm("Delete this entry?") && deleteLog.mutate(l.id)}><Trash2 className="h-4 w-4" /></Button>}
+                {manager && <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground" aria-label={tr("Delete entry")} onClick={() => confirm(tr("Delete this entry?")) && deleteLog.mutate(l.id)}><Trash2 className="h-4 w-4" /></Button>}
               </li>
             ))}
           </ul>
         </section>
       ))}
-      <p className="text-xs text-muted-foreground">Saved entries can&apos;t be changed by staff — only a manager can remove one.</p>
+      <p className="text-xs text-muted-foreground"><T s={"Saved entries can't be changed by staff — only a manager can remove one."} /></p>
     </div>
   );
 }

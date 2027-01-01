@@ -1,5 +1,7 @@
 "use client";
 
+import { T, tr } from "@/lib/i18n/context";
+
 import { Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useState } from "react";
@@ -54,15 +56,15 @@ export default function StaffPage() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-[32px] font-semibold tracking-tight text-foreground">Settings</h1>
-        <p className="text-sm text-muted-foreground">Restaurant, branch, and staff configuration</p>
+        <h1 className="text-[32px] font-semibold tracking-tight text-foreground"><T s={"Settings"} /></h1>
+        <p className="text-sm text-muted-foreground"><T s={"Restaurant, branch, and staff configuration"} /></p>
       </div>
 
       <SettingsTabs />
 
       <Card className="flex flex-col gap-4 p-6">
         <div className="flex items-center justify-between">
-          <h2 className="text-[18px] font-medium text-foreground">Staff accounts</h2>
+          <h2 className="text-[18px] font-medium text-foreground"><T s={"Staff accounts"} /></h2>
           <AddStaffDialog />
         </div>
 
@@ -76,11 +78,11 @@ export default function StaffPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead>Contact</TableHead>
-                <TableHead>Role</TableHead>
-                <TableHead>Branches</TableHead>
-                <TableHead className="text-right">Active</TableHead>
+                <TableHead><T s={"Name"} /></TableHead>
+                <TableHead><T s={"Contact"} /></TableHead>
+                <TableHead><T s={"Role"} /></TableHead>
+                <TableHead><T s={"Branches"} /></TableHead>
+                <TableHead className="text-right"><T s={"Active"} /></TableHead>
                 <TableHead className="w-40" />
               </TableRow>
             </TableHeader>
@@ -122,10 +124,10 @@ export default function StaffPage() {
                           variant="ghost"
                           size="sm"
                           className="h-8 px-2 text-xs text-muted-foreground"
-                          title="Change name, contact, role or outlets"
+                          title={tr("Change name, contact, role or outlets")}
                           onClick={() => setEditing(member)}
                         >
-                          <Pencil className="h-3.5 w-3.5" /> Edit
+                          <Pencil className="h-3.5 w-3.5" />{" "}<T s={"Edit"} />
                         </Button>
                       )}
                     {member.id !== currentUser?.user.id && (
@@ -135,26 +137,26 @@ export default function StaffPage() {
                             variant="ghost"
                             size="sm"
                             className="h-8 px-2 text-xs text-muted-foreground"
-                            title="Set a new password (forgot password)"
+                            title={tr("Set a new password (forgot password)")}
                             onClick={() => setResetting(member)}
                           >
-                            Reset password
+                            <T s={"Reset password"} />
                           </Button>
                         )}
                         <Button
                           variant="ghost"
                           size="sm"
                           className="h-8 px-2 text-xs text-muted-foreground"
-                          title="Reset two-factor authentication (lost device)"
+                          title={tr("Reset two-factor authentication (lost device)")}
                           onClick={() => onResetTwoFactor(member)}
                         >
-                          Reset 2FA
+                          <T s={"Reset 2FA"} />
                         </Button>
                         <Button
                           variant="ghost"
                           size="icon"
                           className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                          title="Delete staff account"
+                          title={tr("Delete staff account")}
                           onClick={() => onDelete(member)}
                         >
                           <Trash2 className="h-4 w-4" />
@@ -169,8 +171,8 @@ export default function StaffPage() {
           </Table>
         ) : (
           <div className="flex flex-col items-center gap-2 py-16 text-center">
-            <p className="text-sm font-medium text-foreground">No staff accounts yet</p>
-            <p className="text-sm text-muted-foreground">Add your first staff account above.</p>
+            <p className="text-sm font-medium text-foreground"><T s={"No staff accounts yet"} /></p>
+            <p className="text-sm text-muted-foreground"><T s={"Add your first staff account above."} /></p>
           </div>
         )}
       </Card>

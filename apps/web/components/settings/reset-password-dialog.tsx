@@ -1,5 +1,7 @@
 "use client";
 
+import { T, tr } from "@/lib/i18n/context";
+
 import { Check, Copy, KeyRound, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -26,7 +28,7 @@ export function ResetPasswordDialog({ user, onClose }: { user: { id: string; nam
 
   const save = (e: React.FormEvent) => {
     e.preventDefault();
-    if (password.length < 8) return toast.error("Use at least 8 characters");
+    if (password.length < 8) return toast.error(tr("Use at least 8 characters"));
     update.mutate(
       { id: user.id, dto: { password } },
       {
@@ -48,10 +50,10 @@ export function ResetPasswordDialog({ user, onClose }: { user: { id: string; nam
         {done ? (
           <div className="flex flex-col gap-4">
             <DialogHeader>
-              <DialogTitle>New password set</DialogTitle>
+              <DialogTitle><T s={"New password set"} /></DialogTitle>
             </DialogHeader>
             <p className="text-sm text-muted-foreground">
-              Give this to <b className="text-foreground">{user.name}</b>. They can change it later from <b className="text-foreground">My profile</b>. It won&apos;t be shown again.
+              <T s={"Give this to"} />{" "}<b className="text-foreground">{user.name}</b><T s={". They can change it later from"} />{" "}<b className="text-foreground"><T s={"My profile"} /></b><T s={". It won't be shown again."} />
             </p>
             <div className="flex items-center gap-2 rounded-xl border border-border bg-secondary/50 px-3 py-2">
               <code className="flex-1 select-all font-mono text-lg tracking-wide">{done}</code>
@@ -60,26 +62,26 @@ export function ResetPasswordDialog({ user, onClose }: { user: { id: string; nam
               </Button>
             </div>
             <DialogFooter>
-              <Button onClick={onClose}>Done</Button>
+              <Button onClick={onClose}><T s={"Done"} /></Button>
             </DialogFooter>
           </div>
         ) : (
           <form onSubmit={save} className="flex flex-col gap-4">
             <DialogHeader>
-              <DialogTitle>Reset password for {user.name}</DialogTitle>
+              <DialogTitle><T s={"Reset password for"} />{" "}{user.name}</DialogTitle>
             </DialogHeader>
             <p className="text-sm text-muted-foreground">
-              Use this when they forgot their password. Their old password stops working straight away.
+              <T s={"Use this when they forgot their password. Their old password stops working straight away."} />
             </p>
             <div className="flex flex-col gap-2">
-              <Label htmlFor="rp-new">New password</Label>
-              <PasswordInput id="rp-new" value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} autoComplete="new-password" placeholder="At least 8 characters" autoFocus />
+              <Label htmlFor="rp-new"><T s={"New password"} /></Label>
+              <PasswordInput id="rp-new" value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} autoComplete="new-password" placeholder={tr("At least 8 characters")} autoFocus />
               <Button type="button" variant="ghost" size="sm" className="self-start" onClick={() => setPassword(makePassword())}>
-                <Sparkles /> Make one for me
+                <Sparkles />{" "}<T s={"Make one for me"} />
               </Button>
             </div>
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+              <Button type="button" variant="outline" onClick={onClose}><T s={"Cancel"} /></Button>
               <Button type="submit" disabled={update.isPending || password.length < 8}>
                 <KeyRound /> {update.isPending ? "Saving…" : "Set new password"}
               </Button>

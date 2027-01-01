@@ -1,5 +1,7 @@
 "use client";
 
+import { T, tr } from "@/lib/i18n/context";
+
 import { ChevronLeft, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -33,18 +35,18 @@ function PunchRow({ p, date, branchId }: { p: Punch; date: string; branchId: str
   const save = () =>
     editPunch.mutate(
       { id: p.id, employeeId: p.employeeId, inAt: at(date, inT), outAt: outT ? at(date, outT, inT) : null, note: p.note },
-      { onSuccess: () => toast.success("Punch saved"), onError: (e) => toast.error(errMsg(e)) },
+      { onSuccess: () => toast.success(tr("Punch saved")), onError: (e) => toast.error(errMsg(e)) },
     );
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Input type="time" value={inT} onChange={(e) => setIn(e.target.value)} className="w-28" aria-label="In" />
+      <Input type="time" value={inT} onChange={(e) => setIn(e.target.value)} className="w-28" aria-label={tr("In")} />
       <span className="text-muted-foreground">→</span>
-      <Input type="time" value={outT} onChange={(e) => setOut(e.target.value)} className="w-28" aria-label="Out" />
+      <Input type="time" value={outT} onChange={(e) => setOut(e.target.value)} className="w-28" aria-label={tr("Out")} />
       <span className="w-16 text-xs tabular-nums text-muted-foreground">{p.outAt ? fmtHours(hoursBetween(p.inAt, p.outAt)) : "open"}</span>
       <span className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[10px]">{p.source}</span>
-      {changed && <Button size="sm" onClick={save} disabled={editPunch.isPending}>Save</Button>}
-      <Button variant="ghost" size="icon-sm" aria-label="Delete punch"
-        onClick={() => confirm("Delete this punch?") && deletePunch.mutate(p.id, { onError: (e) => toast.error(errMsg(e)) })}>
+      {changed && <Button size="sm" onClick={save} disabled={editPunch.isPending}><T s={"Save"} /></Button>}
+      <Button variant="ghost" size="icon-sm" aria-label={tr("Delete punch")}
+        onClick={() => confirm(tr("Delete this punch?")) && deletePunch.mutate(p.id, { onError: (e) => toast.error(errMsg(e)) })}>
         <Trash2 />
       </Button>
     </div>
@@ -61,7 +63,7 @@ function DayDialog({ data, employeeId, date, onClose, branchId }: { data: Attend
   const add = () =>
     addPunch.mutate(
       { employeeId, inAt: at(date, nin), outAt: nout ? at(date, nout, nin) : null, note: "Added by owner" },
-      { onSuccess: () => toast.success("Punch added"), onError: (e) => toast.error(errMsg(e)) },
+      { onSuccess: () => toast.success(tr("Punch added")), onError: (e) => toast.error(errMsg(e)) },
     );
   const setMark = (kind: EmpDayKind | null) =>
     setDay.mutate({ employeeId, date, kind }, { onSuccess: () => toast.success(kind ? DAY_KIND[kind].label : "Mark cleared"), onError: (e) => toast.error(errMsg(e)) });
@@ -75,19 +77,19 @@ function DayDialog({ data, employeeId, date, onClose, branchId }: { data: Attend
         </DialogHeader>
         <div className="flex flex-col gap-4 text-sm">
           <div className="flex flex-col gap-2">
-            <p className="font-mono text-[10.5px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Punches</p>
-            {punches.length === 0 && <p className="text-muted-foreground">No punch this day.</p>}
+            <p className="font-mono text-[10.5px] font-bold uppercase tracking-[0.12em] text-muted-foreground"><T s={"Punches"} /></p>
+            {punches.length === 0 && <p className="text-muted-foreground"><T s={"No punch this day."} /></p>}
             {punches.map((p) => <PunchRow key={p.id} p={p} date={date} branchId={branchId} />)}
             <div className="flex flex-wrap items-center gap-2 rounded-lg bg-secondary/50 p-2">
-              <Input type="time" value={nin} onChange={(e) => setNin(e.target.value)} className="w-28" aria-label="New in" />
+              <Input type="time" value={nin} onChange={(e) => setNin(e.target.value)} className="w-28" aria-label={tr("New in")} />
               <span className="text-muted-foreground">→</span>
-              <Input type="time" value={nout} onChange={(e) => setNout(e.target.value)} className="w-28" aria-label="New out" />
-              <Button size="sm" onClick={add} disabled={addPunch.isPending}><Plus /> Add punch</Button>
+              <Input type="time" value={nout} onChange={(e) => setNout(e.target.value)} className="w-28" aria-label={tr("New out")} />
+              <Button size="sm" onClick={add} disabled={addPunch.isPending}><Plus />{" "}<T s={"Add punch"} /></Button>
             </div>
-            <p className="text-[11px] text-muted-foreground">An out time earlier than the in time counts as the next morning (night shift).</p>
+            <p className="text-[11px] text-muted-foreground"><T s={"An out time earlier than the in time counts as the next morning (night shift)."} /></p>
           </div>
           <div className="flex flex-col gap-2">
-            <p className="font-mono text-[10.5px] font-bold uppercase tracking-[0.12em] text-muted-foreground">Mark the day</p>
+            <p className="font-mono text-[10.5px] font-bold uppercase tracking-[0.12em] text-muted-foreground"><T s={"Mark the day"} /></p>
             <div className="flex flex-wrap gap-1.5">
               {(Object.keys(DAY_KIND) as EmpDayKind[]).map((k) => (
                 <button key={k} type="button" onClick={() => setMark(mark?.kind === k ? null : k)}
@@ -96,7 +98,7 @@ function DayDialog({ data, employeeId, date, onClose, branchId }: { data: Attend
                 </button>
               ))}
             </div>
-            <p className="text-[11px] text-muted-foreground">Paid leave and holidays are paid without a punch; unpaid leave and absent days are cut from monthly salaries.</p>
+            <p className="text-[11px] text-muted-foreground"><T s={"Paid leave and holidays are paid without a punch; unpaid leave and absent days are cut from monthly salaries."} /></p>
           </div>
         </div>
       </DialogContent>
@@ -128,38 +130,38 @@ export default function AttendancePage() {
         sub={{ en: "Every punch, by day. Tap a day to fix a punch or mark leave and holidays.", hi: "हर दिन के पंच — दिन पर टैप करके सुधारें", gu: "દરેક પંચ, દિવસે. પંચ અથવા ચિહ્નિત રજા અને રજાઓ ઠીક કરવા માટે એક દિવસ ટેપ કરો.", mr: "प्रत्येक ठोसा, दिवसा. एक पंच किंवा चिन्हांकित रजा आणि सुट्टी निश्चित करण्यासाठी एक दिवस टॅप करा." }}
         actions={
           <div className="flex items-center gap-1">
-            <Button variant="outline" size="icon" onClick={() => shift(-1)} aria-label="Previous month"><ChevronLeft /></Button>
+            <Button variant="outline" size="icon" onClick={() => shift(-1)} aria-label={tr("Previous month")}><ChevronLeft /></Button>
             <span className="w-36 text-center text-sm font-bold">{month.toLocaleDateString("en-IN", { month: "long", year: "numeric" })}</span>
-            <Button variant="outline" size="icon" onClick={() => shift(1)} aria-label="Next month"><ChevronRight /></Button>
+            <Button variant="outline" size="icon" onClick={() => shift(1)} aria-label={tr("Next month")}><ChevronRight /></Button>
           </div>
         }
       />
       <div className="flex flex-wrap gap-3 text-[11px] text-muted-foreground">
-        <span className="flex items-center gap-1"><span className="rounded bg-[#E3F3E8] px-1.5 font-bold text-[#2f7139]">9.0</span> hours worked</span>
-        <span className="flex items-center gap-1"><span className="rounded bg-[#FBF0DC] px-1.5 font-bold text-[#8B6508]">IN</span> no punch out</span>
+        <span className="flex items-center gap-1"><span className="rounded bg-[#E3F3E8] px-1.5 font-bold text-[#2f7139]">9.0</span>{" "}<T s={"hours worked"} /></span>
+        <span className="flex items-center gap-1"><span className="rounded bg-[#FBF0DC] px-1.5 font-bold text-[#8B6508]"><T s={"IN"} /></span>{" "}<T s={"no punch out"} /></span>
         {(Object.keys(DAY_KIND) as EmpDayKind[]).map((k) => (
           <span key={k} className="flex items-center gap-1"><span className={cn("rounded px-1.5 font-bold", DAY_KIND[k].cls)}>{DAY_KIND[k].short}</span> {DAY_KIND[k].label}</span>
         ))}
-        <span className="flex items-center gap-1"><span className="rounded bg-secondary px-1.5 font-bold">WO</span> weekly off</span>
+        <span className="flex items-center gap-1"><span className="rounded bg-secondary px-1.5 font-bold"><T s={"WO"} /></span>{" "}<T s={"weekly off"} /></span>
       </div>
       {isLoading ? (
         <Skeleton className="h-64 rounded-2xl" />
       ) : !data?.employees.length ? (
-        <EmptyState title="No staff yet" sub="Add staff in Staff & Pay first." />
+        <EmptyState title={tr("No staff yet")} sub={tr("Add staff in Staff & Pay first.")} />
       ) : (
         <Panel className="overflow-x-auto p-0 sm:p-0">
           <table className="w-full border-separate border-spacing-0 text-xs">
             <thead>
               <tr>
-                <th className="sticky left-0 z-10 min-w-36 border-b border-border bg-card px-3 py-2 text-left">Staff</th>
+                <th className="sticky left-0 z-10 min-w-36 border-b border-border bg-card px-3 py-2 text-left"><T s={"Staff"} /></th>
                 {days.map((d) => (
                   <th key={d.getDate()} className={cn("min-w-[42px] border-b border-border px-0.5 py-1.5 text-center font-semibold", ymd(d) === today && "text-primary")}>
                     <span className="block text-[9.5px] font-normal text-muted-foreground">{d.toLocaleDateString("en-IN", { weekday: "narrow" })}</span>
                     {d.getDate()}
                   </th>
                 ))}
-                <th className="border-b border-border px-2 py-2 text-right">Days</th>
-                <th className="border-b border-border px-3 py-2 text-right">Hours</th>
+                <th className="border-b border-border px-2 py-2 text-right"><T s={"Days"} /></th>
+                <th className="border-b border-border px-3 py-2 text-right"><T s={"Hours"} /></th>
               </tr>
             </thead>
             <tbody>
@@ -216,7 +218,7 @@ export default function AttendancePage() {
               })}
             </tbody>
           </table>
-          <p className="px-3 py-2 text-[11px] text-muted-foreground">Underlined hours go past the shift — overtime if the person has an overtime rate.</p>
+          <p className="px-3 py-2 text-[11px] text-muted-foreground"><T s={"Underlined hours go past the shift — overtime if the person has an overtime rate."} /></p>
         </Panel>
       )}
       {cell && data && <DayDialog data={data} {...cell} onClose={() => setCell(null)} branchId={branchId} />}

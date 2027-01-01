@@ -1,5 +1,7 @@
 "use client";
 
+import { T, tr } from "@/lib/i18n/context";
+
 import { useState } from "react";
 import { toast } from "sonner";
 import { SettingsTabs } from "@/components/settings/settings-tabs";
@@ -36,7 +38,7 @@ export default function SyncSettingsPage() {
     if (
       mode === "adopt" &&
       !window.confirm(
-        "This PC's current data will be replaced by the server's data, and you will be signed out. Sign in again with an account from the server. Continue?",
+        tr("This PC's current data will be replaced by the server's data, and you will be signed out. Sign in again with an account from the server. Continue?"),
       )
     )
       return;
@@ -44,7 +46,7 @@ export default function SyncSettingsPage() {
       { ...conn, mode },
       {
         onSuccess: () => {
-          toast.success("Connected — syncing. Sign in again if you are asked to.");
+          toast.success(tr("Connected — syncing. Sign in again if you are asked to."));
           setApiKey("");
         },
         onError: (e) => toast.error(errMsg(e, "Could not connect")),
@@ -58,10 +60,9 @@ export default function SyncSettingsPage() {
 
       <Card className="flex flex-col gap-4 p-6">
         <div>
-          <h2 className="text-base font-medium">Server sync</h2>
+          <h2 className="text-base font-medium"><T s={"Server sync"} /></h2>
           <p className="text-sm text-muted-foreground">
-            Keep this PC and your central server in step, both ways. Work continues offline and
-            catches up when the connection returns. Newest edit wins.
+            <T s={"Keep this PC and your central server in step, both ways. Work continues offline and catches up when the connection returns. Newest edit wins."} />
           </p>
         </div>
 
@@ -69,8 +70,7 @@ export default function SyncSettingsPage() {
           <Skeleton className="h-24 w-full" />
         ) : data.role === "server" ? (
           <p className="text-sm text-muted-foreground">
-            This installation is the sync server. Other PCs connect to it with the sync key set in
-            its <code>SYNC_API_KEY</code> setting.
+            <T s={"This installation is the sync server. Other PCs connect to it with the sync key set in its"} />{" "}<code><T s={"SYNC_API_KEY"} /></code> setting.
           </p>
         ) : data.enabled ? (
           <div className="flex flex-col gap-3">
@@ -81,13 +81,13 @@ export default function SyncSettingsPage() {
               <span className="text-muted-foreground">{data.serverUrl}</span>
             </div>
             <p className="text-sm text-muted-foreground">
-              Last synced: {data.lastSyncAt ? new Date(data.lastSyncAt).toLocaleString() : "never"}
-              {" · "}waiting to upload: {data.pendingChanges}
+              <T s={"Last synced:"} />{" "}{data.lastSyncAt ? new Date(data.lastSyncAt).toLocaleString() : "never"}
+              {" · "}<T s={"waiting to upload:"} />{" "}{data.pendingChanges}
             </p>
             {data.lastError && <p className="text-sm text-destructive">{data.lastError}</p>}
             {data.conflicts.length > 0 && (
               <details className="text-sm">
-                <summary>{data.conflicts.length} change(s) could not be applied</summary>
+                <summary>{data.conflicts.length}{" "}<T s={"change(s) could not be applied"} /></summary>
                 <ul className="mt-2 list-disc pl-5 text-muted-foreground">
                   {data.conflicts.slice(0, 10).map((c, i) => (
                     <li key={i}>
@@ -114,16 +114,16 @@ export default function SyncSettingsPage() {
                 size="sm"
                 variant="outline"
                 disabled={disable.isPending}
-                onClick={() => disable.mutate(undefined, { onSuccess: () => toast.success("Sync turned off") })}
+                onClick={() => disable.mutate(undefined, { onSuccess: () => toast.success(tr("Sync turned off")) })}
               >
-                Turn off
+                <T s={"Turn off"} />
               </Button>
             </div>
           </div>
         ) : (
           <div className="flex max-w-xl flex-col gap-4">
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="sync-url">Server address</Label>
+              <Label htmlFor="sync-url"><T s={"Server address"} /></Label>
               <Input
                 id="sync-url"
                 placeholder="https://orders.example.com"
@@ -132,7 +132,7 @@ export default function SyncSettingsPage() {
               />
             </div>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="sync-key">Sync key</Label>
+              <Label htmlFor="sync-key"><T s={"Sync key"} /></Label>
               <Input
                 id="sync-key"
                 type="password"
@@ -142,22 +142,22 @@ export default function SyncSettingsPage() {
               />
             </div>
             <fieldset className="flex flex-col gap-2 text-sm">
-              <legend className="mb-1 font-medium">First sync</legend>
+              <legend className="mb-1 font-medium"><T s={"First sync"} /></legend>
               <label className="flex items-start gap-2">
                 <input type="radio" checked={mode === "adopt"} onChange={() => setMode("adopt")} />
                 <span>
-                  Use the server&apos;s data
+                  <T s={"Use the server's data"} />
                   <span className="block text-muted-foreground">
-                    Replaces this PC&apos;s data. Pick this for a new PC.
+                    <T s={"Replaces this PC's data. Pick this for a new PC."} />
                   </span>
                 </span>
               </label>
               <label className="flex items-start gap-2">
                 <input type="radio" checked={mode === "merge"} onChange={() => setMode("merge")} />
                 <span>
-                  Merge both
+                  <T s={"Merge both"} />
                   <span className="block text-muted-foreground">
-                    Keeps this PC&apos;s data and adds it to the server.
+                    <T s={"Keeps this PC's data and adds it to the server."} />
                   </span>
                 </span>
               </label>
@@ -169,7 +169,7 @@ export default function SyncSettingsPage() {
                 disabled={!conn.serverUrl || !conn.apiKey || test.isPending}
                 onClick={() =>
                   test.mutate(conn, {
-                    onSuccess: () => toast.success("Server reachable, key accepted"),
+                    onSuccess: () => toast.success(tr("Server reachable, key accepted")),
                     onError: (e) => toast.error(errMsg(e, "Could not reach the server")),
                   })
                 }

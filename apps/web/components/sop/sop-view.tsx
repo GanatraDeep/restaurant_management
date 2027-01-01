@@ -3,7 +3,7 @@
 import { AlertTriangle, Clock, Gift, Package, Scale, Sparkles, Volume2 } from "lucide-react";
 import { SOP_LANGS, type SopLang } from "@nodedr-restaurant/types";
 import type { SopContent } from "@/hooks/use-sop";
-import { useI18n } from "@/lib/i18n/context";
+import { useI18n, tr } from "@/lib/i18n/context";
 import { ingredientsFor, ltext, stepsFor, variantLabel } from "@/lib/sop";
 import { cn } from "@/lib/utils";
 
@@ -19,7 +19,7 @@ export function sopLangs(sop: Pick<SopContent, "title" | "steps">): SopLang[] {
 export function LangSwitch({ langs, value, onChange }: { langs: SopLang[]; value: SopLang; onChange: (l: SopLang) => void }) {
   if (langs.length < 2) return null;
   return (
-    <div role="radiogroup" aria-label="Language" className="inline-flex rounded-lg bg-secondary p-1">
+    <div role="radiogroup" aria-label={tr("Language")} className="inline-flex rounded-lg bg-secondary p-1">
       {langs.map((l) => (
         <button
           key={l}
@@ -43,7 +43,7 @@ export function VariantSwitch({ variants, value, onChange }: { variants: string[
   const { t } = useI18n();
   if (variants.length === 0) return null;
   return (
-    <div role="radiogroup" aria-label="Variant" className="flex flex-wrap gap-2">
+    <div role="radiogroup" aria-label={tr("Variant")} className="flex flex-wrap gap-2">
       {[null, ...variants].map((v) => (
         <button
           key={v ?? "regular"}

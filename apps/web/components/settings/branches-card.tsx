@@ -1,5 +1,7 @@
 "use client";
 
+import { T, tr } from "@/lib/i18n/context";
+
 import { Building2, CreditCard, MessageCircle, Plus } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -50,14 +52,14 @@ export function BranchesCard() {
     <Card className="flex flex-col gap-4 p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 className="text-[18px] font-medium text-foreground">Branches</h2>
+          <h2 className="text-[18px] font-medium text-foreground"><T s={"Branches"} /></h2>
           <p className="text-sm text-muted-foreground">
-            Each branch (outlet) has its own checklists, logs and AMC items; dishes and guides are shared. {limitText}
+            <T s={"Each branch (outlet) has its own checklists, logs and AMC items; dishes and guides are shared."} />{" "}{limitText}
           </p>
         </div>
         {!blocked && (
           <Button className="gap-1.5" onClick={() => setOpen((o) => !o)}>
-            <Plus className="h-4 w-4" /> Add branch
+            <Plus className="h-4 w-4" />{" "}<T s={"Add branch"} />
           </Button>
         )}
       </div>
@@ -73,22 +75,22 @@ export function BranchesCard() {
 
       {policy?.nextBranchCost?.kind === "MONTHLY" && !blocked && (
         <p className="rounded-lg bg-secondary/60 px-3 py-2 text-xs text-muted-foreground">
-          Another branch adds {rupees(policy.nextBranchCost.amountMinor)} per month to your subscription, charged at each renewal.
+          <T s={"Another branch adds"} />{" "}{rupees(policy.nextBranchCost.amountMinor)}{" "}<T s={"per month to your subscription, charged at each renewal."} />
         </p>
       )}
 
       {open && !blocked && (
         <form onSubmit={add} className="grid gap-3 rounded-lg border border-border p-4 sm:grid-cols-3">
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="br-name">Branch name</Label>
+            <Label htmlFor="br-name"><T s={"Branch name"} /></Label>
             <Input id="br-name" required autoFocus placeholder="e.g. Vesu" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={60} />
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="br-address">Address (optional)</Label>
+            <Label htmlFor="br-address"><T s={"Address (optional)"} /></Label>
             <Input id="br-address" value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} />
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="br-phone">Phone (optional)</Label>
+            <Label htmlFor="br-phone"><T s={"Phone (optional)"} /></Label>
             <Input id="br-phone" inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
           </div>
           <div className="sm:col-span-3">
@@ -116,12 +118,12 @@ export function BranchesCard() {
                 disabled={buy.isPending}
                 onClick={() =>
                   buy.mutate(undefined, {
-                    onSuccess: (s) => s && (toast.success("Paid — you can add the branch now"), setOpen(true)),
+                    onSuccess: (s) => s && (toast.success(tr("Paid — you can add the branch now")), setOpen(true)),
                     onError: (e) => toast.error(errMsg(e)),
                   })
                 }
               >
-                <CreditCard className="h-4 w-4" /> Pay {rupees(policy.priceMinor)}
+                <CreditCard className="h-4 w-4" />{" "}<T s={"Pay"} />{" "}{rupees(policy.priceMinor)}
               </Button>
             ) : (
               <Button
@@ -130,12 +132,12 @@ export function BranchesCard() {
                 disabled={request.isPending}
                 onClick={() =>
                   request.mutate(undefined, {
-                    onSuccess: () => toast.success("Request sent — we'll let you know once it's allowed"),
+                    onSuccess: () => toast.success(tr("Request sent — we'll let you know once it's allowed")),
                     onError: (e) => toast.error(errMsg(e)),
                   })
                 }
               >
-                <MessageCircle className="h-4 w-4" /> Ask for another branch
+                <MessageCircle className="h-4 w-4" />{" "}<T s={"Ask for another branch"} />
               </Button>
             )}
           </div>

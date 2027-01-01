@@ -1,5 +1,7 @@
 "use client";
 
+import { T, tr } from "@/lib/i18n/context";
+
 import { ExternalLink, Pencil, Phone, Plus, Save, Trash2, UserPlus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -60,23 +62,23 @@ function VendorDialog({ vendor, onClose }: { vendor?: VendorRow; onClose: () => 
         <DialogHeader><DialogTitle>{vendor ? "Edit vendor" : "New vendor"}</DialogTitle></DialogHeader>
         <div className="flex flex-col gap-3">
           <label className="flex flex-col gap-1.5 text-sm">
-            Category
+            <T s={"Category"} />
             <select className={NATIVE_SELECT} value={f.category} onChange={set("category")}>
               {VENDOR_CATEGORIES.map((c) => <option key={c} value={c}>{VENDOR_LABEL[c].en}</option>)}
             </select>
           </label>
-          <div className="flex flex-col gap-1.5"><Label htmlFor="v-name">Business name</Label><Input id="v-name" value={f.name} onChange={set("name")} placeholder="Sai Vegetables" /></div>
-          <div className="flex flex-col gap-1.5"><Label htmlFor="v-person">Contact person</Label><Input id="v-person" value={f.contactPerson} onChange={set("contactPerson")} /></div>
+          <div className="flex flex-col gap-1.5"><Label htmlFor="v-name"><T s={"Business name"} /></Label><Input id="v-name" value={f.name} onChange={set("name")} placeholder={tr("Sai Vegetables")} /></div>
+          <div className="flex flex-col gap-1.5"><Label htmlFor="v-person"><T s={"Contact person"} /></Label><Input id="v-person" value={f.contactPerson} onChange={set("contactPerson")} /></div>
           <div className="grid grid-cols-2 gap-2">
-            <div className="flex flex-col gap-1.5"><Label htmlFor="v-phone">Phone</Label><Input id="v-phone" inputMode="tel" value={f.phone} onChange={set("phone")} /></div>
-            <div className="flex flex-col gap-1.5"><Label htmlFor="v-alt">Other phone</Label><Input id="v-alt" inputMode="tel" value={f.altPhone} onChange={set("altPhone")} /></div>
+            <div className="flex flex-col gap-1.5"><Label htmlFor="v-phone"><T s={"Phone"} /></Label><Input id="v-phone" inputMode="tel" value={f.phone} onChange={set("phone")} /></div>
+            <div className="flex flex-col gap-1.5"><Label htmlFor="v-alt"><T s={"Other phone"} /></Label><Input id="v-alt" inputMode="tel" value={f.altPhone} onChange={set("altPhone")} /></div>
           </div>
-          <div className="flex flex-col gap-1.5"><Label htmlFor="v-web">Website</Label><Input id="v-web" value={f.website} onChange={set("website")} placeholder="https://" /></div>
-          <div className="flex flex-col gap-1.5"><Label htmlFor="v-notes">Notes</Label><Textarea id="v-notes" rows={2} value={f.notes} onChange={set("notes")} placeholder="Delivers Mon/Thu before 10 AM" /></div>
-          <PhotoList label="Photo (card, shop)" photos={f.photoUrl ? [f.photoUrl] : []} onChange={(p) => setF({ ...f, photoUrl: p[p.length - 1] ?? null })} max={1} />
+          <div className="flex flex-col gap-1.5"><Label htmlFor="v-web"><T s={"Website"} /></Label><Input id="v-web" value={f.website} onChange={set("website")} placeholder="https://" /></div>
+          <div className="flex flex-col gap-1.5"><Label htmlFor="v-notes"><T s={"Notes"} /></Label><Textarea id="v-notes" rows={2} value={f.notes} onChange={set("notes")} placeholder={tr("Delivers Mon/Thu before 10 AM")} /></div>
+          <PhotoList label={tr("Photo (card, shop)")} photos={f.photoUrl ? [f.photoUrl] : []} onChange={(p) => setF({ ...f, photoUrl: p[p.length - 1] ?? null })} max={1} />
           <div className="flex justify-end gap-2">
-            <Button variant="outline" onClick={onClose}>Cancel</Button>
-            <Button className="gap-1.5" disabled={saveVendor.isPending || !f.name.trim()} onClick={() => saveVendor.mutate({ id: vendor?.id, dto: f }, { onSuccess: () => { toast.success("Saved"); onClose(); }, onError: (e) => toast.error(errMsg(e)) })}><Save className="h-4 w-4" /> Save</Button>
+            <Button variant="outline" onClick={onClose}><T s={"Cancel"} /></Button>
+            <Button className="gap-1.5" disabled={saveVendor.isPending || !f.name.trim()} onClick={() => saveVendor.mutate({ id: vendor?.id, dto: f }, { onSuccess: () => { toast.success(tr("Saved")); onClose(); }, onError: (e) => toast.error(errMsg(e)) })}><Save className="h-4 w-4" />{" "}<T s={"Save"} /></Button>
           </div>
         </div>
       </DialogContent>
@@ -105,10 +107,10 @@ export default function DirectoryPage() {
       <KitchenHeader back={{ href: "/sop", label: "Back to Kitchen" }} eyebrow="Kitchen" title={{ en: "Directory", hi: "डायरेक्टरी", gu: "ડિરેક્ટરી", mr: "निर्देशिका" }}
         sub={{ en: "Vendors and service people — tap to call", hi: "वेंडर — टैप करके कॉल करें", gu: "વિક્રેતાઓ અને સેવા લોકો — કૉલ કરવા માટે ટેપ કરો", mr: "विक्रेते आणि सेवा करणारे लोक — कॉल करण्यासाठी टॅप करा" }}
         icon="directory"
-        actions={manager ? <><Button size="sm" className={cn("gap-1.5", BRAND)} onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> New vendor</Button>{can("tools.import") && <ExcelButton scope="directory" />}</> : undefined} />
+        actions={manager ? <><Button size="sm" className={cn("gap-1.5", BRAND)} onClick={() => setEditing("new")}><Plus className="h-4 w-4" />{" "}<T s={"New vendor"} /></Button>{can("tools.import") && <ExcelButton scope="directory" />}</> : undefined} />
       {used.size > 1 && (
         <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0">
-          <button type="button" onClick={() => setCat("")} className={cn("shrink-0 rounded-full border px-3 py-1 text-xs font-semibold", !cat ? "border-[#AD4670] bg-[#AD4670] text-white" : "border-border bg-secondary text-muted-foreground")}>All</button>
+          <button type="button" onClick={() => setCat("")} className={cn("shrink-0 rounded-full border px-3 py-1 text-xs font-semibold", !cat ? "border-[#AD4670] bg-[#AD4670] text-white" : "border-border bg-secondary text-muted-foreground")}><T s={"All"} /></button>
           {VENDOR_CATEGORIES.filter((c) => used.has(c)).map((c) => (
             <button key={c} type="button" onClick={() => setCat(c)} className={cn("shrink-0 rounded-full border px-3 py-1 text-xs font-semibold", cat === c ? "border-[#AD4670] bg-[#AD4670] text-white" : "border-border bg-secondary text-muted-foreground")}>{main(VENDOR_LABEL[c])}</button>
           ))}
@@ -117,7 +119,7 @@ export default function DirectoryPage() {
       {isLoading ? (
         <Skeleton className="h-40 rounded-xl" />
       ) : !data?.length ? (
-        <EmptyState title="No vendors yet" sub={manager ? "Add the people you call: groceries, vegetables, gas, repairs, pest control…" : "Your manager hasn't added any vendors yet."} />
+        <EmptyState title={tr("No vendors yet")} sub={manager ? "Add the people you call: groceries, vegetables, gas, repairs, pest control…" : "Your manager hasn't added any vendors yet."} />
       ) : (
         groups.map(([c, rows]) => (
           <section key={c} className="flex flex-col gap-2">

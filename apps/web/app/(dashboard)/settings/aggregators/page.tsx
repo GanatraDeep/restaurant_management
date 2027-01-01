@@ -1,5 +1,7 @@
 "use client";
 
+import { T, tr } from "@/lib/i18n/context";
+
 import { AGGREGATOR_LABEL, AGGREGATOR_PROVIDERS, type AggregatorProvider } from "@nodedr-restaurant/types";
 import { AlertTriangle, Copy, Download, KeyRound, Link2, Plug, RotateCcw, Send, Trash2, Upload } from "lucide-react";
 import Link from "next/link";
@@ -32,20 +34,20 @@ import { formatDate } from "@/lib/billing";
 const errMsg = (e: unknown) => (e instanceof ApiError ? e.message : "Something went wrong");
 
 function copy(text: string) {
-  void navigator.clipboard.writeText(text).then(() => toast.success("Copied"));
+  void navigator.clipboard.writeText(text).then(() => toast.success(tr("Copied")));
 }
 
 function SecretNotice({ secret, onDone }: { secret: string; onDone: () => void }) {
   return (
     <div className="rounded-xl border border-primary/30 bg-primary/5 p-4 text-sm">
-      <p className="font-medium text-foreground">Signing secret — copy it now, it won&rsquo;t be shown again</p>
+      <p className="font-medium text-foreground"><T s={"Signing secret — copy it now, it won’t be shown again"} /></p>
       <p className="mt-1 font-mono text-xs break-all select-all">{secret}</p>
       <div className="mt-2 flex gap-2">
         <Button size="sm" variant="outline" onClick={() => copy(secret)}>
-          Copy
+          <T s={"Copy"} />
         </Button>
         <Button size="sm" onClick={onDone}>
-          Done
+          <T s={"Done"} />
         </Button>
       </div>
     </div>
@@ -101,7 +103,7 @@ function Mappings({ branchId, connection }: { branchId: string | null; connectio
       {
         onSuccess: () => {
           setExternalItemId("");
-          toast.success("Item mapped");
+          toast.success(tr("Item mapped"));
         },
         onError: (e) => toast.error(errMsg(e)),
       },
@@ -110,14 +112,12 @@ function Mappings({ branchId, connection }: { branchId: string | null; connectio
   return (
     <div className="flex flex-col gap-3">
       <p className="text-xs text-muted-foreground">
-        Link each {AGGREGATOR_LABEL[connection.provider]} item id to your menu. Items whose name exactly matches one
-        menu item work without a mapping.
+        <T s={"Link each"} />{" "}{AGGREGATOR_LABEL[connection.provider]}{" "}<T s={"item id to your menu. Items whose name exactly matches one menu item work without a mapping."} />
       </p>
       <div className="flex flex-col gap-2 rounded-lg border border-dashed border-border p-3">
-        <p className="text-sm font-medium text-foreground">Many items? Map them in Excel</p>
+        <p className="text-sm font-medium text-foreground"><T s={"Many items? Map them in Excel"} /></p>
         <p className="text-xs text-muted-foreground">
-          Download the sheet (every menu item, with the IDs already mapped), type each {label} item ID in the yellow
-          column, and upload it back. Several IDs for one dish: separate with commas. Clearing an ID removes it.
+          <T s={"Download the sheet (every menu item, with the IDs already mapped), type each"} />{" "}{label}{" "}<T s={"item ID in the yellow column, and upload it back. Several IDs for one dish: separate with commas. Clearing an ID removes it."} />
         </p>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" className="gap-1.5" onClick={() => void download()} disabled={!!busy}>
@@ -131,14 +131,14 @@ function Mappings({ branchId, connection }: { branchId: string | null; connectio
         {result && (
           <div className="text-xs">
             <p className="text-foreground">
-              {result.items} items mapped ({result.mapped} IDs){result.cleared ? ` · ${result.cleared} mapping(s) removed` : ""}.
+              {result.items}{" "}<T s={"items mapped ("} />{result.mapped}{" "}<T s={"IDs)"} />{result.cleared ? ` · ${result.cleared} mapping(s) removed` : ""}.
             </p>
             {result.errors.length > 0 && (
               <ul className="mt-1 list-disc pl-4 text-destructive">
                 {result.errors.slice(0, 20).map((e) => (
-                  <li key={`${e.row}-${e.message}`}>Row {e.row}: {e.message}</li>
+                  <li key={`${e.row}-${e.message}`}><T s={"Row"} />{" "}{e.row}: {e.message}</li>
                 ))}
-                {result.errors.length > 20 && <li>…and {result.errors.length - 20} more</li>}
+                {result.errors.length > 20 && <li><T s={"…and"} />{" "}{result.errors.length - 20} more</li>}
               </ul>
             )}
           </div>
@@ -150,11 +150,11 @@ function Mappings({ branchId, connection }: { branchId: string | null; connectio
           onChange={(e) => setExternalItemId(e.target.value)}
           placeholder={`${AGGREGATOR_LABEL[connection.provider]} item id`}
           className="sm:w-48"
-          aria-label="Marketplace item id"
+          aria-label={tr("Marketplace item id")}
         />
         <Select value={menuItemId} onValueChange={(v) => setMenuItemId(v ?? "")}>
           <SelectTrigger className="w-full sm:flex-1">
-            <SelectValue placeholder="Menu item" />
+            <SelectValue placeholder={tr("Menu item")} />
           </SelectTrigger>
           <SelectContent>
             {menu?.map((m) => (
@@ -165,7 +165,7 @@ function Mappings({ branchId, connection }: { branchId: string | null; connectio
           </SelectContent>
         </Select>
         <Button variant="outline" onClick={add} disabled={!externalItemId.trim() || !menuItemId || upsertMapping.isPending}>
-          Map item
+          <T s={"Map item"} />
         </Button>
       </div>
       {mappings && mappings.length > 0 && (
@@ -219,11 +219,10 @@ function ConnectionCard({
       <Card className="flex flex-col gap-4 p-5 sm:p-6">
         <div className="flex items-center gap-3">
           <AggregatorBadge aggregator={provider} />
-          <span className="text-sm text-muted-foreground">Not connected</span>
+          <span className="text-sm text-muted-foreground"><T s={"Not connected"} /></span>
         </div>
         <p className="text-sm text-muted-foreground">
-          Receive {label} orders straight into the POS and kitchen display, and send accept / ready / handed-over
-          updates back automatically.
+          <T s={"Receive"} />{" "}{label}{" "}<T s={"orders straight into the POS and kitchen display, and send accept / ready / handed-over updates back automatically."} />
         </p>
         <div>
           <Button
@@ -236,7 +235,7 @@ function ConnectionCard({
             disabled={actions.connect.isPending}
           >
             <Plug className="size-4" data-icon="inline-start" />
-            Connect {label}
+            <T s={"Connect"} />{" "}{label}
           </Button>
         </div>
         {secret && <SecretNotice secret={secret} onDone={() => setSecret(null)} />}
@@ -272,11 +271,11 @@ function ConnectionCard({
             {connection.isEnabled ? "Receiving orders" : "Paused"}
           </Badge>
           {connection.lastOrderAt && (
-            <span className="text-xs text-muted-foreground">Last order {formatDate(connection.lastOrderAt)}</span>
+            <span className="text-xs text-muted-foreground"><T s={"Last order"} />{" "}{formatDate(connection.lastOrderAt)}</span>
           )}
         </div>
         <label className="flex items-center gap-2 text-sm">
-          <span className="text-muted-foreground">Accept orders</span>
+          <span className="text-muted-foreground"><T s={"Accept orders"} /></span>
           <Switch
             checked={connection.isEnabled}
             onCheckedChange={(isEnabled) =>
@@ -300,28 +299,28 @@ function ConnectionCard({
       )}
 
       <div className="flex flex-col gap-2">
-        <Label>Inbound order URL</Label>
+        <Label><T s={"Inbound order URL"} /></Label>
         <div className="flex gap-2">
           <Input readOnly value={inboundUrl} className="font-mono text-xs" onFocus={(e) => e.target.select()} />
-          <Button variant="outline" size="icon" onClick={() => copy(inboundUrl)} aria-label="Copy inbound URL">
+          <Button variant="outline" size="icon" onClick={() => copy(inboundUrl)} aria-label={tr("Copy inbound URL")}>
             <Copy className="size-4" />
           </Button>
         </div>
         <p className="text-xs text-muted-foreground">
-          Give this URL and the signing secret to your {label} integration partner.{" "}
+          <T s={"Give this URL and the signing secret to your"} />{" "}{label}{" "}<T s={"integration partner."} />{" "}
           <Link href="/docs/aggregators" className="underline underline-offset-2 hover:text-foreground">
-            Payload format
+            <T s={"Payload format"} />
           </Link>
         </p>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-2">
-          <Label htmlFor={`${provider}-outlet`}>{label} outlet ID</Label>
-          <Input id={`${provider}-outlet`} value={outletId} onChange={(e) => setOutletId(e.target.value)} placeholder="Optional" />
+          <Label htmlFor={`${provider}-outlet`}>{label}{" "}<T s={"outlet ID"} /></Label>
+          <Input id={`${provider}-outlet`} value={outletId} onChange={(e) => setOutletId(e.target.value)} placeholder={tr("Optional")} />
         </div>
         <div className="flex flex-col gap-2">
-          <Label htmlFor={`${provider}-key`}>Partner API key</Label>
+          <Label htmlFor={`${provider}-key`}><T s={"Partner API key"} /></Label>
           <Input
             id={`${provider}-key`}
             type="password"
@@ -331,7 +330,7 @@ function ConnectionCard({
           />
         </div>
         <div className="flex flex-col gap-2 sm:col-span-2">
-          <Label htmlFor={`${provider}-callback`}>Status callback URL</Label>
+          <Label htmlFor={`${provider}-callback`}><T s={"Status callback URL"} /></Label>
           <Input
             id={`${provider}-callback`}
             value={callback}
@@ -339,15 +338,15 @@ function ConnectionCard({
             placeholder="https://partner.example.com/status"
           />
           <p className="text-xs text-muted-foreground">
-            Rasoi OS posts accepted / rejected / preparing / ready / handed over / cancelled here.
+            <T s={"Rasoi OS posts accepted / rejected / preparing / ready / handed over / cancelled here."} />
           </p>
         </div>
       </div>
 
       <label className="flex items-start justify-between gap-4 text-sm">
         <span>
-          <span className="font-medium text-foreground">Auto-accept {label} orders</span>
-          <span className="block text-muted-foreground">Send them straight to the kitchen without the accept step.</span>
+          <span className="font-medium text-foreground"><T s={"Auto-accept"} />{" "}{label} orders</span>
+          <span className="block text-muted-foreground"><T s={"Send them straight to the kitchen without the accept step."} /></span>
         </span>
         <Switch
           checked={connection.autoAccept}
@@ -359,7 +358,7 @@ function ConnectionCard({
 
       <div className="flex flex-wrap gap-2">
         <Button onClick={save} disabled={actions.update.isPending}>
-          Save
+          <T s={"Save"} />
         </Button>
         <Button
           variant="outline"
@@ -372,11 +371,11 @@ function ConnectionCard({
           disabled={actions.test.isPending}
         >
           <Send className="size-4" data-icon="inline-start" />
-          Send test order
+          <T s={"Send test order"} />
         </Button>
         <Button variant="outline" onClick={() => setShowMappings((v) => !v)}>
           <Link2 className="size-4" data-icon="inline-start" />
-          Item mapping ({connection.mappings})
+          <T s={"Item mapping ("} />{connection.mappings})
         </Button>
         <Button
           variant="ghost"
@@ -389,7 +388,7 @@ function ConnectionCard({
           }
         >
           <KeyRound className="size-4" data-icon="inline-start" />
-          New secret
+          <T s={"New secret"} />
         </Button>
         <Button
           variant="ghost"
@@ -399,7 +398,7 @@ function ConnectionCard({
             actions.remove.mutate(connection.id, { onError: (e) => toast.error(errMsg(e)) })
           }
         >
-          Disconnect
+          <T s={"Disconnect"} />
         </Button>
       </div>
 
@@ -416,15 +415,15 @@ export default function AggregatorsPage() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-[32px]">Settings</h1>
-        <p className="text-sm text-muted-foreground">Restaurant, branch, and staff configuration</p>
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-[32px]"><T s={"Settings"} /></h1>
+        <p className="text-sm text-muted-foreground"><T s={"Restaurant, branch, and staff configuration"} /></p>
       </div>
       <SettingsTabs />
 
       <div>
-        <h2 className="text-lg font-semibold text-foreground">Zomato &amp; Swiggy</h2>
+        <h2 className="text-lg font-semibold text-foreground"><T s={"Zomato & Swiggy"} /></h2>
         <p className="text-sm text-muted-foreground">
-          Marketplace orders for this branch land in Orders and on the kitchen display, tagged with where they came from.
+          <T s={"Marketplace orders for this branch land in Orders and on the kitchen display, tagged with where they came from."} />
         </p>
       </div>
 
@@ -444,7 +443,7 @@ export default function AggregatorsPage() {
 
       {data && data.orders.length > 0 && (
         <Card className="flex flex-col gap-3 p-5 sm:p-6">
-          <h2 className="text-lg font-semibold text-foreground">Recent marketplace orders</h2>
+          <h2 className="text-lg font-semibold text-foreground"><T s={"Recent marketplace orders"} /></h2>
           <ul className="divide-y divide-border text-sm">
             {data.orders.map((o) => (
               <li key={o.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
@@ -452,7 +451,7 @@ export default function AggregatorsPage() {
                   <div className="flex flex-wrap items-center gap-2">
                     <AggregatorBadge aggregator={o.connection.provider} />
                     <span className="font-medium text-foreground">#{o.externalOrderId}</span>
-                    {o.order && <span className="text-muted-foreground">→ Rasoi OS #{o.order.orderNumber}</span>}
+                    {o.order && <span className="text-muted-foreground"><T s={"→ Rasoi OS #"} />{o.order.orderNumber}</span>}
                   </div>
                   <p className="mt-1 text-xs break-words text-muted-foreground">
                     {formatDate(o.createdAt)}
@@ -475,11 +474,11 @@ export default function AggregatorsPage() {
                     }
                   >
                     <RotateCcw className="size-3.5" data-icon="inline-start" />
-                    Retry
+                    <T s={"Retry"} />
                   </Button>
                 ) : (
                   <Badge variant="secondary" className="self-start sm:self-auto">
-                    Received
+                    <T s={"Received"} />
                   </Badge>
                 )}
               </li>

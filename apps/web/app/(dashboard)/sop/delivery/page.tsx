@@ -1,5 +1,7 @@
 "use client";
 
+import { T, tr } from "@/lib/i18n/context";
+
 import { Pencil, Plus, Sparkles, Trash2 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
@@ -86,15 +88,15 @@ function Delivery() {
         title={{ en: "Delivery & Online", hi: "डिलीवरी और ऑनलाइन", gu: "ડિલિવરી અને ઓનલાઇન", mr: "वितरण आणि ऑनलाइन" }}
         sub={{ en: "Pick a channel, then a topic", hi: "चैनल चुनें, फिर टॉपिक", gu: "એક ચેનલ પસંદ કરો, પછી એક વિષય", mr: "एक चॅनेल निवडा, नंतर एक विषय" }}
         icon="delivery"
-        actions={manager ? <><Button size="sm" className={cn("gap-1.5", BRAND)} onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> New playbook</Button>{can("tools.import") && <ExcelButton scope="delivery" />}</> : undefined}
+        actions={manager ? <><Button size="sm" className={cn("gap-1.5", BRAND)} onClick={() => setEditing("new")}><Plus className="h-4 w-4" />{" "}<T s={"New playbook"} /></Button>{can("tools.import") && <ExcelButton scope="delivery" />}</> : undefined}
       />
       {isLoading ? (
         <Skeleton className="h-48 rounded-xl" />
       ) : list.length === 0 ? (
-        <EmptyState title="No delivery playbooks yet" sub={manager ? "Add the starter playbooks: your delivery standard with a vehicle chart, Zomato and Swiggy." : undefined}>
+        <EmptyState title={tr("No delivery playbooks yet")} sub={manager ? "Add the starter playbooks: your delivery standard with a vehicle chart, Zomato and Swiggy." : undefined}>
           {manager && (
             <Button className={cn("gap-1.5", BRAND)} disabled={importPlaybooks.isPending} onClick={() => importPlaybooks.mutate(undefined, { onSuccess: (r) => toast.success(`Added ${r.added} playbooks`), onError: (e) => toast.error(errMsg(e)) })}>
-              <Sparkles className="h-4 w-4" /> Add starter playbooks
+              <Sparkles className="h-4 w-4" />{" "}<T s={"Add starter playbooks"} />
             </Button>
           )}
         </EmptyState>
@@ -114,8 +116,8 @@ function Delivery() {
                 <h2 className="text-lg font-bold"><Bi t={current.title} subClassName="text-xs" /></h2>
                 {(can("delivery.edit") || can("delivery.delete")) && (
                   <div className="flex gap-2">
-                    {can("delivery.edit") && <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setEditing(current)}><Pencil className="h-4 w-4" /> Edit</Button>}
-                    {can("delivery.delete") && <Button size="sm" variant="outline" className="border-[#C9524F] text-[#C9524F]" aria-label="Delete playbook" onClick={() => confirm(`Delete "${main(current.title)}"?`) && deletePlaybook.mutate(current.id, { onSuccess: () => go("") })}><Trash2 className="h-4 w-4" /></Button>}
+                    {can("delivery.edit") && <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setEditing(current)}><Pencil className="h-4 w-4" />{" "}<T s={"Edit"} /></Button>}
+                    {can("delivery.delete") && <Button size="sm" variant="outline" className="border-[#C9524F] text-[#C9524F]" aria-label={tr("Delete playbook")} onClick={() => confirm(`Delete "${main(current.title)}"?`) && deletePlaybook.mutate(current.id, { onSuccess: () => go("") })}><Trash2 className="h-4 w-4" /></Button>}
                   </div>
                 )}
               </div>

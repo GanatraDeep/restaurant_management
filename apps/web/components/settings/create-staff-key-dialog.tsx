@@ -1,5 +1,7 @@
 "use client";
 
+import { T } from "@/lib/i18n/context";
+
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -35,11 +37,11 @@ export function CreateStaffKeyDialog({
       <DialogContent className="sm:max-w-md">
         <form onSubmit={onSubmit} className="flex flex-col gap-4">
           <DialogHeader>
-            <DialogTitle>New personal API key</DialogTitle>
+            <DialogTitle><T s={"New personal API key"} /></DialogTitle>
           </DialogHeader>
 
           <div className="flex flex-col gap-2">
-            <Label htmlFor="sk-name">Name</Label>
+            <Label htmlFor="sk-name"><T s={"Name"} /></Label>
             <Input
               id="sk-name"
               value={name}
@@ -49,14 +51,13 @@ export function CreateStaffKeyDialog({
               autoFocus
             />
             <p className="text-xs text-muted-foreground">
-              This key lets an AI client (like Claude Desktop) or any script act as you, with your exact
-              permissions — see the MCP connection details below once created.
+              <T s={"This key lets an AI client (like Claude Desktop) or any script act as you, with your exact permissions — see the MCP connection details below once created."} />
             </p>
           </div>
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose} disabled={createKey.isPending}>
-              Cancel
+              <T s={"Cancel"} />
             </Button>
             <Button type="submit" disabled={createKey.isPending}>
               {createKey.isPending ? "Creating…" : "Create key"}

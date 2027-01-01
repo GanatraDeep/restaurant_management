@@ -1,5 +1,7 @@
 "use client";
 
+import { T, tr } from "@/lib/i18n/context";
+
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -40,7 +42,7 @@ export function RestoreBackupDialog({
       { id: backup.id, dto: { confirm: CONFIRM_WORD } },
       {
         onSuccess: () => {
-          toast.success("Restore completed — database and uploads reverted to this backup");
+          toast.success(tr("Restore completed — database and uploads reverted to this backup"));
           onClose();
         },
         onError: (err) =>
@@ -54,28 +56,27 @@ export function RestoreBackupDialog({
       <DialogContent className="sm:max-w-md">
         <form onSubmit={onSubmit} className="flex flex-col gap-4">
           <DialogHeader>
-            <DialogTitle>Restore this backup?</DialogTitle>
+            <DialogTitle><T s={"Restore this backup?"} /></DialogTitle>
           </DialogHeader>
 
           <div className="flex flex-col gap-2 rounded-lg border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
             <p>
-              This overwrites the entire database and uploaded files — for every
-              restaurant on this instance — with the contents of the backup taken{" "}
-              {new Date(backup.createdAt).toLocaleString()}. This cannot be undone.
+              <T s={"This overwrites the entire database and uploaded files — for every restaurant on this instance — with the contents of the backup taken"} />{" "}
+              {new Date(backup.createdAt).toLocaleString()}<T s={". This cannot be undone."} />
             </p>
             <p>
-              Type <code className="rounded bg-background/50 px-1 font-mono">RESTORE</code>{" "}
-              to confirm.
+              <T s={"Type"} />{" "}<code className="rounded bg-background/50 px-1 font-mono"><T s={"RESTORE"} /></code>{" "}
+              <T s={"to confirm."} />
             </p>
           </div>
 
           <div className="flex flex-col gap-2">
-            <Label htmlFor="restore-confirm">Confirmation</Label>
+            <Label htmlFor="restore-confirm"><T s={"Confirmation"} /></Label>
             <Input
               id="restore-confirm"
               value={confirmText}
               onChange={(e) => setConfirmText(e.target.value)}
-              placeholder="RESTORE"
+              placeholder={tr("RESTORE")}
               autoFocus
               autoComplete="off"
             />
@@ -88,7 +89,7 @@ export function RestoreBackupDialog({
               onClick={onClose}
               disabled={restoreBackup.isPending}
             >
-              Cancel
+              <T s={"Cancel"} />
             </Button>
             <Button
               type="submit"

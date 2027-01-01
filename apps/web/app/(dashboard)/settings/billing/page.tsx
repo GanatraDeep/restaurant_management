@@ -1,5 +1,7 @@
 "use client";
 
+import { T } from "@/lib/i18n/context";
+
 import { CreditCard } from "lucide-react";
 import { PlanPicker } from "@/components/billing/plan-picker";
 import { SettingsTabs } from "@/components/settings/settings-tabs";
@@ -17,8 +19,8 @@ export default function BillingPage() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-[32px]">Settings</h1>
-        <p className="text-sm text-muted-foreground">Restaurant, branch, and staff configuration</p>
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground sm:text-[32px]"><T s={"Settings"} /></h1>
+        <p className="text-sm text-muted-foreground"><T s={"Restaurant, branch, and staff configuration"} /></p>
       </div>
       <SettingsTabs />
 
@@ -28,7 +30,7 @@ export default function BillingPage() {
             <CreditCard className="size-5" />
           </div>
           <div className="min-w-0 flex-1">
-            <h2 className="text-lg font-semibold text-foreground">Your Rasoi OS plan</h2>
+            <h2 className="text-lg font-semibold text-foreground"><T s={"Your Rasoi OS plan"} /></h2>
             {isLoading || !status ? (
               <Skeleton className="mt-2 h-5 w-48" />
             ) : (
@@ -41,13 +43,13 @@ export default function BillingPage() {
                     {daysLeft !== null && ` · ${daysLeft} day${daysLeft === 1 ? "" : "s"} left`}
                   </span>
                 ) : status.status === "ACTIVE" ? (
-                  <span>No end date</span>
+                  <span><T s={"No end date"} /></span>
                 ) : null}
               </div>
             )}
             {status && !status.required && (
               <p className="mt-2 text-xs text-muted-foreground">
-                Subscriptions aren&rsquo;t required on this server right now, so every feature stays available.
+                <T s={"Subscriptions aren’t required on this server right now, so every feature stays available."} />
               </p>
             )}
           </div>
@@ -55,19 +57,19 @@ export default function BillingPage() {
       </Card>
 
       <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold text-foreground">Plans</h2>
+        <h2 className="text-lg font-semibold text-foreground"><T s={"Plans"} /></h2>
         <p className="text-sm text-muted-foreground">
-          Paying while a trial or paid period is still running adds the new period on top — you never lose days.
+          <T s={"Paying while a trial or paid period is still running adds the new period on top — you never lose days."} />
         </p>
         <PlanPicker status={status} />
       </section>
 
       <Card className="flex flex-col gap-3 p-5 sm:p-6">
-        <h2 className="text-lg font-semibold text-foreground">Payment history</h2>
+        <h2 className="text-lg font-semibold text-foreground"><T s={"Payment history"} /></h2>
         {!payments ? (
           <Skeleton className="h-16" />
         ) : payments.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No payments yet.</p>
+          <p className="text-sm text-muted-foreground"><T s={"No payments yet."} /></p>
         ) : (
           <ul className="divide-y divide-border text-sm">
             {payments.map((p) => (
@@ -81,7 +83,7 @@ export default function BillingPage() {
                 </div>
                 <div className="text-right">
                   <p className="font-medium tabular-nums text-foreground">{formatPlanPrice(p.amountMinor, p.currency)}</p>
-                  <p className="text-xs text-muted-foreground">Paid {formatDate(p.paidAt)}</p>
+                  <p className="text-xs text-muted-foreground"><T s={"Paid"} />{" "}{formatDate(p.paidAt)}</p>
                 </div>
               </li>
             ))}

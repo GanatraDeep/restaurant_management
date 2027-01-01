@@ -1,5 +1,7 @@
 "use client";
 
+import { T } from "@/lib/i18n/context";
+
 import { FileCode2, FileSpreadsheet, FileUp, Sparkles } from "lucide-react";
 import { useRef, useState } from "react";
 import { toast } from "sonner";
@@ -58,8 +60,8 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><FileUp className="h-5 w-5 text-[#AD4670]" /> Import your kitchen</DialogTitle>
-          <DialogDescription>Fill Excel templates, or move a whole kitchen over from a file.</DialogDescription>
+          <DialogTitle className="flex items-center gap-2"><FileUp className="h-5 w-5 text-[#AD4670]" />{" "}<T s={"Import your kitchen"} /></DialogTitle>
+          <DialogDescription><T s={"Fill Excel templates, or move a whole kitchen over from a file."} /></DialogDescription>
         </DialogHeader>
         <button
           type="button"
@@ -68,17 +70,16 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
         >
           <FileSpreadsheet className="mt-0.5 h-6 w-6 shrink-0 text-[#1D6F42] dark:text-[#93dbad]" />
           <span>
-            <span className="block font-bold text-[#1D6F42] dark:text-[#93dbad]">Excel templates (recommended)</span>
+            <span className="block font-bold text-[#1D6F42] dark:text-[#93dbad]"><T s={"Excel templates (recommended)"} /></span>
             <span className="block text-sm text-muted-foreground">
-              Dishes, ingredients, steps, cleaning / storage / hygiene / party pages, delivery, checklists, AMC and vendors — one sheet each.
-              Every screen also has its own Excel button.
+              <T s={"Dishes, ingredients, steps, cleaning / storage / hygiene / party pages, delivery, checklists, AMC and vendors — one sheet each. Every screen also has its own Excel button."} />
             </span>
           </span>
         </button>
         <div className="flex flex-col gap-2 rounded-xl border border-border p-3">
-          <p className="flex items-center gap-2 text-sm font-semibold"><FileCode2 className="h-4 w-4 text-muted-foreground" /> Rasoi OS bundle (.json) or Kitchen SOP app (.html)</p>
+          <p className="flex items-center gap-2 text-sm font-semibold"><FileCode2 className="h-4 w-4 text-muted-foreground" />{" "}<T s={"Rasoi OS bundle (.json) or Kitchen SOP app (.html)"} /></p>
           <p className="text-xs text-muted-foreground">
-            Dishes come with their photos, Jain versions, accompaniments and packaging. Anything already here (same name) is skipped, so it is safe to run again.
+            <T s={"Dishes come with their photos, Jain versions, accompaniments and packaging. Anything already here (same name) is skipped, so it is safe to run again."} />
           </p>
           <input ref={ref} type="file" accept=".json,.html,.htm,application/json,text/html" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
           <Button variant="outline" className="gap-2" disabled={importFile.isPending} onClick={() => ref.current?.click()}>
@@ -90,7 +91,7 @@ export function ImportDialog({ open, onClose }: { open: boolean; onClose: () => 
             {rows.filter(([, n]) => n > 0).map(([k, n]) => (
               <div key={k} className="flex justify-between gap-3"><span className="text-muted-foreground">{k}</span><b>{n}</b></div>
             ))}
-            {result.skipped > 0 && <p className="text-xs text-muted-foreground">{result.skipped} dishes were already here and were skipped.</p>}
+            {result.skipped > 0 && <p className="text-xs text-muted-foreground">{result.skipped}{" "}<T s={"dishes were already here and were skipped."} /></p>}
             {result.errors.length > 0 && (
               <ul className="mt-1 list-disc pl-4 text-xs text-destructive">
                 {result.errors.slice(0, 8).map((e) => <li key={e}>{e}</li>)}
@@ -136,17 +137,16 @@ export function SetupCard({ onImport }: { onImport: () => void }) {
   return (
     <div className="flex flex-col gap-3 rounded-2xl border border-[#E9D8AE] bg-[#FBF3E3] p-4 dark:border-[#5a4517] dark:bg-[#2b2210]">
       <div>
-        <p className="font-bold text-[#6B4E12] dark:text-[#f2cd7a]">Set up your kitchen</p>
+        <p className="font-bold text-[#6B4E12] dark:text-[#f2cd7a]"><T s={"Set up your kitchen"} /></p>
         <p className="text-sm text-[#8A6D1E] dark:text-[#e3c47f]">
-          Start from the starter library (sections, cleaning &amp; hygiene pages, delivery playbooks, daily checklists, AMC list),
-          or bring in your own kitchen with the Excel templates.
+          <T s={"Start from the starter library (sections, cleaning & hygiene pages, delivery playbooks, daily checklists, AMC list), or bring in your own kitchen with the Excel templates."} />
         </p>
       </div>
       <div className="flex flex-wrap gap-2">
         <Button className="gap-1.5 bg-[#AD4670] text-white hover:bg-[#C25F87]" disabled={starter.busy} onClick={() => void starter.run()}>
           <Sparkles className="h-4 w-4" /> {starter.busy ? "Adding…" : "Add the starter library"}
         </Button>
-        <Button variant="outline" className="gap-1.5" onClick={onImport}><FileSpreadsheet className="h-4 w-4" /> Import (Excel or file)</Button>
+        <Button variant="outline" className="gap-1.5" onClick={onImport}><FileSpreadsheet className="h-4 w-4" />{" "}<T s={"Import (Excel or file)"} /></Button>
       </div>
     </div>
   );

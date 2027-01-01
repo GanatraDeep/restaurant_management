@@ -1,5 +1,7 @@
 "use client";
 
+import { T, tr } from "@/lib/i18n/context";
+
 import { Download, MonitorDown, Smartphone } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { useCurrentUser } from "@/hooks/use-auth";
@@ -23,24 +25,24 @@ export function AppsCard() {
   return (
     <Card className="flex flex-col gap-4 p-6">
       <div>
-        <h2 className="text-[18px] font-medium text-foreground">Apps</h2>
+        <h2 className="text-[18px] font-medium text-foreground"><T s={"Apps"} /></h2>
         <p className="text-sm text-muted-foreground">
-          Install Rasoi OS on your restaurant&rsquo;s devices. Only you (the owner) see these downloads.
+          <T s={"Install Rasoi OS on your restaurant’s devices. Only you (the owner) see these downloads."} />
         </p>
       </div>
 
       <div className="grid gap-3 md:grid-cols-3">
         <AppTile
           icon={<Smartphone className="h-5 w-5" />}
-          title="Android"
+          title={tr("Android")}
           body="Phones and tablets. After downloading, open the file and allow installing from this source if Android asks."
         >
           {data.androidApkUrl ? (
             <a href={data.androidApkUrl} target="_blank" rel="noopener noreferrer" className={linkButton}>
-              <Download className="h-4 w-4" /> Download APK
+              <Download className="h-4 w-4" />{" "}<T s={"Download APK"} />
             </a>
           ) : (
-            <p className="text-xs text-muted-foreground">Not available yet.</p>
+            <p className="text-xs text-muted-foreground"><T s={"Not available yet."} /></p>
           )}
         </AppTile>
 
@@ -51,10 +53,10 @@ export function AppsCard() {
         >
           {data.desktopAppUrl ? (
             <a href={data.desktopAppUrl} target="_blank" rel="noopener noreferrer" className={linkButton}>
-              <Download className="h-4 w-4" /> Download for Windows
+              <Download className="h-4 w-4" />{" "}<T s={"Download for Windows"} />
             </a>
           ) : (
-            <p className="text-xs text-muted-foreground">Coming soon.</p>
+            <p className="text-xs text-muted-foreground"><T s={"Coming soon."} /></p>
           )}
         </AppTile>
 
@@ -64,9 +66,9 @@ export function AppsCard() {
           body="No download needed — use the website in Safari:"
         >
           <ol className="list-decimal space-y-0.5 pl-4 text-xs text-muted-foreground">
-            <li>Open this site in Safari and sign in.</li>
-            <li>Tap the Share button.</li>
-            <li>Choose &ldquo;Add to Home Screen&rdquo;.</li>
+            <li><T s={"Open this site in Safari and sign in."} /></li>
+            <li><T s={"Tap the Share button."} /></li>
+            <li><T s={"Choose &ldquo;Add to Home Screen&rdquo;."} /></li>
           </ol>
         </AppTile>
       </div>

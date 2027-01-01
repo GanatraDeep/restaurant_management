@@ -1,5 +1,7 @@
 "use client";
 
+import { T, tr } from "@/lib/i18n/context";
+
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { SettingsTabs } from "@/components/settings/settings-tabs";
@@ -46,16 +48,14 @@ function SettingsForm({ branchId, s }: { branchId: string; s: VerifactuSettings 
   return (
     <Card className="flex max-w-3xl flex-col gap-5 p-6">
       <div>
-        <h2 className="text-lg font-semibold text-foreground">Spain VERI*FACTU</h2>
+        <h2 className="text-lg font-semibold text-foreground"><T s={"Spain VERI*FACTU"} /></h2>
         <p className="text-sm text-muted-foreground">
-          Every paid sale becomes a simplified invoice in a tamper-evident chain with a QR code on the receipt, and is reported to the
-          Spanish tax agency (AEAT).
+          <T s={"Every paid sale becomes a simplified invoice in a tamper-evident chain with a QR code on the receipt, and is reported to the Spanish tax agency (AEAT)."} />
         </p>
       </div>
 
       <div role="note" className="rounded-xl border border-border bg-muted/40 p-4 text-sm">
-        <strong>Implemented, not certified.</strong> Rasoi OS has not been run against the live AEAT portal and NODEDR has not issued
-        its Declaración Responsable. Test with AEAT&rsquo;s pre-production portal and ask your gestor before relying on it.
+        <strong><T s={"Implemented, not certified."} /></strong>{" "}<T s={"Rasoi OS has not been run against the live AEAT portal and NODEDR has not issued its Declaración Responsable. Test with AEAT’s pre-production portal and ask your gestor before relying on it."} />
       </div>
 
       {s.problems.length > 0 && (
@@ -68,31 +68,31 @@ function SettingsForm({ branchId, s }: { branchId: string; s: VerifactuSettings 
 
       <div className="flex items-center justify-between gap-4">
         <div>
-          <Label htmlFor="vf-enabled">Issue VERI*FACTU invoices at this branch</Label>
-          <p className="text-xs text-muted-foreground">Once on, a sale cannot be paid without its record.</p>
+          <Label htmlFor="vf-enabled"><T s={"Issue VERI*FACTU invoices at this branch"} /></Label>
+          <p className="text-xs text-muted-foreground"><T s={"Once on, a sale cannot be paid without its record."} /></p>
         </div>
         <Switch id="vf-enabled" checked={enabled} onCheckedChange={setEnabled} />
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="vf-env">Environment</Label>
+          <Label htmlFor="vf-env"><T s={"Environment"} /></Label>
           <select
             id="vf-env"
             className="h-9 rounded-lg border border-input bg-background px-3 text-sm"
             value={environment}
             onChange={(e) => setEnvironment(e.target.value as VerifactuEnvironment)}
           >
-            <option value="TEST">Test (AEAT pre-production)</option>
-            <option value="PRODUCTION">Production</option>
+            <option value="TEST">{tr("Test (AEAT pre-production)")}</option>
+            <option value="PRODUCTION">{tr("Production")}</option>
           </select>
-          <p className="text-xs text-muted-foreground">Test and production keep separate chains.</p>
+          <p className="text-xs text-muted-foreground"><T s={"Test and production keep separate chains."} /></p>
         </div>
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="vf-series">Invoice series</Label>
+          <Label htmlFor="vf-series"><T s={"Invoice series"} /></Label>
           <Input id="vf-series" value={series} maxLength={12} disabled={hasRecords} onChange={(e) => setSeries(e.target.value)} />
           <p className="text-xs text-muted-foreground">
-            Next number: {s.seriesPrefix}-{String(s.nextNumber).padStart(6, "0")}
+            <T s={"Next number:"} />{" "}{s.seriesPrefix}-{String(s.nextNumber).padStart(6, "0")}
           </p>
         </div>
       </div>
@@ -103,11 +103,11 @@ function SettingsForm({ branchId, s }: { branchId: string; s: VerifactuSettings 
           onClick={() =>
             save.mutate(
               { enabled, environment, seriesPrefix: series },
-              { onSuccess: () => toast.success("Saved"), onError: (e) => toast.error(errMsg(e)) },
+              { onSuccess: () => toast.success(tr("Saved")), onError: (e) => toast.error(errMsg(e)) },
             )
           }
         >
-          Save
+          <T s={"Save"} />
         </Button>
       </div>
 
@@ -115,26 +115,26 @@ function SettingsForm({ branchId, s }: { branchId: string; s: VerifactuSettings 
 
       <div className="flex flex-col gap-3">
         <div>
-          <h3 className="font-medium text-foreground">Digital certificate</h3>
+          <h3 className="font-medium text-foreground"><T s={"Digital certificate"} /></h3>
           <p className="text-sm text-muted-foreground">
-            The company&rsquo;s electronic certificate (.p12 or .pfx) is needed to report to AEAT. It is stored encrypted.
+            <T s={"The company’s electronic certificate (.p12 or .pfx) is needed to report to AEAT. It is stored encrypted."} />
           </p>
         </div>
         {s.hasCertificate ? (
           <p className="text-sm">
-            Loaded: <span className="font-mono text-xs">{s.certSubject}</span>
-            {s.certExpiresAt && <> · expires {new Date(s.certExpiresAt).toLocaleDateString()}</>}
+            <T s={"Loaded:"} />{" "}<span className="font-mono text-xs">{s.certSubject}</span>
+            {s.certExpiresAt && <>{" "}<T s={"· expires"} />{" "}{new Date(s.certExpiresAt).toLocaleDateString()}</>}
           </p>
         ) : (
-          <p className="text-sm text-muted-foreground">None uploaded yet. Records queue until one is.</p>
+          <p className="text-sm text-muted-foreground"><T s={"None uploaded yet. Records queue until one is."} /></p>
         )}
         <div className="grid gap-3 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="vf-cert">Certificate file</Label>
+            <Label htmlFor="vf-cert"><T s={"Certificate file"} /></Label>
             <input id="vf-cert" ref={file} type="file" accept=".p12,.pfx" className="text-sm" />
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="vf-pass">Certificate password</Label>
+            <Label htmlFor="vf-pass"><T s={"Certificate password"} /></Label>
             <Input id="vf-pass" type="password" autoComplete="off" value={password} onChange={(e) => setPassword(e.target.value)} />
           </div>
           <Button
@@ -142,21 +142,21 @@ function SettingsForm({ branchId, s }: { branchId: string; s: VerifactuSettings 
             disabled={certificate.isPending}
             onClick={() => {
               const f = file.current?.files?.[0];
-              if (!f) return toast.error("Choose the certificate file first");
+              if (!f) return toast.error(tr("Choose the certificate file first"));
               certificate.mutate(
                 { file: f, password },
                 {
                   onSuccess: () => {
                     setPassword("");
                     if (file.current) file.current.value = "";
-                    toast.success("Certificate saved");
+                    toast.success(tr("Certificate saved"));
                   },
                   onError: (e) => toast.error(errMsg(e)),
                 },
               );
             }}
           >
-            Upload
+            <T s={"Upload"} />
           </Button>
         </div>
       </div>
@@ -173,7 +173,7 @@ function Records({ branchId, s }: { branchId: string; s: VerifactuSettings }) {
     <Card className="flex flex-col gap-4 p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold text-foreground">Invoice records</h2>
+          <h2 className="text-lg font-semibold text-foreground"><T s={"Invoice records"} /></h2>
           <p className="text-sm text-muted-foreground">
             {Object.entries(s.counts)
               .map(([k, n]) => `${n} ${STATUS_LABEL[k as VerifactuRecordRow["status"]]?.toLowerCase() ?? k}`)
@@ -197,7 +197,7 @@ function Records({ branchId, s }: { branchId: string; s: VerifactuSettings }) {
               })
             }
           >
-            Check chain
+            <T s={"Check chain"} />
           </Button>
           <Button
             variant="outline"
@@ -210,10 +210,10 @@ function Records({ branchId, s }: { branchId: string; s: VerifactuSettings }) {
               })
             }
           >
-            Send now
+            <T s={"Send now"} />
           </Button>
           <Button variant="outline" size="sm" nativeButton={false} render={<a href={`/api/v1/verifactu/export.xml?branchId=${encodeURIComponent(branchId)}`} />}>
-            Export XML
+            <T s={"Export XML"} />
           </Button>
         </div>
       </div>
@@ -225,16 +225,16 @@ function Records({ branchId, s }: { branchId: string; s: VerifactuSettings }) {
       {isLoading ? (
         <Skeleton className="h-24" />
       ) : !data || data.items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Records appear here as sales are paid.</p>
+        <p className="text-sm text-muted-foreground"><T s={"Records appear here as sales are paid."} /></p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="text-xs text-muted-foreground">
               <tr>
-                <th className="py-2 pr-4">Invoice</th>
-                <th className="py-2 pr-4">Date</th>
-                <th className="py-2 pr-4 text-right">Total</th>
-                <th className="py-2 pr-4">Status</th>
+                <th className="py-2 pr-4"><T s={"Invoice"} /></th>
+                <th className="py-2 pr-4"><T s={"Date"} /></th>
+                <th className="py-2 pr-4 text-right"><T s={"Total"} /></th>
+                <th className="py-2 pr-4"><T s={"Status"} /></th>
               </tr>
             </thead>
             <tbody>
@@ -267,13 +267,13 @@ export default function VerifactuPage() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-[32px] font-semibold tracking-tight text-foreground">Settings</h1>
-        <p className="text-sm text-muted-foreground">Restaurant, branch, and staff configuration</p>
+        <h1 className="text-[32px] font-semibold tracking-tight text-foreground"><T s={"Settings"} /></h1>
+        <p className="text-sm text-muted-foreground"><T s={"Restaurant, branch, and staff configuration"} /></p>
       </div>
       <SettingsTabs />
       {country && country !== "ES" ? (
         <Card className="max-w-3xl p-6 text-sm">
-          VERI*FACTU applies only to branches in Spain. Set this branch&rsquo;s country to Spain (and its tax regime to Spain &ndash; IVA) under General to use it.
+          <T s={"VERI*FACTU applies only to branches in Spain. Set this branch’s country to Spain (and its tax regime to Spain – IVA) under General to use it."} />
         </Card>
       ) : isLoading || !data || !branchId ? (
         <Skeleton className="h-72 max-w-3xl rounded-xl" />

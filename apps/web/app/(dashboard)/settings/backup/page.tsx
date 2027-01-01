@@ -1,5 +1,7 @@
 "use client";
 
+import { T, tr } from "@/lib/i18n/context";
+
 import { useState } from "react";
 import { toast } from "sonner";
 import { RestoreBackupDialog } from "@/components/settings/restore-backup-dialog";
@@ -105,7 +107,7 @@ export default function BackupPage() {
       },
       {
         onSuccess: () => {
-          toast.success("Backup connection saved");
+          toast.success(tr("Backup connection saved"));
           setShowConfigForm(false);
         },
         onError: (err) =>
@@ -117,11 +119,11 @@ export default function BackupPage() {
   };
 
   const onDisconnect = () => {
-    if (!confirm("Disconnect S3 backups? Scheduled backups will stop until reconnected.")) {
+    if (!confirm(tr("Disconnect S3 backups? Scheduled backups will stop until reconnected."))) {
       return;
     }
     clearConfig.mutate(undefined, {
-      onSuccess: () => toast.success("Backup connection removed"),
+      onSuccess: () => toast.success(tr("Backup connection removed")),
       onError: (err) =>
         toast.error(err instanceof ApiError ? err.message : "Could not disconnect"),
     });
@@ -129,7 +131,7 @@ export default function BackupPage() {
 
   const onTrigger = () => {
     triggerBackup.mutate(undefined, {
-      onSuccess: () => toast.success("Backup started"),
+      onSuccess: () => toast.success(tr("Backup started")),
       onError: (err) =>
         toast.error(err instanceof ApiError ? err.message : "Could not start backup"),
     });
@@ -138,8 +140,8 @@ export default function BackupPage() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-[32px] font-semibold tracking-tight text-foreground">Settings</h1>
-        <p className="text-sm text-muted-foreground">Restaurant, branch, and staff configuration</p>
+        <h1 className="text-[32px] font-semibold tracking-tight text-foreground"><T s={"Settings"} /></h1>
+        <p className="text-sm text-muted-foreground"><T s={"Restaurant, branch, and staff configuration"} /></p>
       </div>
 
       <SettingsTabs />
@@ -147,24 +149,21 @@ export default function BackupPage() {
       <Card className="flex flex-col gap-3 p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 className="text-[18px] font-medium text-foreground">Download a backup</h2>
+            <h2 className="text-[18px] font-medium text-foreground"><T s={"Download a backup"} /></h2>
             <p className="text-sm text-muted-foreground">
-              Save a complete copy of the database and uploaded files (menu photos, logos) to
-              this computer as a .zip. No cloud bucket needed — keep it on a USB drive or
-              private cloud folder. Contains customer and sales data, so store it safely.
+              <T s={"Save a complete copy of the database and uploaded files (menu photos, logos) to this computer as a .zip. No cloud bucket needed — keep it on a USB drive or private cloud folder. Contains customer and sales data, so store it safely."} />
             </p>
           </div>
-          <Button nativeButton={false} render={<a href={LOCAL_BACKUP_URL} download />}>Download backup now</Button>
+          <Button nativeButton={false} render={<a href={LOCAL_BACKUP_URL} download />}><T s={"Download backup now"} /></Button>
         </div>
       </Card>
 
       <Card className="flex flex-col gap-4 p-6">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 className="text-[18px] font-medium text-foreground">Backup &amp; restore</h2>
+            <h2 className="text-[18px] font-medium text-foreground"><T s={"Backup & restore"} /></h2>
             <p className="text-sm text-muted-foreground">
-              Full database and uploaded-file backups to any S3-compatible bucket. This is
-              instance-wide — it covers every restaurant hosted on this server, not just yours.
+              <T s={"Full database and uploaded-file backups to any S3-compatible bucket. This is instance-wide — it covers every restaurant hosted on this server, not just yours."} />
             </p>
           </div>
           {status ? (
@@ -179,12 +178,11 @@ export default function BackupPage() {
         ) : !status?.configured || showConfigForm ? (
           <form onSubmit={onSaveConfig} className="flex flex-col gap-4">
             <p className="text-sm text-muted-foreground">
-              Connect any S3-compatible bucket (AWS S3, MinIO, RustFS, R2, …) to enable
-              automatic backups. Runs on its own schedule from here on.
+              <T s={"Connect any S3-compatible bucket (AWS S3, MinIO, RustFS, R2, …) to enable automatic backups. Runs on its own schedule from here on."} />
             </p>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div className="flex flex-col gap-2">
-                <Label htmlFor="b-endpoint">Endpoint URL</Label>
+                <Label htmlFor="b-endpoint"><T s={"Endpoint URL"} /></Label>
                 <Input
                   id="b-endpoint"
                   placeholder="https://s3.example.com"
@@ -194,7 +192,7 @@ export default function BackupPage() {
                 />
               </div>
               <div className="flex flex-col gap-2">
-                <Label htmlFor="b-bucket">Bucket</Label>
+                <Label htmlFor="b-bucket"><T s={"Bucket"} /></Label>
                 <Input
                   id="b-bucket"
                   value={configForm.bucket}
@@ -203,7 +201,7 @@ export default function BackupPage() {
                 />
               </div>
               <div className="flex flex-col gap-2">
-                <Label htmlFor="b-key">Access key ID</Label>
+                <Label htmlFor="b-key"><T s={"Access key ID"} /></Label>
                 <Input
                   id="b-key"
                   value={configForm.accessKeyId}
@@ -212,7 +210,7 @@ export default function BackupPage() {
                 />
               </div>
               <div className="flex flex-col gap-2">
-                <Label htmlFor="b-secret">Secret access key</Label>
+                <Label htmlFor="b-secret"><T s={"Secret access key"} /></Label>
                 <Input
                   id="b-secret"
                   type="password"
@@ -224,7 +222,7 @@ export default function BackupPage() {
                 />
               </div>
               <div className="flex flex-col gap-2">
-                <Label htmlFor="b-region">Region</Label>
+                <Label htmlFor="b-region"><T s={"Region"} /></Label>
                 <Input
                   id="b-region"
                   placeholder="auto"
@@ -234,7 +232,7 @@ export default function BackupPage() {
               </div>
               <div className="flex gap-4">
                 <div className="flex flex-1 flex-col gap-2">
-                  <Label htmlFor="b-interval">Backup every (days)</Label>
+                  <Label htmlFor="b-interval"><T s={"Backup every (days)"} /></Label>
                   <Input
                     id="b-interval"
                     type="number"
@@ -247,7 +245,7 @@ export default function BackupPage() {
                   />
                 </div>
                 <div className="flex flex-1 flex-col gap-2">
-                  <Label htmlFor="b-retain">Keep last (backups)</Label>
+                  <Label htmlFor="b-retain"><T s={"Keep last (backups)"} /></Label>
                   <Input
                     id="b-retain"
                     type="number"
@@ -271,7 +269,7 @@ export default function BackupPage() {
                   variant="ghost"
                   onClick={() => setShowConfigForm(false)}
                 >
-                  Cancel
+                  <T s={"Cancel"} />
                 </Button>
               ) : null}
             </div>
@@ -285,7 +283,7 @@ export default function BackupPage() {
                   <span className="text-muted-foreground">at {status.endpoint}</span>
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  Key {status.accessKeyIdMasked} ·{" "}
+                  <T s={"Key"} />{" "}{status.accessKeyIdMasked} ·{" "}
                   {status.source === "environment"
                     ? "configured via environment variables"
                     : "configured here"}
@@ -293,7 +291,7 @@ export default function BackupPage() {
               </div>
               <div className="flex gap-2">
                 <Button size="sm" variant="outline" onClick={openConfigForm}>
-                  Change
+                  <T s={"Change"} />
                 </Button>
                 {status.source === "database" ? (
                   <Button
@@ -302,17 +300,17 @@ export default function BackupPage() {
                     disabled={clearConfig.isPending}
                     onClick={onDisconnect}
                   >
-                    Disconnect
+                    <T s={"Disconnect"} />
                   </Button>
                 ) : null}
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
-              <Stat label="Runs every" value={`${status.intervalDays} days`} />
-              <Stat label="Keeps" value={`${status.retainCount} backups`} />
+              <Stat label={tr("Runs every")} value={`${status.intervalDays} days`} />
+              <Stat label={tr("Keeps")} value={`${status.retainCount} backups`} />
               <Stat
-                label="Last backup"
+                label={tr("Last backup")}
                 value={
                   status.lastBackup
                     ? new Date(status.lastBackup.createdAt).toLocaleString()
@@ -320,7 +318,7 @@ export default function BackupPage() {
                 }
               />
               <Stat
-                label="Next scheduled"
+                label={tr("Next scheduled")}
                 value={
                   status.nextScheduledAt
                     ? new Date(status.nextScheduledAt).toLocaleString()
@@ -339,7 +337,7 @@ export default function BackupPage() {
       </Card>
 
       <Card className="flex flex-col gap-4 p-6">
-        <h2 className="text-[18px] font-medium text-foreground">History</h2>
+        <h2 className="text-[18px] font-medium text-foreground"><T s={"History"} /></h2>
 
         {backupsLoading ? (
           <div className="flex flex-col gap-2">
@@ -351,10 +349,10 @@ export default function BackupPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Started</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Size</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
+                <TableHead><T s={"Started"} /></TableHead>
+                <TableHead><T s={"Status"} /></TableHead>
+                <TableHead><T s={"Size"} /></TableHead>
+                <TableHead className="text-right"><T s={"Actions"} /></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -385,11 +383,11 @@ export default function BackupPage() {
                           variant="ghost"
                           nativeButton={false} render={<a href={backupDownloadUrl(b.id)} />}
                         >
-                          Download
+                          <T s={"Download"} />
                         </Button>
                       ) : (
                         <Button size="sm" variant="ghost" disabled>
-                          Download
+                          <T s={"Download"} />
                         </Button>
                       )}
                       <Button
@@ -398,7 +396,7 @@ export default function BackupPage() {
                         disabled={b.status !== "VERIFIED"}
                         onClick={() => setRestoreTarget(b)}
                       >
-                        Restore
+                        <T s={"Restore"} />
                       </Button>
                     </div>
                   </TableCell>
@@ -408,9 +406,9 @@ export default function BackupPage() {
           </Table>
         ) : (
           <div className="flex flex-col items-center gap-2 py-16 text-center">
-            <p className="text-sm font-medium text-foreground">No backups yet</p>
+            <p className="text-sm font-medium text-foreground"><T s={"No backups yet"} /></p>
             <p className="text-sm text-muted-foreground">
-              Connect a bucket above and back up now to get started.
+              <T s={"Connect a bucket above and back up now to get started."} />
             </p>
           </div>
         )}

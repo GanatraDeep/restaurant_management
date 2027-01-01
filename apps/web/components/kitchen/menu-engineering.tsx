@@ -1,5 +1,7 @@
 "use client";
 
+import { T, tr } from "@/lib/i18n/context";
+
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -68,12 +70,12 @@ export function MenuEngineering({ data }: { data: CostOverview }) {
   const groups = (["STAR", "PLOWHORSE", "PUZZLE", "DOG"] as MenuClass[]).map((k) => [k, e.dishes.filter((d) => d.klass === k)] as const);
   const needSold = e.skipped.filter((s) => s.reason === "sold").length;
 
-  if (!dishes.length) return <EmptyState title="No dishes yet" />;
+  if (!dishes.length) return <EmptyState title={tr("No dishes yet")} />;
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="text-muted-foreground">Margin after</span>
-        <select aria-label="Channel" className="h-9 rounded-lg border border-input bg-background px-2.5 text-sm" value={channel} onChange={(ev) => setChannel(Number(ev.target.value))}>
+        <span className="text-muted-foreground"><T s={"Margin after"} /></span>
+        <select aria-label={tr("Channel")} className="h-9 rounded-lg border border-input bg-background px-2.5 text-sm" value={channel} onChange={(ev) => setChannel(Number(ev.target.value))}>
           {channels.map((c, i) => <option key={c.name} value={i}>{c.name}{c.commissionPct ? ` (−${c.commissionPct}%)` : ""}</option>)}
         </select>
       </div>
@@ -94,13 +96,13 @@ export function MenuEngineering({ data }: { data: CostOverview }) {
 
       {e.dishes.some((d) => d.margin < 0) && (
         <p className="rounded-lg bg-[#FBE3E1] p-3 text-sm text-[#7a1d1d] dark:bg-[#3a1a1a] dark:text-[#f2a19e]">
-          <b>Losing money on every plate:</b> {e.dishes.filter((d) => d.margin < 0).map((d) => d.name).join(", ")}. Check the rates on the dish page first (a per-kg rate on a per-piece line is the usual cause), then the price.
+          <b><T s={"Losing money on every plate:"} /></b> {e.dishes.filter((d) => d.margin < 0).map((d) => d.name).join(", ")}<T s={". Check the rates on the dish page first (a per-kg rate on a per-piece line is the usual cause), then the price."} />
         </p>
       )}
 
       {needSold > 0 && (
         <p className="rounded-lg bg-[#FBF0DC] p-3 text-sm text-[#6b4a0e] dark:bg-[#3a2e14] dark:text-[#f2cd7a]">
-          Enter <b>sold / month</b> below for {needSold} dish{needSold === 1 ? "" : "es"} — a rough monthly count from your Zomato / Swiggy / POS reports is enough.
+          <T s={"Enter"} />{" "}<b><T s={"sold / month"} /></b>{" "}<T s={"below for"} />{" "}{needSold} dish{needSold === 1 ? "" : "es"}{" "}<T s={"— a rough monthly count from your Zomato / Swiggy / POS reports is enough."} />
         </p>
       )}
 
@@ -126,7 +128,7 @@ export function MenuEngineering({ data }: { data: CostOverview }) {
                   ))}
                 </ul>
               ) : (
-                <p className="text-xs text-muted-foreground">None</p>
+                <p className="text-xs text-muted-foreground"><T s={"None"} /></p>
               )}
             </section>
           ))}
@@ -137,11 +139,11 @@ export function MenuEngineering({ data }: { data: CostOverview }) {
         <table className="w-full min-w-[620px] text-sm">
           <thead className="bg-secondary/50 text-left text-[11px] uppercase tracking-wide text-muted-foreground">
             <tr>
-              <th className="px-3 py-2">Dish</th>
-              <th className="px-3 py-2 text-right">Sold / month</th>
-              <th className="px-3 py-2 text-right">Margin / plate</th>
-              <th className="px-3 py-2 text-right">Margin / month</th>
-              <th className="px-3 py-2">Group</th>
+              <th className="px-3 py-2"><T s={"Dish"} /></th>
+              <th className="px-3 py-2 text-right"><T s={"Sold / month"} /></th>
+              <th className="px-3 py-2 text-right"><T s={"Margin / plate"} /></th>
+              <th className="px-3 py-2 text-right"><T s={"Margin / month"} /></th>
+              <th className="px-3 py-2"><T s={"Group"} /></th>
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -156,7 +158,7 @@ export function MenuEngineering({ data }: { data: CostOverview }) {
                   <td className="px-3 py-2 text-right tabular-nums">{r ? rupee(r.monthly, 0) : "—"}</td>
                   <td className="px-3 py-2">
                     {r ? (
-                      <><span className={cn("rounded-full px-2 py-0.5 text-[11px] font-bold", CLASS_STYLE[r.klass].chip)}>{MENU_CLASS[r.klass].title.replace(/s$/, "")}</span>{r.margin < 0 && <span className="ml-1 rounded-full bg-[#A31515] px-2 py-0.5 text-[11px] font-bold text-white">Loss</span>}</>
+                      <><span className={cn("rounded-full px-2 py-0.5 text-[11px] font-bold", CLASS_STYLE[r.klass].chip)}>{MENU_CLASS[r.klass].title.replace(/s$/, "")}</span>{r.margin < 0 && <span className="ml-1 rounded-full bg-[#A31515] px-2 py-0.5 text-[11px] font-bold text-white"><T s={"Loss"} /></span>}</>
                     ) : (
                       <span className="text-xs text-muted-foreground">{skip?.reason === "price" ? "Needs a menu price" : skip?.reason === "cost" ? "Needs rates (cost)" : "Needs sold / month"}</span>
                     )}
@@ -168,8 +170,8 @@ export function MenuEngineering({ data }: { data: CostOverview }) {
         </table>
       </div>
       <p className="text-xs text-muted-foreground">
-        Popular = at least 70% of an equal share of plates sold ({e.dishes.length ? `${(e.popularShare * 100).toFixed(1)}%` : "—"} here). High margin = at least the menu&apos;s average margin per plate, weighted by sales
-        {e.dishes.length ? ` (${rupee(e.averageMargin, 0)})` : ""}. Margin = menu price − commission − cost to make (Regular version).
+        <T s={"Popular = at least 70% of an equal share of plates sold ("} />{e.dishes.length ? `${(e.popularShare * 100).toFixed(1)}%` : "—"}{" "}<T s={"here). High margin = at least the menu's average margin per plate, weighted by sales"} />
+        {e.dishes.length ? ` (${rupee(e.averageMargin, 0)})` : ""}<T s={". Margin = menu price − commission − cost to make (Regular version)."} />
       </p>
     </div>
   );

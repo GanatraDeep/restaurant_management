@@ -1,5 +1,7 @@
 "use client";
 
+import { T, dual, tr } from "@/lib/i18n/context";
+
 import { MessageCircle, Pencil, Plus, RotateCcw, Sparkles, Trash2 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { Suspense, use, useEffect, useMemo, useState } from "react";
@@ -52,7 +54,7 @@ function OilLog() {
   return (
     <div className="flex flex-col gap-3">
       <div className="rounded-xl border border-[#8B6508] bg-[linear-gradient(122deg,#F8D25A_0%,#EAAE1F_40%,#F2C043_100%)] p-4 text-[#3A1F05]">
-        <p className="text-xs font-bold uppercase tracking-wide">Last oil change</p>
+        <p className="text-xs font-bold uppercase tracking-wide"><T s={"Last oil change"} /></p>
         <p className="text-2xl font-extrabold">{last ? (days === 0 ? "Today" : `${days} day${days === 1 ? "" : "s"} ago`) : "Not logged yet"}</p>
         {last && <p className="text-xs">{new Date(last.at).toLocaleString()} · {last.byName}{last.note ? ` · ${last.note}` : ""}</p>}
       </div>
@@ -63,14 +65,14 @@ function OilLog() {
           e.preventDefault();
           // A past day keeps the time of logging; today is simply now.
           const at = date && date !== today ? new Date(`${date}T${new Date().toTimeString().slice(0, 8)}`).toISOString() : undefined;
-          addLog.mutate({ kind: "OIL", at, note: note.trim() || undefined }, { onSuccess: () => { setNote(""); setDate(today); toast.success("Oil change logged"); }, onError: (e2) => toast.error(errMsg(e2)) });
+          addLog.mutate({ kind: "OIL", at, note: note.trim() || undefined }, { onSuccess: () => { setNote(""); setDate(today); toast.success(tr("Oil change logged")); }, onError: (e2) => toast.error(errMsg(e2)) });
         }}
       >
         <label className="flex shrink-0 flex-col gap-0.5 text-xs text-muted-foreground">
-          <span>Date of change / तारीख</span>
-          <Input type="date" className="h-9 w-auto" aria-label="Date of oil change" value={date} max={today} min={localDate(new Date(now - 31 * 86_400_000))} onChange={(e) => setDate(e.target.value)} required />
+          <span>{dual("Date of change", "तारीख", " / ")}</span>
+          <Input type="date" className="h-9 w-auto" aria-label={tr("Date of oil change")} value={date} max={today} min={localDate(new Date(now - 31 * 86_400_000))} onChange={(e) => setDate(e.target.value)} required />
         </label>
-        <Input className="self-end" placeholder="Note, e.g. Fryer 1, 15 L / नोट" aria-label="Oil change note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} />
+        <Input className="self-end" placeholder={dual("Note, e.g. Fryer 1, 15 L", "नोट", " / ")} aria-label={tr("Oil change note")} value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} />
         <Button type="submit" className={cn("shrink-0 gap-1.5 self-end", BRAND)} disabled={addLog.isPending}><Plus className="h-4 w-4" /> {date === today ? "Oil changed today" : "Log oil change"}</Button>
       </form>
       )}
@@ -78,10 +80,10 @@ function OilLog() {
         {(logs ?? []).slice(0, 10).map((l) => (
           <li key={l.id} className="flex items-center justify-between gap-3 px-3 py-2.5 text-sm">
             <span><b className="font-semibold">{new Date(l.at).toLocaleDateString()}</b> <span className="text-muted-foreground">{new Date(l.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · {l.byName}</span>{l.note && <span className="block text-xs text-muted-foreground">{l.note}</span>}</span>
-            {manager && <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground" aria-label="Delete entry" onClick={() => confirm("Delete this entry?") && deleteLog.mutate(l.id)}><Trash2 className="h-4 w-4" /></Button>}
+            {manager && <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground" aria-label={tr("Delete entry")} onClick={() => confirm(tr("Delete this entry?")) && deleteLog.mutate(l.id)}><Trash2 className="h-4 w-4" /></Button>}
           </li>
         ))}
-        {logs?.length === 0 && <li className="px-3 py-4 text-center text-sm text-muted-foreground">No entries yet.</li>}
+        {logs?.length === 0 && <li className="px-3 py-4 text-center text-sm text-muted-foreground"><T s={"No entries yet."} /></li>}
       </ul>
     </div>
   );
@@ -127,9 +129,9 @@ function PartyList({ g }: { g: GuideRow }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3 sm:flex-row sm:items-center">
-        <Input placeholder="Event / client name and date" aria-label="Event" value={event} onChange={(e) => setEvent(e.target.value)} />
-        <button type="button" className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#25D366] px-4 text-sm font-semibold text-white hover:bg-[#1ebe5a]" onClick={send}><MessageCircle className="h-4 w-4" /> Send on WhatsApp ({total - off})</button>
-        <Button variant="ghost" className="shrink-0 gap-1.5" onClick={() => confirm("Start a fresh list?") && setState({})}><RotateCcw className="h-4 w-4" /> Reset</Button>
+        <Input placeholder={tr("Event / client name and date")} aria-label={tr("Event")} value={event} onChange={(e) => setEvent(e.target.value)} />
+        <button type="button" className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg bg-[#25D366] px-4 text-sm font-semibold text-white hover:bg-[#1ebe5a]" onClick={send}><MessageCircle className="h-4 w-4" />{" "}<T s={"Send on WhatsApp ("} />{total - off})</button>
+        <Button variant="ghost" className="shrink-0 gap-1.5" onClick={() => confirm(tr("Start a fresh list?")) && setState({})}><RotateCcw className="h-4 w-4" />{" "}<T s={"Reset"} /></Button>
       </div>
       {g.groups.map((grp, gi) => (
         <section key={gi} className="rounded-xl border border-border bg-card px-3.5 py-2">
@@ -158,11 +160,11 @@ function PartyList({ g }: { g: GuideRow }) {
       {(g.doList.length > 0 || g.dontList.length > 0) && (
         <div className="grid gap-2.5 sm:grid-cols-2">
           <div className="rounded-xl border border-[#3D8B49] bg-[#E7F3E8] p-3.5 text-[13px] text-[#1E4620] dark:bg-[#17301b] dark:text-[#bfe6c5]">
-            <p className="mb-2 font-bold">✓ DO — करें</p>
+            <p className="mb-2 font-bold">{dual("✓ DO", "करें", " — ")}</p>
             <ul className="flex list-disc flex-col gap-2 pl-4">{g.doList.map((d, i) => <li key={i}><Bi t={d} subClassName="!text-current opacity-80" /></li>)}</ul>
           </div>
           <div className="rounded-xl border border-[#C9524F] bg-[#FBEAE3] p-3.5 text-[13px] text-[#7A2610] dark:bg-[#3a1d18] dark:text-[#f2c1bf]">
-            <p className="mb-2 font-bold">✕ DON&apos;T — न करें</p>
+            <p className="mb-2 font-bold">{dual("✕ DON'T", "न करें", " — ")}</p>
             <ul className="flex list-disc flex-col gap-2 pl-4">{g.dontList.map((d, i) => <li key={i}><Bi t={d} subClassName="!text-current opacity-80" /></li>)}</ul>
           </div>
         </div>
@@ -238,7 +240,7 @@ function GuidesSection({ section }: { section: string }) {
   // A section with one page (the party list) opens it straight away.
   const g = list.find((x) => x.id === gid) ?? (list.length === 1 && S === "PARTY" ? list[0] : undefined);
 
-  if (!meta) return <EmptyState title="Unknown section" />;
+  if (!meta) return <EmptyState title={tr("Unknown section")} />;
   const sectionTitle = main(meta.title);
 
   if (g) {
@@ -251,7 +253,7 @@ function GuidesSection({ section }: { section: string }) {
           icon={section}
           actions={can(`${sec}.edit`) || can(`${sec}.delete`) ? (
             <>
-              {can(`${sec}.edit`) && <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setEditing(g)}><Pencil className="h-4 w-4" /> Edit</Button>}
+              {can(`${sec}.edit`) && <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setEditing(g)}><Pencil className="h-4 w-4" />{" "}<T s={"Edit"} /></Button>}
               {can("tools.import") && <ExcelButton scope={section as ExcelScope} />}
               {can(`${sec}.delete`) && <Button size="sm" variant="outline" className="gap-1.5 border-[#C9524F] text-[#C9524F]" onClick={() => confirm(`Delete "${main(g.title)}"?`) && deleteGuide.mutate(g.id, { onError: (e) => toast.error(errMsg(e)) })}><Trash2 className="h-4 w-4" /></Button>}
             </>
@@ -259,7 +261,7 @@ function GuidesSection({ section }: { section: string }) {
         />
         {g.kind !== "TABLE" && <FrequencyBadge t={g.frequency} />}
         <GuideBody g={g} />
-        {g.updatedByName && <p className="text-xs text-muted-foreground">Last changed by {g.updatedByName} · {new Date(g.updatedAt).toLocaleDateString()}</p>}
+        {g.updatedByName && <p className="text-xs text-muted-foreground"><T s={"Last changed by"} />{" "}{g.updatedByName} · {new Date(g.updatedAt).toLocaleDateString()}</p>}
         <ScrollAids backHref={`/sop/guides/${section}`} backLabel={`Back to ${sectionTitle}`} />
         {editing && <GuideEditor section={S} guide={editing === "new" ? undefined : editing} onClose={() => setEditing(null)} />}
       </div>
@@ -274,16 +276,16 @@ function GuidesSection({ section }: { section: string }) {
         title={meta.title}
         sub={meta.sub}
         icon={section}
-        actions={manager ? <><Button size="sm" className={cn("gap-1.5", BRAND)} onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> New page</Button>{can("tools.import") && <ExcelButton scope={section as ExcelScope} />}</> : undefined}
+        actions={manager ? <><Button size="sm" className={cn("gap-1.5", BRAND)} onClick={() => setEditing("new")}><Plus className="h-4 w-4" />{" "}<T s={"New page"} /></Button>{can("tools.import") && <ExcelButton scope={section as ExcelScope} />}</> : undefined}
       />
       {isLoading ? (
         <Skeleton className="h-48 rounded-xl" />
       ) : list.length === 0 ? (
-        <EmptyState title="Nothing here yet" sub={manager ? `Add the starter pages (${main(meta.starterHint)}) and change them to match your kitchen.` : "Your manager hasn't added these pages yet."}>
+        <EmptyState title={tr("Nothing here yet")} sub={manager ? `Add the starter pages (${main(meta.starterHint)}) and change them to match your kitchen.` : "Your manager hasn't added these pages yet."}>
           {manager && (
             <Button className={cn("gap-1.5", BRAND)} disabled={importGuides.isPending}
               onClick={() => importGuides.mutate(S, { onSuccess: (r) => toast.success(`Added ${r.added} pages`), onError: (e) => toast.error(errMsg(e)) })}>
-              <Sparkles className="h-4 w-4" /> Add starter pages
+              <Sparkles className="h-4 w-4" />{" "}<T s={"Add starter pages"} />
             </Button>
           )}
         </EmptyState>
@@ -308,7 +310,7 @@ function GuidesSection({ section }: { section: string }) {
 
 export default function GuidesPage({ params }: { params: Promise<{ section: string }> }) {
   const { section } = use(params);
-  if (!(SECTIONS as readonly string[]).includes(section)) return <EmptyState title="Unknown section" />;
+  if (!(SECTIONS as readonly string[]).includes(section)) return <EmptyState title={tr("Unknown section")} />;
   return (
     <Suspense>
       <GuidesSection section={section} />

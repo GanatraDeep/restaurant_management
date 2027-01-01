@@ -1,5 +1,7 @@
 "use client";
 
+import { tr } from "@/lib/i18n/context";
+
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { EmptyState, KitchenHeader } from "@/components/kitchen/kit";
@@ -11,7 +13,7 @@ function Training() {
   const router = useRouter();
   const tab = useSearchParams().get("tab") === "overview" ? "overview" : "training";
   const { data: me } = useCurrentUser();
-  if (me && !hasPermission(me.user, "kitchen.training.view")) return <EmptyState title="Not allowed for your role" sub="Ask your owner to turn on Training for your role." />;
+  if (me && !hasPermission(me.user, "kitchen.training.view")) return <EmptyState title={tr("Not allowed for your role")} sub={tr("Ask your owner to turn on Training for your role.")} />;
   return (
     <div className="flex flex-col gap-5">
       <KitchenHeader back={{ href: "/sop", label: "Back to Kitchen" }} eyebrow="Kitchen · managers" title={{ en: "Training & Outlets", hi: "ट्रेनिंग और आउटलेट", gu: "તાલીમ અને આઉટલેટ્સ", mr: "प्रशिक्षण आणि आउटलेट" }} icon="training" />

@@ -28,7 +28,7 @@ import { useBranch } from "@/hooks/use-branch";
 import { useKitchenActions } from "@/hooks/use-kitchen";
 import { uploadSopPhoto, useSopActions, type SopFull } from "@/hooks/use-sop";
 import { ApiError } from "@/lib/api";
-import { useI18n } from "@/lib/i18n/context";
+import { T, dual, first, second, tr, useI18n } from "@/lib/i18n/context";
 import { BRAND, JAIN_POINTS, tone, videoEmbed } from "@/lib/kitchen";
 import { ltext, variantLabel } from "@/lib/sop";
 import { cn } from "@/lib/utils";
@@ -90,7 +90,7 @@ function LinesSheet({
           </DialogTitle>
         </DialogHeader>
         {lines.length === 0 ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">Nothing added yet.</p>
+          <p className="py-6 text-center text-sm text-muted-foreground"><T s={"Nothing added yet."} /></p>
         ) : (
           <ul className="flex flex-col gap-2.5">
             {lines.map(({ line, index }) => (
@@ -103,7 +103,7 @@ function LinesSheet({
                 <Thumbs photos={line.photos ?? []} />
                 {manager && (
                   <label className="flex w-fit items-center gap-1 rounded-lg border border-[#E4D9C6] bg-card px-2 py-1 text-xs">
-                    <span className="font-semibold text-muted-foreground">Cost per plate ₹</span>
+                    <span className="font-semibold text-muted-foreground"><T s={"Cost per plate ₹"} /></span>
                     <input
                       aria-label={`Cost of ${ltext(line.name as LText, "en")}`}
                       inputMode="decimal"
@@ -183,7 +183,7 @@ export function DishPage({ sop, manager }: { sop: SopFull; manager: boolean }) {
     try {
       const { url } = await uploadSopPhoto(file);
       await kitchen.addPhoto.mutateAsync({ sopId: sop.id, url, variant: variant || null });
-      toast.success("Photo sent to the photo log — your manager can see it");
+      toast.success(tr("Photo sent to the photo log — your manager can see it"));
     } catch (e) {
       toast.error(errMsg(e));
     } finally {
@@ -201,12 +201,12 @@ export function DishPage({ sop, manager }: { sop: SopFull; manager: boolean }) {
         <div>
           {v ? (
             v.kind === "iframe" ? (
-              <iframe src={v.src} title="Video" className="aspect-[16/10] w-full bg-black" allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen />
+              <iframe src={v.src} title={tr("Video")} className="aspect-[16/10] w-full bg-black" allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen />
             ) : (
               <video src={v.src} controls preload="metadata" className="aspect-[16/10] w-full bg-black" />
             )
           ) : url ? (
-            <a href={url} target="_blank" rel="noopener noreferrer" className="flex aspect-[16/10] items-center justify-center text-sm font-semibold text-[#AD4670] underline">Open the video</a>
+            <a href={url} target="_blank" rel="noopener noreferrer" className="flex aspect-[16/10] items-center justify-center text-sm font-semibold text-[#AD4670] underline"><T s={"Open the video"} /></a>
           ) : tab === "video" || !cuttingPhotos.length ? (
             <MediaEmpty en={tab === "video" ? "No prep video yet" : "No cutting video or photos yet"} hi={tab === "video" ? "अभी कोई वीडियो नहीं" : "अभी कटिंग वीडियो/फोटो नहीं"} />
           ) : null}
@@ -236,22 +236,22 @@ export function DishPage({ sop, manager }: { sop: SopFull; manager: boolean }) {
 
         <div className="-mt-2 flex flex-wrap items-center gap-1.5">
           <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 font-mono text-[10px] font-semibold", tone("veg").tile, tone("veg").text)}>
-            <VegMark className="text-[11px]" /> VEGETARIAN · शाकाहारी
+            <VegMark className="text-[11px]" /> {dual("VEGETARIAN", "शाकाहारी", " · ")}
           </span>
-          {sop.isPrep && <span className="rounded-full bg-[#F4E8D3] px-2.5 py-1 font-mono text-[10px] font-bold text-[#7a5410] dark:bg-[#3a2e14] dark:text-[#f2cd7a]">PREP RECIPE</span>}
+          {sop.isPrep && <span className="rounded-full bg-[#F4E8D3] px-2.5 py-1 font-mono text-[10px] font-bold text-[#7a5410] dark:bg-[#3a2e14] dark:text-[#f2cd7a]"><T s={"PREP RECIPE"} /></span>}
           {price != null && !sop.isPrep && <span className="rounded-full bg-secondary px-2.5 py-1 font-mono text-[10px] font-semibold text-muted-foreground">₹{price}</span>}
           {sop.prepMinutes ? <span className="flex items-center gap-1 rounded-full bg-secondary px-2.5 py-1 font-mono text-[10px] text-muted-foreground"><Clock className="h-3 w-3" /> {sop.prepMinutes} min</span> : null}
           <span className="rounded-full bg-secondary px-2.5 py-1 font-mono text-[10px] text-muted-foreground">v{sop.version}</span>
           {sop.variants.includes("JAIN") && (
             <button type="button" onClick={() => setJainPanel((o) => !o)} className="rounded-full bg-[#3D8B49] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#2f7139]" aria-expanded={jainPanel}>
-              ✓ JAIN जैन
+              ✓ {dual("JAIN", "जैन", " ")}
             </button>
           )}
         </div>
 
         {jainPanel && (
           <div className="rounded-xl border border-[#3D8B49] bg-[#E7F3E8] p-3.5 text-[13px] text-[#1E4620] dark:bg-[#17301b] dark:text-[#bfe6c5]">
-            <p className="mb-2 font-bold">Jain prep — critical points <span className="font-normal">/ जैन प्रेप — ज़रूरी बातें</span></p>
+            <p className="mb-2 font-bold">{first("Jain prep — critical points", "जैन प्रेप — ज़रूरी बातें")}{" "}<span className="font-normal">/ {second("Jain prep — critical points", "जैन प्रेप — ज़रूरी बातें")}</span></p>
             <ul className="flex list-disc flex-col gap-2 pl-4">{JAIN_POINTS.map((p) => <li key={p.en}><Bi t={p} subClassName="!text-current opacity-80" /></li>)}</ul>
           </div>
         )}
@@ -263,7 +263,7 @@ export function DishPage({ sop, manager }: { sop: SopFull; manager: boolean }) {
         )}
 
         {sop.variants.length > 0 && (
-          <div role="radiogroup" aria-label="Version" className="flex gap-2.5">
+          <div role="radiogroup" aria-label={tr("Version")} className="flex gap-2.5">
             {["", ...sop.variants].map((v) => (
               <button
                 key={v || "regular"}
@@ -277,8 +277,8 @@ export function DishPage({ sop, manager }: { sop: SopFull; manager: boolean }) {
                   variant === v ? "opacity-100 shadow-md" : "opacity-50",
                 )}
               >
-                {v ? variantLabel(v).toUpperCase() : "REGULAR"}
-                <span className="block text-[10.5px] font-normal opacity-90">{v === "" ? "रेगुलर" : v === "JAIN" ? "जैन" : ""}</span>
+                {v === "" ? first("REGULAR", "रेगुलर") : v === "JAIN" ? first("JAIN", "जैन") : variantLabel(v).toUpperCase()}
+                <span className="block text-[10.5px] font-normal opacity-90">{v === "" ? second("REGULAR", "रेगुलर") : v === "JAIN" ? second("JAIN", "जैन") : ""}</span>
               </button>
             ))}
           </div>
@@ -292,7 +292,7 @@ export function DishPage({ sop, manager }: { sop: SopFull; manager: boolean }) {
         ) : null}
 
         <div className="overflow-hidden rounded-xl border border-border bg-card">
-          <div role="tablist" aria-label="Media" className="flex overflow-x-auto border-b border-border">
+          <div role="tablist" aria-label={tr("Media")} className="flex overflow-x-auto border-b border-border">
             {([
               ["photo", "PHOTO", "फोटो"],
               ["video", "PREP VIDEO", "वीडियो"],
@@ -301,7 +301,7 @@ export function DishPage({ sop, manager }: { sop: SopFull; manager: boolean }) {
             ] as const).map(([k, en, hi]) => (
               <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
                 className={cn("min-w-20 flex-1 whitespace-nowrap px-1 py-2 text-center font-mono text-[10.5px]", tab === k ? "bg-card font-bold text-[#AD4670]" : "bg-secondary/60 text-muted-foreground")}>
-                {en}<span className="block font-sans">{hi}</span>
+                {first(en, hi)}<span className="block font-sans">{second(en, hi)}</span>
               </button>
             ))}
           </div>
@@ -312,14 +312,14 @@ export function DishPage({ sop, manager }: { sop: SopFull; manager: boolean }) {
           <div className="flex flex-wrap gap-2">
             {can("dishes.edit") && (
               <>
-                <Link href={`/sop/${sop.id}/edit`}><Button variant="outline" size="sm" className="gap-1.5"><Pencil className="h-4 w-4" /> Edit SOP</Button></Link>
+                <Link href={`/sop/${sop.id}/edit`}><Button variant="outline" size="sm" className="gap-1.5"><Pencil className="h-4 w-4" />{" "}<T s={"Edit SOP"} /></Button></Link>
                 <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setHistoryOpen(true)}><History className="h-4 w-4" /> {t("sop.history")}</Button>
               </>
             )}
-            {can("dishes.delete") && <Button variant="outline" size="sm" className="gap-1.5 border-[#C9524F] text-[#C9524F]" onClick={archive}><Archive className="h-4 w-4" /> Remove dish</Button>}
+            {can("dishes.delete") && <Button variant="outline" size="sm" className="gap-1.5 border-[#C9524F] text-[#C9524F]" onClick={archive}><Archive className="h-4 w-4" />{" "}<T s={"Remove dish"} /></Button>}
             {can("dishes.share") && (
               <Button size="sm" className={cn("w-full gap-1.5 sm:ml-auto sm:w-auto", BRAND)} onClick={() => setShareOpen(true)}>
-                <Share2 className="h-4 w-4" /> Share this SOP <span className="font-normal opacity-85">/ शेयर करें</span>
+                <Share2 className="h-4 w-4" />{" "}{first("Share this SOP", "शेयर करें")}{" "}<span className="font-normal opacity-85">/ {second("Share this SOP", "शेयर करें")}</span>
               </Button>
             )}
           </div>
@@ -337,13 +337,13 @@ export function DishPage({ sop, manager }: { sop: SopFull; manager: boolean }) {
 
         <div className="grid grid-cols-2 gap-2.5">
           <button type="button" onClick={() => setSheet("accompaniments")} className="flex min-h-20 flex-col justify-center rounded-xl bg-[#C4922B] p-3 text-left text-white">
-            <span className="text-[13px] font-extrabold leading-tight">Accompaniments / Dressing / Sauce</span>
-            <span className="text-[11px] opacity-90">साथ में सॉस/ड्रेसिंग</span>
+            <span className="text-[13px] font-extrabold leading-tight">{first("Accompaniments / Dressing / Sauce", "साथ में सॉस/ड्रेसिंग")}</span>
+            <span className="text-[11px] opacity-90">{second("Accompaniments / Dressing / Sauce", "साथ में सॉस/ड्रेसिंग")}</span>
             <span className="mt-1.5 font-mono text-[10px] opacity-90">{accompaniments.length} item{accompaniments.length === 1 ? "" : "s"}</span>
           </button>
           <button type="button" onClick={() => setSheet("packaging")} className="flex min-h-20 flex-col justify-center rounded-xl bg-[#8B6339] bg-[repeating-linear-gradient(135deg,rgba(255,255,255,0.09)_0px,rgba(255,255,255,0.09)_2px,transparent_2px,transparent_9px)] p-3 text-left text-white">
-            <span className="text-[13px] font-extrabold leading-tight">Packaging</span>
-            <span className="text-[11px] opacity-90">पैकेजिंग</span>
+            <span className="text-[13px] font-extrabold leading-tight">{first("Packaging", "पैकेजिंग")}</span>
+            <span className="text-[11px] opacity-90">{second("Packaging", "पैकेजिंग")}</span>
             <span className="mt-1.5 font-mono text-[10px] opacity-90">{packaging.length} item{packaging.length === 1 ? "" : "s"}</span>
           </button>
         </div>
@@ -376,11 +376,11 @@ export function DishPage({ sop, manager }: { sop: SopFull; manager: boolean }) {
             <SectionHead title={{ en: "What to do / what not to do", hi: "क्या करें / क्या न करें", gu: "શું કરવું/શું ન કરવું", mr: "काय करावे/काय करू नये" }} />
             <div className="grid gap-2.5 sm:grid-cols-2">
               <div className="rounded-xl border border-[#3D8B49] bg-[#E7F3E8] p-3.5 text-[13px] text-[#1E4620] dark:bg-[#17301b] dark:text-[#bfe6c5]">
-                <p className="mb-2 font-bold">✓ DO — करें</p>
+                <p className="mb-2 font-bold">{dual("✓ DO", "करें", " — ")}</p>
                 <ul className="flex list-disc flex-col gap-2 pl-4">{(sop.doList ?? []).map((d, i) => <li key={i}><Bi t={d} subClassName="!text-current opacity-80" /></li>)}</ul>
               </div>
               <div className="rounded-xl border border-[#C9524F] bg-[#FBEAE3] p-3.5 text-[13px] text-[#7A2610] dark:bg-[#3a1d18] dark:text-[#f2c1bf]">
-                <p className="mb-2 font-bold">✕ DON&apos;T — न करें</p>
+                <p className="mb-2 font-bold">{dual("✕ DON'T", "न करें", " — ")}</p>
                 <ul className="flex list-disc flex-col gap-2 pl-4">{(sop.dontList ?? []).map((d, i) => <li key={i}><Bi t={d} subClassName="!text-current opacity-80" /></li>)}</ul>
               </div>
             </div>
@@ -454,8 +454,8 @@ function MediaEmpty({ en, hi }: { en: string; hi: string }) {
   return (
     <div className="flex aspect-[16/10] flex-col items-center justify-center gap-2 p-5 text-center text-[12.5px] text-muted-foreground">
       <VegMark className="text-base opacity-60" />
-      {en}
-      <span className="text-[0.87em]">{hi}</span>
+      {first(en, hi)}
+      <span className="text-[0.87em]">{second(en, hi)}</span>
     </div>
   );
 }

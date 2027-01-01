@@ -1,5 +1,7 @@
 "use client";
 
+import { T, tr } from "@/lib/i18n/context";
+
 import { useState } from "react";
 import { toast } from "sonner";
 import { CreateIntegrationKeyDialog } from "@/components/settings/create-integration-key-dialog";
@@ -30,8 +32,8 @@ export default function ApiKeysPage() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-[32px] font-semibold tracking-tight text-foreground">Settings</h1>
-        <p className="text-sm text-muted-foreground">Restaurant, branch, and staff configuration</p>
+        <h1 className="text-[32px] font-semibold tracking-tight text-foreground"><T s={"Settings"} /></h1>
+        <p className="text-sm text-muted-foreground"><T s={"Restaurant, branch, and staff configuration"} /></p>
       </div>
 
       <SettingsTabs />
@@ -51,7 +53,7 @@ function StaffApiKeysCard() {
   const onRevoke = (key: StaffApiKey) => {
     if (!confirm(`Revoke "${key.name}"? Anything using this key stops working immediately.`)) return;
     revokeKey.mutate(key.id, {
-      onSuccess: () => toast.success("Key revoked"),
+      onSuccess: () => toast.success(tr("Key revoked")),
       onError: (err) => toast.error(err instanceof ApiError ? err.message : "Could not revoke key"),
     });
   };
@@ -60,25 +62,23 @@ function StaffApiKeysCard() {
     <Card className="flex flex-col gap-4 p-6">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h2 className="text-[18px] font-medium text-foreground">Personal API keys &amp; MCP</h2>
+          <h2 className="text-[18px] font-medium text-foreground"><T s={"Personal API keys & MCP"} /></h2>
           <p className="text-sm text-muted-foreground">
-            Personal access tokens that act as you, with your exact permissions. Use one to connect an MCP client
-            (Claude Desktop, etc.) or any script.
+            <T s={"Personal access tokens that act as you, with your exact permissions. Use one to connect an MCP client (Claude Desktop, etc.) or any script."} />
           </p>
         </div>
         <Button size="sm" onClick={() => setShowCreate(true)}>
-          New key
+          <T s={"New key"} />
         </Button>
       </div>
 
       <div className="rounded-lg border border-border bg-muted/30 p-3 text-sm text-muted-foreground">
-        <p className="font-medium text-foreground">MCP server URL</p>
+        <p className="font-medium text-foreground"><T s={"MCP server URL"} /></p>
         <code className="mt-1 block overflow-x-auto rounded bg-background/60 p-2 font-mono text-xs">
           {typeof window !== "undefined" ? window.location.origin : ""}/api/v1/mcp
         </code>
         <p className="mt-2">
-          Point your MCP client at that URL with header <code className="font-mono">Authorization: Bearer &lt;key&gt;</code>.
-          See <a href="/docs/api" className="underline">API docs</a> for the full tool list.
+          <T s={"Point your MCP client at that URL with header"} />{" "}<code className="font-mono"><T s={"Authorization: Bearer <key>"} /></code><T s={". See"} />{" "}<a href="/docs/api" className="underline"><T s={"API docs"} /></a>{" "}<T s={"for the full tool list."} />
         </p>
       </div>
 
@@ -88,10 +88,10 @@ function StaffApiKeysCard() {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Name</TableHead>
-              <TableHead>Key</TableHead>
-              <TableHead>Last used</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
+              <TableHead><T s={"Name"} /></TableHead>
+              <TableHead><T s={"Key"} /></TableHead>
+              <TableHead><T s={"Last used"} /></TableHead>
+              <TableHead className="text-right"><T s={"Actions"} /></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -104,10 +104,10 @@ function StaffApiKeysCard() {
                 </TableCell>
                 <TableCell className="text-right">
                   {key.revokedAt ? (
-                    <Badge variant="outline">Revoked</Badge>
+                    <Badge variant="outline"><T s={"Revoked"} /></Badge>
                   ) : (
                     <Button size="sm" variant="destructive" onClick={() => onRevoke(key)}>
-                      Revoke
+                      <T s={"Revoke"} />
                     </Button>
                   )}
                 </TableCell>
@@ -116,7 +116,7 @@ function StaffApiKeysCard() {
           </TableBody>
         </Table>
       ) : (
-        <p className="py-6 text-center text-sm text-muted-foreground">No personal API keys yet.</p>
+        <p className="py-6 text-center text-sm text-muted-foreground"><T s={"No personal API keys yet."} /></p>
       )}
 
       {showCreate ? (
@@ -142,7 +142,7 @@ function IntegrationApiKeysCard() {
   const onRevoke = (key: IntegrationApiKey) => {
     if (!confirm(`Revoke "${key.name}"? Any external website using this key stops working immediately.`)) return;
     revokeKey.mutate(key.id, {
-      onSuccess: () => toast.success("Key revoked"),
+      onSuccess: () => toast.success(tr("Key revoked")),
       onError: (err) => toast.error(err instanceof ApiError ? err.message : "Could not revoke key"),
     });
   };
@@ -151,14 +151,13 @@ function IntegrationApiKeysCard() {
     <Card className="flex flex-col gap-4 p-6">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h2 className="text-[18px] font-medium text-foreground">Integration API keys</h2>
+          <h2 className="text-[18px] font-medium text-foreground"><T s={"Integration API keys"} /></h2>
           <p className="text-sm text-muted-foreground">
-            Credentials for an external website or system to use Rasoi OS as a backend — browse the menu, place
-            orders, and book tables for a location. Not tied to any staff account.
+            <T s={"Credentials for an external website or system to use Rasoi OS as a backend — browse the menu, place orders, and book tables for a location. Not tied to any staff account."} />
           </p>
         </div>
         <Button size="sm" onClick={() => setShowCreate(true)}>
-          New key
+          <T s={"New key"} />
         </Button>
       </div>
 
@@ -168,11 +167,11 @@ function IntegrationApiKeysCard() {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Name</TableHead>
-              <TableHead>Key</TableHead>
-              <TableHead>Location</TableHead>
-              <TableHead>Permissions</TableHead>
-              <TableHead className="text-right">Actions</TableHead>
+              <TableHead><T s={"Name"} /></TableHead>
+              <TableHead><T s={"Key"} /></TableHead>
+              <TableHead><T s={"Location"} /></TableHead>
+              <TableHead><T s={"Permissions"} /></TableHead>
+              <TableHead className="text-right"><T s={"Actions"} /></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -192,10 +191,10 @@ function IntegrationApiKeysCard() {
                 </TableCell>
                 <TableCell className="text-right">
                   {key.revokedAt ? (
-                    <Badge variant="outline">Revoked</Badge>
+                    <Badge variant="outline"><T s={"Revoked"} /></Badge>
                   ) : (
                     <Button size="sm" variant="destructive" onClick={() => onRevoke(key)}>
-                      Revoke
+                      <T s={"Revoke"} />
                     </Button>
                   )}
                 </TableCell>
@@ -204,7 +203,7 @@ function IntegrationApiKeysCard() {
           </TableBody>
         </Table>
       ) : (
-        <p className="py-6 text-center text-sm text-muted-foreground">No integration API keys yet.</p>
+        <p className="py-6 text-center text-sm text-muted-foreground"><T s={"No integration API keys yet."} /></p>
       )}
 
       {showCreate ? (

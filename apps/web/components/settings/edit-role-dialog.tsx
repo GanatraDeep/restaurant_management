@@ -1,5 +1,7 @@
 "use client";
 
+import { T } from "@/lib/i18n/context";
+
 import { useState } from "react";
 import { toast } from "sonner";
 import { PermissionChecklist } from "@/components/settings/permission-checklist";
@@ -70,16 +72,16 @@ export function EditRoleDialog({
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-3xl">
         <form onSubmit={onSubmit} className="flex flex-col gap-4">
           <DialogHeader>
-            <DialogTitle>Edit role</DialogTitle>
+            <DialogTitle><T s={"Edit role"} /></DialogTitle>
           </DialogHeader>
 
           <div className="flex flex-col gap-2">
-            <Label htmlFor="r-edit-name">Name</Label>
+            <Label htmlFor="r-edit-name"><T s={"Name"} /></Label>
             <Input id="r-edit-name" value={role.name} disabled />
           </div>
 
           <div className="flex flex-col gap-2">
-            <Label htmlFor="r-edit-label">Display label</Label>
+            <Label htmlFor="r-edit-label"><T s={"Display label"} /></Label>
             <Input
               id="r-edit-label"
               value={label}
@@ -91,12 +93,12 @@ export function EditRoleDialog({
 
           <Tabs defaultValue="kitchen">
             <TabsList>
-              <TabsTrigger value="kitchen">Kitchen access</TabsTrigger>
-              <TabsTrigger value="general">Billing, staff &amp; settings</TabsTrigger>
+              <TabsTrigger value="kitchen"><T s={"Kitchen access"} /></TabsTrigger>
+              <TabsTrigger value="general"><T s={"Billing, staff & settings"} /></TabsTrigger>
             </TabsList>
             <TabsContent value="kitchen" className="pt-3">
               {isOwner ? (
-                <p className="text-sm text-muted-foreground">The Owner role always has full kitchen access.</p>
+                <p className="text-sm text-muted-foreground"><T s={"The Owner role always has full kitchen access."} /></p>
               ) : (
                 <KitchenAccessGrid value={kitchen} onChange={(v) => { setKitchen(v); setKitchenTouched(true); }} />
               )}

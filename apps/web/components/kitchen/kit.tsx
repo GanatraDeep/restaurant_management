@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { LText } from "@nodedr-restaurant/types";
-import { useI18n } from "@/lib/i18n/context";
+import { useI18n, T, tr } from "@/lib/i18n/context";
 import { SECTION_COLOR, SECTION_ICONS } from "@/components/kitchen/icons";
 import { BACK, boldParts, tone, type Tone } from "@/lib/kitchen";
 import { ltext } from "@/lib/sop";
@@ -178,7 +178,7 @@ export function ScrollAids({ backHref, backLabel }: { backHref?: string; backLab
         <Link href={backHref} className={cn(base, "left-4 lg:left-[calc(var(--sidebar-w,16rem)+1rem)]", BACK)}><ArrowLeft className="h-4 w-4" /> {backLabel}</Link>
       ) : null}
       <button type="button" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} className={cn(base, "right-4 bg-[#3E8B82] text-white")}>
-        <ArrowUp className="h-4 w-4" /> Top
+        <ArrowUp className="h-4 w-4" />{" "}<T s={"Top"} />
       </button>
     </>
   );
@@ -197,14 +197,14 @@ export function Lightbox({ photos, index, onClose }: { photos: string[]; index: 
     return () => window.removeEventListener("keydown", key);
   }, [photos.length, onClose]);
   return (
-    <div role="dialog" aria-modal="true" aria-label="Photo" className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-4" onClick={onClose}>
+    <div role="dialog" aria-modal="true" aria-label={tr("Photo")} className="fixed inset-0 z-[100] flex items-center justify-center bg-black/85 p-4" onClick={onClose}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={photos[i]} alt="" className="max-h-[88vh] max-w-[92vw] rounded-md object-contain" onClick={(e) => e.stopPropagation()} />
-      <button type="button" aria-label="Close" className="absolute right-4 top-4 rounded-full bg-white/15 p-2 text-white" onClick={onClose}><X className="h-5 w-5" /></button>
+      <button type="button" aria-label={tr("Close")} className="absolute right-4 top-4 rounded-full bg-white/15 p-2 text-white" onClick={onClose}><X className="h-5 w-5" /></button>
       {photos.length > 1 && (
         <>
-          <button type="button" aria-label="Previous photo" disabled={i === 0} className="absolute left-3 rounded-full bg-white/15 p-2 text-white disabled:opacity-30" onClick={(e) => { e.stopPropagation(); setI((x) => Math.max(0, x - 1)); }}><ChevronLeft className="h-6 w-6" /></button>
-          <button type="button" aria-label="Next photo" disabled={i === photos.length - 1} className="absolute right-3 rounded-full bg-white/15 p-2 text-white disabled:opacity-30" onClick={(e) => { e.stopPropagation(); setI((x) => Math.min(photos.length - 1, x + 1)); }}><ChevronRight className="h-6 w-6" /></button>
+          <button type="button" aria-label={tr("Previous photo")} disabled={i === 0} className="absolute left-3 rounded-full bg-white/15 p-2 text-white disabled:opacity-30" onClick={(e) => { e.stopPropagation(); setI((x) => Math.max(0, x - 1)); }}><ChevronLeft className="h-6 w-6" /></button>
+          <button type="button" aria-label={tr("Next photo")} disabled={i === photos.length - 1} className="absolute right-3 rounded-full bg-white/15 p-2 text-white disabled:opacity-30" onClick={(e) => { e.stopPropagation(); setI((x) => Math.min(photos.length - 1, x + 1)); }}><ChevronRight className="h-6 w-6" /></button>
         </>
       )}
     </div>

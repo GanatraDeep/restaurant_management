@@ -1,5 +1,7 @@
 "use client";
 
+import { T } from "@/lib/i18n/context";
+
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Languages } from "lucide-react";
 import { useState } from "react";
@@ -41,7 +43,7 @@ export function TranslateButton() {
   return (
     <>
       <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setOpen(true)}>
-        <Languages className="h-4 w-4" /> Translate
+        <Languages className="h-4 w-4" />{" "}<T s={"Translate"} />
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-md">
@@ -50,30 +52,28 @@ export function TranslateButton() {
           </DialogHeader>
           <div className="flex flex-col gap-3 text-sm">
             <p className="text-muted-foreground">
-              Write in English; dishes, steps, pages, checklists and playbooks are translated into Hindi, Gujarati and
-              Marathi by themselves, usually within a minute of saving. Each person sees their own language (top bar → language).
+              <T s={"Write in English; dishes, steps, pages, checklists and playbooks are translated into Hindi, Gujarati and Marathi by themselves, usually within a minute of saving. Each person sees their own language (top bar → language)."} />
             </p>
             <p className="text-muted-foreground">
-              A translation you correct by hand is kept. If you change the English later, only the machine
-              translations are redone.
+              <T s={"A translation you correct by hand is kept. If you change the English later, only the machine translations are redone."} />
             </p>
             {st && (
               <div className="rounded-lg border border-border bg-secondary/40 p-3">
                 {!st.enabled ? (
-                  <p>Translation is switched off on this server.</p>
+                  <p><T s={"Translation is switched off on this server."} /></p>
                 ) : st.pausedUntil ? (
                   <p className="text-[#b9643f]">{st.lastError ?? "Paused"} — {st.waiting} waiting.</p>
                 ) : st.waiting > 0 ? (
-                  <p>Translating… {st.waiting} dish{st.waiting === 1 ? "" : "es"} / pages left · {st.translatedLines} lines done.</p>
+                  <p><T s={"Translating…"} />{" "}{st.waiting} dish{st.waiting === 1 ? "" : "es"} / pages left · {st.translatedLines}{" "}<T s={"lines done."} /></p>
                 ) : (
-                  <p>Up to date{st.translatedLines ? ` · ${st.translatedLines} lines translated` : ""}.</p>
+                  <p><T s={"Up to date"} />{st.translatedLines ? ` · ${st.translatedLines} lines translated` : ""}.</p>
                 )}
               </div>
             )}
             <Button disabled={all.isPending || !!st?.waiting} onClick={() => all.mutate()} className="gap-1.5">
-              <Languages className="h-4 w-4" /> Translate everything now
+              <Languages className="h-4 w-4" />{" "}<T s={"Translate everything now"} />
             </Button>
-            <p className="text-xs text-muted-foreground">Uses Google Translate. Machine translation can be wrong — check key recipes and fix any line by editing it.</p>
+            <p className="text-xs text-muted-foreground"><T s={"Uses Google Translate. Machine translation can be wrong — check key recipes and fix any line by editing it."} /></p>
           </div>
         </DialogContent>
       </Dialog>

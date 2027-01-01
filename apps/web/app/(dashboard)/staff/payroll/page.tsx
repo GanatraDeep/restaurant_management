@@ -1,5 +1,7 @@
 "use client";
 
+import { T, tr } from "@/lib/i18n/context";
+
 import { CalendarRange, ChevronRight, Play } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -42,13 +44,13 @@ function NewRun({ branchId }: { branchId: string | null }) {
     setRange(presetRange(p));
   };
   const run = () => {
-    if (range.to < range.from) return toast.error("End date is before the start date");
-    if (pick && !chosen.length) return toast.error("Pick at least one person");
+    if (range.to < range.from) return toast.error(tr("End date is before the start date"));
+    if (pick && !chosen.length) return toast.error(tr("Pick at least one person"));
     createRun.mutate(
       { periodStart: range.from, periodEnd: range.to, name: name.trim() || undefined, roundNet, employeeIds: pick ? chosen : undefined },
       {
         onSuccess: (r) => {
-          toast.success("Payroll calculated — check it, then finalize");
+          toast.success(tr("Payroll calculated — check it, then finalize"));
           router.push(`/staff/payroll/${(r as PayRunDetail).id}`);
         },
         onError: (e) => toast.error(errMsg(e)),
@@ -57,7 +59,7 @@ function NewRun({ branchId }: { branchId: string | null }) {
   };
 
   return (
-    <Panel title="Run payroll" sub="Works out pay from punches, leave, the pay structure, advances, bonuses and fines. It stays a draft until you finalize it.">
+    <Panel title={tr("Run payroll")} sub={tr("Works out pay from punches, leave, the pay structure, advances, bonuses and fines. It stays a draft until you finalize it.")}>
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap gap-1.5">
           {PRESETS.map((p) => (
@@ -68,17 +70,17 @@ function NewRun({ branchId }: { branchId: string | null }) {
           ))}
           <button type="button" onClick={() => setPreset("custom")}
             className={cn("flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs font-bold", preset === "custom" ? "border-primary bg-primary text-primary-foreground" : "border-border text-muted-foreground hover:bg-secondary")}>
-            <CalendarRange className="h-3.5 w-3.5" /> Custom dates
+            <CalendarRange className="h-3.5 w-3.5" />{" "}<T s={"Custom dates"} />
           </button>
         </div>
         <div className="grid gap-3 sm:grid-cols-[1fr_1fr_1.4fr]">
-          <Field label="From"><Input type="date" value={range.from} onChange={(e) => { setPreset("custom"); setRange({ ...range, from: e.target.value }); }} /></Field>
-          <Field label="To"><Input type="date" value={range.to} onChange={(e) => { setPreset("custom"); setRange({ ...range, to: e.target.value }); }} /></Field>
-          <Field label="Name (optional)" hint="e.g. Salary November, Daily wages 24 Dec"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Named from the dates" /></Field>
+          <Field label={tr("From")}><Input type="date" value={range.from} onChange={(e) => { setPreset("custom"); setRange({ ...range, from: e.target.value }); }} /></Field>
+          <Field label={tr("To")}><Input type="date" value={range.to} onChange={(e) => { setPreset("custom"); setRange({ ...range, to: e.target.value }); }} /></Field>
+          <Field label={tr("Name (optional)")} hint="e.g. Salary November, Daily wages 24 Dec"><Input value={name} onChange={(e) => setName(e.target.value)} placeholder={tr("Named from the dates")} /></Field>
         </div>
         <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[13px]">
-          <label className="flex items-center gap-2"><Switch checked={roundNet} onCheckedChange={setRoundNet} /> Round net pay to the rupee</label>
-          <label className="flex items-center gap-2"><Switch checked={pick} onCheckedChange={setPick} /> Only some staff</label>
+          <label className="flex items-center gap-2"><Switch checked={roundNet} onCheckedChange={setRoundNet} />{" "}<T s={"Round net pay to the rupee"} /></label>
+          <label className="flex items-center gap-2"><Switch checked={pick} onCheckedChange={setPick} />{" "}<T s={"Only some staff"} /></label>
         </div>
         {pick && (
           <div className="flex flex-wrap gap-1.5">
@@ -97,7 +99,7 @@ function NewRun({ branchId }: { branchId: string | null }) {
           <p className="text-sm text-muted-foreground">
             {fmtDate(range.from, true)} – {fmtDate(range.to, true)} · <b className="text-foreground">{days} day{days === 1 ? "" : "s"}</b> · {pick ? chosen.length : (staff?.length ?? 0)} staff
           </p>
-          <Button onClick={run} disabled={createRun.isPending}><Play /> Calculate payroll</Button>
+          <Button onClick={run} disabled={createRun.isPending}><Play />{" "}<T s={"Calculate payroll"} /></Button>
         </div>
       </div>
     </Panel>
@@ -116,11 +118,11 @@ export default function PayrollPage() {
         sub={{ en: "Monthly, weekly, daily or any dates — with a full report and a payslip for everyone", hi: "महीना, हफ़्ता, दिन या कोई भी तारीख़ — पूरी रिपोर्ट और पे-स्लिप", gu: "માસિક, સાપ્તાહિક, દૈનિક અથવા કોઈપણ તારીખો — સંપૂર્ણ રિપોર્ટ અને દરેક માટે પેસ્લિપ સાથે", mr: "मासिक, साप्ताहिक, दैनिक किंवा कोणत्याही तारखा — संपूर्ण अहवाल आणि प्रत्येकासाठी पेस्लिपसह" }}
       />
       <NewRun branchId={branchId} />
-      <Panel title="Past payrolls">
+      <Panel title={tr("Past payrolls")}>
         {isLoading ? (
           <Skeleton className="h-24" />
         ) : !runs?.length ? (
-          <EmptyState title="No payroll yet" sub="Pick dates above and calculate your first payroll." />
+          <EmptyState title={tr("No payroll yet")} sub={tr("Pick dates above and calculate your first payroll.")} />
         ) : (
           <div className="divide-y divide-border">
             {runs.map((r) => (
@@ -135,7 +137,7 @@ export default function PayrollPage() {
                 <RunStatus status={r.status} />
                 <div className="w-32 text-right">
                   <p className="font-extrabold tabular-nums">{money(r.totalNet)}</p>
-                  <p className="text-[11px] text-muted-foreground">net pay</p>
+                  <p className="text-[11px] text-muted-foreground"><T s={"net pay"} /></p>
                 </div>
                 <ChevronRight className="h-4 w-4 text-muted-foreground" />
               </Link>

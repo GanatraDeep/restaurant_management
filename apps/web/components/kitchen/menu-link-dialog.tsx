@@ -1,5 +1,7 @@
 "use client";
 
+import { T, tr } from "@/lib/i18n/context";
+
 import { ArrowRight, Check, Link2, Plus, Search, Wand2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -43,11 +45,11 @@ function Preview({ plan, veg, setVeg }: { plan: MenuLinkSync; veg: Record<string
   const price = by("price");
   const noPrice = by("noPrice");
   if (!plan.steps.length)
-    return <p className="rounded-xl border border-dashed border-border p-4 text-center text-sm text-muted-foreground">Everything is already linked and the prices match.</p>;
+    return <p className="rounded-xl border border-dashed border-border p-4 text-center text-sm text-muted-foreground"><T s={"Everything is already linked and the prices match."} /></p>;
   return (
     <div className="flex flex-col gap-4">
       {link.length > 0 && (
-        <Group title={`Link · ${link.length}`} hint="Same name on the POS menu. The item takes the dish's menu price.">
+        <Group title={`Link · ${link.length}`} hint={tr("Same name on the POS menu. The item takes the dish's menu price.")}>
           {link.map((s) => s.kind === "link" && (
             <Row key={s.dishId}>
               <Bi t={s.title} className="min-w-0 flex-1 truncate font-medium" subClassName="hidden" />
@@ -61,7 +63,7 @@ function Preview({ plan, veg, setVeg }: { plan: MenuLinkSync; veg: Record<string
         </Group>
       )}
       {price.length > 0 && (
-        <Group title={`New price · ${price.length}`} hint="Already linked; the menu price in the Dish Library changed.">
+        <Group title={`New price · ${price.length}`} hint={tr("Already linked; the menu price in the Dish Library changed.")}>
           {price.map((s) => s.kind === "price" && (
             <Row key={s.dishId}>
               <Bi t={s.title} className="min-w-0 flex-1 truncate font-medium" subClassName="hidden" />
@@ -88,7 +90,7 @@ function Preview({ plan, veg, setVeg }: { plan: MenuLinkSync; veg: Record<string
         </Group>
       )}
       {noPrice.length > 0 && (
-        <Group title={`Left out · ${noPrice.length}`} hint="No menu price in the Dish Library yet. Add one on the dish's Costing, then run this again.">
+        <Group title={`Left out · ${noPrice.length}`} hint={tr("No menu price in the Dish Library yet. Add one on the dish's Costing, then run this again.")}>
           {noPrice.map((s) => (
             <Row key={s.dishId}>
               <Bi t={s.title} className="min-w-0 flex-1 truncate text-muted-foreground" subClassName="hidden" />
@@ -143,9 +145,9 @@ export function MenuLinkDialog({ open, onClose }: { open: boolean; onClose: () =
     <Dialog open={open} onOpenChange={(o) => !o && (setPlan(null), onClose())}>
       <DialogContent className="flex max-h-[90dvh] flex-col gap-4 sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2"><Link2 className="h-5 w-5" /> Dishes on the POS menu</DialogTitle>
+          <DialogTitle className="flex items-center gap-2"><Link2 className="h-5 w-5" />{" "}<T s={"Dishes on the POS menu"} /></DialogTitle>
           <DialogDescription>
-            A linked menu item sells that dish: it takes the dish&apos;s menu price, and its cost to make goes into the reports&apos; margins. Change the price in the Dish Library and the POS follows.
+            <T s={"A linked menu item sells that dish: it takes the dish's menu price, and its cost to make goes into the reports' margins. Change the price in the Dish Library and the POS follows."} />
           </DialogDescription>
         </DialogHeader>
 
@@ -155,9 +157,9 @@ export function MenuLinkDialog({ open, onClose }: { open: boolean; onClose: () =
               <Preview plan={plan.result} veg={veg} setVeg={(id, v) => setVegMap((m) => ({ ...m, [id]: v }))} />
             </div>
             <div className="flex flex-wrap justify-end gap-2">
-              <Button variant="outline" onClick={() => setPlan(null)}>Back</Button>
+              <Button variant="outline" onClick={() => setPlan(null)}><T s={"Back"} /></Button>
               <Button className={cn("gap-1.5", BRAND)} disabled={sync.isPending || !plan.result.steps.some((s) => s.kind !== "noPrice")} onClick={apply}>
-                <Check className="h-4 w-4" /> Apply
+                <Check className="h-4 w-4" />{" "}<T s={"Apply"} />
               </Button>
             </div>
           </>
@@ -165,19 +167,19 @@ export function MenuLinkDialog({ open, onClose }: { open: boolean; onClose: () =
           <>
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded-full bg-secondary px-3 py-1 font-mono text-xs font-semibold">
-                {linked} of {data?.dishes.length ?? 0} dishes linked
+                {linked} of {data?.dishes.length ?? 0}{" "}<T s={"dishes linked"} />
               </span>
               <span className="flex-1" />
               <Button size="sm" variant="outline" className="gap-1.5" disabled={sync.isPending || !data} onClick={() => preview(false)}>
-                <Wand2 className="h-4 w-4" /> Link by name
+                <Wand2 className="h-4 w-4" />{" "}<T s={"Link by name"} />
               </Button>
               <Button size="sm" className={cn("gap-1.5", BRAND)} disabled={sync.isPending || !data} onClick={() => preview(true)}>
-                <Plus className="h-4 w-4" /> Link and add the rest
+                <Plus className="h-4 w-4" />{" "}<T s={"Link and add the rest"} />
               </Button>
             </div>
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input className="h-9 rounded-full pl-9" placeholder="Search dishes or menu items" aria-label="Search" value={q} onChange={(e) => setQ(e.target.value)} />
+              <Input className="h-9 rounded-full pl-9" placeholder={tr("Search dishes or menu items")} aria-label={tr("Search")} value={q} onChange={(e) => setQ(e.target.value)} />
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto pr-1">
               {isLoading ? (
@@ -194,9 +196,9 @@ export function MenuLinkDialog({ open, onClose }: { open: boolean; onClose: () =
                           <span>menu {rs(d.menuPrice)}</span>
                           <span>cost {rs(d.cost)}</span>
                           {d.item && Math.abs(d.item.price - (d.menuPrice ?? d.item.price)) >= 0.005 && (
-                            <span className="font-semibold text-[#b9643f]">POS {rs(d.item.price)}</span>
+                            <span className="font-semibold text-[#b9643f]"><T s={"POS"} />{" "}{rs(d.item.price)}</span>
                           )}
-                          {d.item && !d.item.isActive && <span className="font-semibold">switched off</span>}
+                          {d.item && !d.item.isActive && <span className="font-semibold"><T s={"switched off"} /></span>}
                         </span>
                       </div>
                       <div className="flex items-center gap-1.5">
@@ -207,7 +209,7 @@ export function MenuLinkDialog({ open, onClose }: { open: boolean; onClose: () =
                           disabled={link.isPending}
                           onChange={(e) => setLink(d.id, e.target.value || null)}
                         >
-                          <option value="">Not on the POS menu</option>
+                          <option value="">{tr("Not on the POS menu")}</option>
                           {d.item && <option value={d.item.id}>{d.item.name} · {rs(d.item.price)}</option>}
                           {free.map((i) => (
                             <option key={i.id} value={i.id}>{i.name} · {rs(i.price)} · {i.category}</option>
@@ -215,7 +217,7 @@ export function MenuLinkDialog({ open, onClose }: { open: boolean; onClose: () =
                         </select>
                         {!d.item && d.suggestion && (
                           <Button size="sm" variant="outline" className="h-9 shrink-0 gap-1 px-2" disabled={link.isPending} onClick={() => setLink(d.id, d.suggestion!.id)} title={`Link to “${d.suggestion.name}”`}>
-                            <Link2 className="h-3.5 w-3.5" /> Link
+                            <Link2 className="h-3.5 w-3.5" />{" "}<T s={"Link"} />
                           </Button>
                         )}
                       </div>

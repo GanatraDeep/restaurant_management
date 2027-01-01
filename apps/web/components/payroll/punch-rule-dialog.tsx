@@ -1,5 +1,7 @@
 "use client";
 
+import { T, tr } from "@/lib/i18n/context";
+
 import type { PunchNetwork, PunchRule } from "@nodedr-restaurant/types";
 import { Globe, LocateFixed, MapPin, Plus, Settings2, Trash2, Wifi } from "lucide-react";
 import { useState } from "react";
@@ -27,7 +29,7 @@ export function PunchRuleButton() {
   return (
     <>
       <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
-        <Settings2 /> Punch rules
+        <Settings2 />{" "}<T s={"Punch rules"} />
       </Button>
       {open && <PunchRuleDialog onClose={() => setOpen(false)} />}
     </>
@@ -41,7 +43,7 @@ function PunchRuleDialog({ onClose }: { onClose: () => void }) {
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Where can staff punch in / out?</DialogTitle>
+          <DialogTitle><T s={"Where can staff punch in / out?"} /></DialogTitle>
         </DialogHeader>
         {isLoading || !data ? <Skeleton className="h-64 rounded-xl" /> : <RuleForm initial={data} onClose={onClose} />}
       </DialogContent>
@@ -64,7 +66,7 @@ function RuleForm({ initial, onClose }: { initial: PunchRuleView; onClose: () =>
   const hereSaved = !!here && networks.some((n) => n.ip === here);
 
   const useHere = () => {
-    if (!("geolocation" in navigator)) return toast.error("This device can't share its location");
+    if (!("geolocation" in navigator)) return toast.error(tr("This device can't share its location"));
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
       (p) => {
@@ -93,7 +95,7 @@ function RuleForm({ initial, onClose }: { initial: PunchRuleView; onClose: () =>
       },
       {
         onSuccess: () => {
-          toast.success("Punch rules saved");
+          toast.success(tr("Punch rules saved"));
           onClose();
         },
         onError: (e) => toast.error(errMsg(e)),
@@ -103,7 +105,7 @@ function RuleForm({ initial, onClose }: { initial: PunchRuleView; onClose: () =>
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-col gap-2" role="radiogroup" aria-label="Punch rule">
+      <div className="flex flex-col gap-2" role="radiogroup" aria-label={tr("Punch rule")}>
         {RULES.map((o) => (
           <button
             key={o.value}
@@ -130,8 +132,7 @@ function RuleForm({ initial, onClose }: { initial: PunchRuleView; onClose: () =>
       {rule === "WIFI" && (
         <div className="flex flex-col gap-3 rounded-xl border border-border p-3">
           <p className="text-xs text-muted-foreground">
-            Open this page on a phone that is <b>connected to the kitchen Wi-Fi</b> (mobile data off) and tap <b>Add this Wi-Fi</b>. If the internet provider changes the
-            connection (e.g. after the router restarts) and staff can&apos;t punch, add it again the same way. Add each Wi-Fi if the kitchen has more than one.
+            <T s={"Open this page on a phone that is"} />{" "}<b><T s={"connected to the kitchen Wi-Fi"} /></b>{" "}<T s={"(mobile data off) and tap"} />{" "}<b><T s={"Add this Wi-Fi"} /></b><T s={". If the internet provider changes the connection (e.g. after the router restarts) and staff can't punch, add it again the same way. Add each Wi-Fi if the kitchen has more than one."} />
           </p>
           {networks.length > 0 && (
             <ul className="divide-y divide-border rounded-lg border border-border text-sm">
@@ -150,12 +151,12 @@ function RuleForm({ initial, onClose }: { initial: PunchRuleView; onClose: () =>
           )}
           {here ? (
             hereSaved ? (
-              <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">This device&apos;s connection ({here}) is on the list.</p>
+              <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400"><T s={"This device's connection ("} />{here}<T s={") is on the list."} /></p>
             ) : (
               <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
                 <div className="flex flex-1 flex-col gap-1">
                   <Label htmlFor="pr-label" className="text-xs">
-                    Name (this device is on <span className="font-mono">{here}</span>)
+                    <T s={"Name (this device is on"} />{" "}<span className="font-mono">{here}</span>)
                   </Label>
                   <Input id="pr-label" value={label} maxLength={40} onChange={(e) => setLabel(e.target.value)} />
                 </div>
@@ -165,12 +166,12 @@ function RuleForm({ initial, onClose }: { initial: PunchRuleView; onClose: () =>
                   disabled={networks.length >= 10}
                   onClick={() => setNetworks([...networks, { ip: here, label: label.trim() || undefined }])}
                 >
-                  <Plus className="h-4 w-4" /> Add this Wi-Fi
+                  <Plus className="h-4 w-4" />{" "}<T s={"Add this Wi-Fi"} />
                 </Button>
               </div>
             )
           ) : (
-            <p className="text-xs text-destructive">Couldn&apos;t see this device&apos;s connection. Reload the page and try again.</p>
+            <p className="text-xs text-destructive"><T s={"Couldn't see this device's connection. Reload the page and try again."} /></p>
           )}
         </div>
       )}
@@ -178,7 +179,7 @@ function RuleForm({ initial, onClose }: { initial: PunchRuleView; onClose: () =>
       {rule === "RADIUS" && (
         <div className="flex flex-col gap-3 rounded-xl border border-border p-3">
           <p className="text-xs text-muted-foreground">
-            Stand in the kitchen and tap <b>Use this device&apos;s location</b>, or paste a Google Maps link of the kitchen.
+            <T s={"Stand in the kitchen and tap"} />{" "}<b><T s={"Use this device's location"} /></b><T s={", or paste a Google Maps link of the kitchen."} />
           </p>
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" className="gap-1.5" onClick={useHere} disabled={locating}>
@@ -192,13 +193,13 @@ function RuleForm({ initial, onClose }: { initial: PunchRuleView; onClose: () =>
                   setLng(String(initial.restaurantLng));
                 }}
               >
-                Same as QR ordering location
+                <T s={"Same as QR ordering location"} />
               </Button>
             )}
           </div>
           <Input
-            placeholder="Paste a Google Maps link or 21.1702, 72.8311"
-            aria-label="Google Maps link"
+            placeholder={tr("Paste a Google Maps link or 21.1702, 72.8311")}
+            aria-label={tr("Google Maps link")}
             onChange={(e) => {
               const p = parseLatLng(e.target.value);
               if (p) {
@@ -209,33 +210,33 @@ function RuleForm({ initial, onClose }: { initial: PunchRuleView; onClose: () =>
           />
           <div className="grid grid-cols-3 gap-2">
             <div className="flex flex-col gap-1">
-              <Label htmlFor="pr-lat" className="text-xs">Latitude</Label>
+              <Label htmlFor="pr-lat" className="text-xs"><T s={"Latitude"} /></Label>
               <Input id="pr-lat" inputMode="decimal" value={lat} onChange={(e) => setLat(e.target.value)} />
             </div>
             <div className="flex flex-col gap-1">
-              <Label htmlFor="pr-lng" className="text-xs">Longitude</Label>
+              <Label htmlFor="pr-lng" className="text-xs"><T s={"Longitude"} /></Label>
               <Input id="pr-lng" inputMode="decimal" value={lng} onChange={(e) => setLng(e.target.value)} />
             </div>
             <div className="flex flex-col gap-1">
-              <Label htmlFor="pr-rad" className="text-xs">Radius (m)</Label>
+              <Label htmlFor="pr-rad" className="text-xs"><T s={"Radius (m)"} /></Label>
               <Input id="pr-rad" inputMode="numeric" value={radius} onChange={(e) => setRadius(e.target.value)} />
             </div>
           </div>
           {lat && lng && (
             <a className="text-xs font-semibold text-primary underline-offset-2 hover:underline" href={`https://www.google.com/maps?q=${lat},${lng}`} target="_blank" rel="noreferrer">
-              Check the point on Google Maps
+              <T s={"Check the point on Google Maps"} />
             </a>
           )}
-          <p className="text-xs text-muted-foreground">100 m suits most kitchens. Phone GPS can be off by 20–50 m indoors, so don&apos;t go much below that.</p>
+          <p className="text-xs text-muted-foreground"><T s={"100 m suits most kitchens. Phone GPS can be off by 20–50 m indoors, so don't go much below that."} /></p>
         </div>
       )}
 
       <DialogFooter>
         <Button variant="outline" onClick={onClose}>
-          Cancel
+          <T s={"Cancel"} />
         </Button>
         <Button onClick={save} disabled={savePunchRule.isPending}>
-          Save
+          <T s={"Save"} />
         </Button>
       </DialogFooter>
     </div>

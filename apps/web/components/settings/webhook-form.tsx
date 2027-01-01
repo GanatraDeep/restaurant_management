@@ -1,5 +1,7 @@
 "use client";
 
+import { T, tr } from "@/lib/i18n/context";
+
 import { Plus, Trash2 } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import {
@@ -93,12 +95,12 @@ export function WebhookForm({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="wh-url">URL</Label>
+        <Label htmlFor="wh-url"><T s={"URL"} /></Label>
         <Input id="wh-url" placeholder="https://example.com/fcartel-hook" value={url} onChange={(e) => setUrl(e.target.value)} />
       </div>
-      <Input placeholder="Description (optional)" aria-label="Description" value={description} onChange={(e) => setDescription(e.target.value)} />
+      <Input placeholder={tr("Description (optional)")} aria-label={tr("Description")} value={description} onChange={(e) => setDescription(e.target.value)} />
       <div className="flex flex-col gap-1.5">
-        <Label>Events</Label>
+        <Label><T s={"Events"} /></Label>
         <div className="flex flex-wrap gap-1.5">
           {allEvents.map((e) => (
             <button
@@ -118,8 +120,8 @@ export function WebhookForm({
       </div>
 
       <div className="flex flex-col gap-2">
-        <Label>Request body</Label>
-        <div role="radiogroup" aria-label="Request body" className="inline-flex w-fit rounded-lg bg-secondary p-1">
+        <Label><T s={"Request body"} /></Label>
+        <div role="radiogroup" aria-label={tr("Request body")} className="inline-flex w-fit rounded-lg bg-secondary p-1">
           {[
             [false, "Standard Rasoi OS JSON"],
             [true, "Custom body"],
@@ -142,13 +144,12 @@ export function WebhookForm({
         {custom && (
           <>
             <p className="text-xs text-muted-foreground">
-              Write the JSON your service expects. Put values in with <code>{"{{…}}"}</code> — inside quotes. Add a filter
-              with <code>|</code>, e.g. <code>{"{{data.to | phoneIN}}"}</code> turns 9876543210 into 919876543210. Filters:{" "}
+              <T s={"Write the JSON your service expects. Put values in with"} />{" "}<code>{"{{…}}"}</code>{" "}<T s={"— inside quotes. Add a filter with"} />{" "}<code>|</code>, e.g. <code>{"{{data.to | phoneIN}}"}</code>{" "}<T s={"turns 9876543210 into 919876543210. Filters:"} />{" "}
               {Object.keys(WEBHOOK_FILTERS).join(", ")}.
             </p>
             <select
               className={cn(SELECT, "w-fit")}
-              aria-label="Start from a template"
+              aria-label={tr("Start from a template")}
               value=""
               onChange={(e) => {
                 const p = WEBHOOK_TEMPLATE_PRESETS.find((x) => x.key === e.target.value);
@@ -157,7 +158,7 @@ export function WebhookForm({
                 setEvents((ev) => [...new Set([...ev, ...p.events])]);
               }}
             >
-              <option value="">Start from a template…</option>
+              <option value="">{tr("Start from a template…")}</option>
               {WEBHOOK_TEMPLATE_PRESETS.map((p) => (
                 <option key={p.key} value={p.key}>{p.label}</option>
               ))}
@@ -166,13 +167,13 @@ export function WebhookForm({
               ref={area}
               rows={8}
               spellCheck={false}
-              aria-label="Custom body template"
+              aria-label={tr("Custom body template")}
               className="font-mono text-xs"
               value={template}
               onChange={(e) => setTemplate(e.target.value)}
             />
             <div className="flex flex-col gap-1.5">
-              <p className="text-xs font-medium text-muted-foreground">Tap to insert</p>
+              <p className="text-xs font-medium text-muted-foreground"><T s={"Tap to insert"} /></p>
               <div className="flex max-h-28 flex-wrap gap-1 overflow-y-auto">
                 {variables.map((v) => (
                   <button key={v} type="button" onClick={() => insert(v)} className="rounded border border-border px-1.5 py-0.5 font-mono text-[11px] text-foreground hover:bg-secondary">
@@ -186,9 +187,9 @@ export function WebhookForm({
         {events.length > 0 && (
           <div className="flex flex-col gap-1.5 rounded-lg border border-border bg-secondary/40 p-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-medium text-muted-foreground">Preview with sample data</p>
+              <p className="text-xs font-medium text-muted-foreground"><T s={"Preview with sample data"} /></p>
               {events.length > 1 && (
-                <select className={cn(SELECT, "h-7 text-xs")} aria-label="Preview event" value={shownEvent} onChange={(e) => setPreviewEvent(e.target.value)}>
+                <select className={cn(SELECT, "h-7 text-xs")} aria-label={tr("Preview event")} value={shownEvent} onChange={(e) => setPreviewEvent(e.target.value)}>
                   {events.map((e) => <option key={e} value={e}>{e}</option>)}
                 </select>
               )}
@@ -203,18 +204,18 @@ export function WebhookForm({
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <Label>Extra headers</Label>
-            <p className="text-xs text-muted-foreground">For an API key or token your service needs, e.g. Authorization: Bearer …</p>
+            <Label><T s={"Extra headers"} /></Label>
+            <p className="text-xs text-muted-foreground"><T s={"For an API key or token your service needs, e.g. Authorization: Bearer …"} /></p>
           </div>
           <Button type="button" variant="outline" size="sm" className="gap-1" disabled={headers.length >= 10} onClick={() => setHeaders((h) => [...h, { name: "", value: "" }])}>
-            <Plus className="h-3.5 w-3.5" /> Add header
+            <Plus className="h-3.5 w-3.5" />{" "}<T s={"Add header"} />
           </Button>
         </div>
         {headers.map((h, i) => (
           <div key={i} className="flex gap-2">
             <Input
               className="w-2/5 font-mono text-xs"
-              placeholder="Authorization"
+              placeholder={tr("Authorization")}
               aria-label={`Header ${i + 1} name`}
               value={h.name}
               onChange={(e) => setHeaders((l) => l.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
@@ -239,7 +240,7 @@ export function WebhookForm({
         <Button disabled={!url.trim() || events.length === 0 || busy || (custom && !preview.ok)} onClick={submit}>
           {initial ? "Save changes" : "Add webhook"}
         </Button>
-        {onCancel && <Button variant="outline" onClick={onCancel}>Cancel</Button>}
+        {onCancel && <Button variant="outline" onClick={onCancel}><T s={"Cancel"} /></Button>}
       </div>
     </div>
   );

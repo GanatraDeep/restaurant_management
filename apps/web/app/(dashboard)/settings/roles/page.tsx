@@ -1,5 +1,7 @@
 "use client";
 
+import { T } from "@/lib/i18n/context";
+
 import { KITCHEN_KEYS } from "@nodedr-restaurant/types";
 import { Trash2 } from "lucide-react";
 import { useState } from "react";
@@ -40,8 +42,8 @@ export default function RolesPage() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <h1 className="text-[32px] font-semibold tracking-tight text-foreground">Settings</h1>
-        <p className="text-sm text-muted-foreground">Restaurant, branch, and staff configuration</p>
+        <h1 className="text-[32px] font-semibold tracking-tight text-foreground"><T s={"Settings"} /></h1>
+        <p className="text-sm text-muted-foreground"><T s={"Restaurant, branch, and staff configuration"} /></p>
       </div>
 
       <SettingsTabs />
@@ -49,14 +51,13 @@ export default function RolesPage() {
       <Card className="flex flex-col gap-4 p-6">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 className="text-[18px] font-medium text-foreground">Roles &amp; permissions</h2>
+            <h2 className="text-[18px] font-medium text-foreground"><T s={"Roles & permissions"} /></h2>
             <p className="text-sm text-muted-foreground">
-              Seeded roles cover the common staff types. Create a custom role — a display screen,
-              a valet, a host — with exactly the permissions it needs.
+              <T s={"Seeded roles cover the common staff types. Create a custom role — a display screen, a valet, a host — with exactly the permissions it needs."} />
             </p>
           </div>
           <Button size="sm" onClick={() => setCreateOpen(true)}>
-            Create role
+            <T s={"Create role"} />
           </Button>
         </div>
 
@@ -70,10 +71,10 @@ export default function RolesPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Role</TableHead>
-                <TableHead>Type</TableHead>
-                <TableHead>Permissions</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
+                <TableHead><T s={"Role"} /></TableHead>
+                <TableHead><T s={"Type"} /></TableHead>
+                <TableHead><T s={"Permissions"} /></TableHead>
+                <TableHead className="text-right"><T s={"Actions"} /></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -91,16 +92,16 @@ export default function RolesPage() {
                   <TableCell className="text-muted-foreground">
                     {role.permissions.filter((p) => !p.permission.key.startsWith("sop.")).length} granted
                     <div className="text-xs">
-                      Kitchen: {role.name === "OWNER" ? "full" : `${role.kitchenKeys.filter((k) => !k.startsWith("kitchen.dishes.cat.")).length} of ${KITCHEN_KEYS.length}`}
+                      <T s={"Kitchen:"} />{" "}{role.name === "OWNER" ? "full" : `${role.kitchenKeys.filter((k) => !k.startsWith("kitchen.dishes.cat.")).length} of ${KITCHEN_KEYS.length}`}
                     </div>
                   </TableCell>
                   <TableCell className="text-right">
                     {role.name === "OWNER" ? (
-                      <span className="text-xs text-muted-foreground">Everything</span>
+                      <span className="text-xs text-muted-foreground"><T s={"Everything"} /></span>
                     ) : (
                       <div className="flex items-center justify-end gap-1">
                         <Button variant="ghost" size="sm" onClick={() => setEditingRole(role)}>
-                          Edit
+                          <T s={"Edit"} />
                         </Button>
                         {!role.isSystem && <Button
                           variant="ghost"
@@ -119,8 +120,8 @@ export default function RolesPage() {
           </Table>
         ) : (
           <div className="flex flex-col items-center gap-2 py-16 text-center">
-            <p className="text-sm font-medium text-foreground">No roles yet</p>
-            <p className="text-sm text-muted-foreground">Create your first custom role above.</p>
+            <p className="text-sm font-medium text-foreground"><T s={"No roles yet"} /></p>
+            <p className="text-sm text-muted-foreground"><T s={"Create your first custom role above."} /></p>
           </div>
         )}
       </Card>

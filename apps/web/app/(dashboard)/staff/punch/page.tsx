@@ -1,5 +1,7 @@
 "use client";
 
+import { T, tr } from "@/lib/i18n/context";
+
 import type { PunchLocation } from "@nodedr-restaurant/types";
 import { Delete, Fingerprint, LogIn, LogOut, MapPin, MonitorSmartphone, UserRound, Wifi } from "lucide-react";
 import Link from "next/link";
@@ -82,9 +84,9 @@ function SelfPunch({ branchId }: { branchId: string | null }) {
       <Panel>
         <div className="flex flex-col items-center gap-2 py-8 text-center">
           <UserRound className="h-10 w-10 text-muted-foreground" />
-          <p className="text-base font-bold">Your login is not linked to a staff profile here</p>
+          <p className="text-base font-bold"><T s={"Your login is not linked to a staff profile here"} /></p>
           <p className="max-w-sm text-sm text-muted-foreground">
-            Ask the owner to open <b>Staff &amp; Pay</b>, edit your profile and pick your login. Or punch with your PIN on the punch station.
+            <T s={"Ask the owner to open"} />{" "}<b><T s={"Staff & Pay"} /></b><T s={", edit your profile and pick your login. Or punch with your PIN on the punch station."} />
           </p>
         </div>
       </Panel>
@@ -110,7 +112,7 @@ function SelfPunch({ branchId }: { branchId: string | null }) {
     <Panel>
       <div className="flex flex-col items-center gap-4 sm:gap-5 sm:py-4">
         <p className="text-sm text-muted-foreground">
-          Hi <b className="text-foreground">{data.employee.name}</b>
+          <T s={"Hi"} />{" "}<b className="text-foreground">{data.employee.name}</b>
           {data.employee.designation ? ` · ${data.employee.designation}` : ""}
         </p>
         <Clock />
@@ -129,11 +131,11 @@ function SelfPunch({ branchId }: { branchId: string | null }) {
         <RuleHint rule={data.rule} />
         <p className="text-sm">
           {open ? (
-            <>In since <b>{fmtTime(open.inAt)}</b></>
+            <><T s={"In since"} />{" "}<b>{fmtTime(open.inAt)}</b></>
           ) : (
             "You are punched out"
           )}
-          {" · "}Today <b>{fmtHours(worked)}</b>
+          {" · "}<T s={"Today"} />{" "}<b>{fmtHours(worked)}</b>
         </p>
         {data.today.length > 0 && (
           <div className="w-full max-w-sm divide-y divide-border rounded-xl border border-border text-sm">
@@ -199,12 +201,12 @@ function Station({ branchId }: { branchId: string | null }) {
             <p className="text-lg">
               {last.action === "IN" ? "Punched IN" : "Punched OUT"} at {fmtTime(last.action === "IN" ? last.punch.inAt : last.punch.outAt)}
             </p>
-            {last.action === "OUT" && <p className="text-sm opacity-90">Worked {fmtHours(hoursBetween(last.punch.inAt, last.punch.outAt))}</p>}
-            {last.forgotten && <p className="mt-2 rounded-lg bg-black/20 px-2 py-1 text-xs">No punch out on {new Date(last.forgotten.inAt).toLocaleDateString("en-IN")} — tell the owner</p>}
+            {last.action === "OUT" && <p className="text-sm opacity-90"><T s={"Worked"} />{" "}{fmtHours(hoursBetween(last.punch.inAt, last.punch.outAt))}</p>}
+            {last.forgotten && <p className="mt-2 rounded-lg bg-black/20 px-2 py-1 text-xs"><T s={"No punch out on"} />{" "}{new Date(last.forgotten.inAt).toLocaleDateString("en-IN")}{" "}<T s={"— tell the owner"} /></p>}
           </div>
         ) : (
           <>
-            <p className="text-sm font-semibold text-muted-foreground">Enter your PIN to punch in or out</p>
+            <p className="text-sm font-semibold text-muted-foreground"><T s={"Enter your PIN to punch in or out"} /></p>
             <RuleHint rule={me?.rule} />
             <div className="flex h-12 items-center gap-3" aria-label={`${pin.length} digits entered`}>
               {Array.from({ length: Math.max(4, pin.length) }).map((_, i) => (
@@ -217,7 +219,7 @@ function Station({ branchId }: { branchId: string | null }) {
                   {d}
                 </button>
               ))}
-              <button type="button" aria-label="Delete" onClick={() => setPin((p) => p.slice(0, -1))} className="flex h-16 w-20 items-center justify-center rounded-2xl border border-border active:scale-95">
+              <button type="button" aria-label={tr("Delete")} onClick={() => setPin((p) => p.slice(0, -1))} className="flex h-16 w-20 items-center justify-center rounded-2xl border border-border active:scale-95">
                 <Delete className="h-6 w-6" />
               </button>
               <button type="button" onClick={() => press("0")} className="h-16 w-20 rounded-2xl border border-border bg-secondary text-2xl font-bold active:scale-95">
@@ -229,7 +231,7 @@ function Station({ branchId }: { branchId: string | null }) {
                 onClick={() => submit()}
                 disabled={pin.length < 4 || punchPin.isPending}
                 className="flex h-16 w-20 items-center justify-center rounded-2xl bg-primary text-primary-foreground active:scale-95 disabled:opacity-40"
-                aria-label="Punch"
+                aria-label={tr("Punch")}
               >
                 <Fingerprint className="h-7 w-7" />
               </button>
@@ -264,7 +266,7 @@ function PunchInner() {
             {manager && <PunchRuleButton />}
             {manager && (
               <Link href="/staff/attendance" className="text-sm font-semibold text-primary underline-offset-2 hover:underline">
-                See attendance
+                <T s={"See attendance"} />
               </Link>
             )}
           </>

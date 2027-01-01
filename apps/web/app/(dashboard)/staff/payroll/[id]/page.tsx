@@ -1,5 +1,7 @@
 "use client";
 
+import { T, tr } from "@/lib/i18n/context";
+
 import { AlertTriangle, CheckCircle2, ChevronDown, Download, FileText, Lock, Plus, Printer, RefreshCw, Trash2, Unlock, Wallet, X } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -45,26 +47,26 @@ function Adjustments({ run, line }: { run: PayRunDetail; line: PayLine }) {
   const save = (next: PayAdjustment[]) =>
     setAdjustments.mutate(
       { runId: run.id, lineId: line.id, adjustments: next.filter((r) => r.label.trim() && r.amount > 0) },
-      { onSuccess: () => toast.success("Recalculated"), onError: (e) => toast.error(errMsg(e)) },
+      { onSuccess: () => toast.success(tr("Recalculated")), onError: (e) => toast.error(errMsg(e)) },
     );
   return (
     <div className="flex flex-col gap-2">
-      <p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">One-off changes for this payroll</p>
+      <p className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground"><T s={"One-off changes for this payroll"} /></p>
       {rows.map((r, i) => (
         <div key={i} className="flex gap-2">
-          <Input value={r.label} placeholder="Reason, e.g. Festival gift" onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
+          <Input value={r.label} placeholder={tr("Reason, e.g. Festival gift")} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} />
           <select className={selectCls} value={r.kind} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, kind: e.target.value as PayAdjustment["kind"] } : x)))}>
-            <option value="EARNING">Add</option>
-            <option value="DEDUCTION">Take off</option>
+            <option value="EARNING">{tr("Add")}</option>
+            <option value="DEDUCTION">{tr("Take off")}</option>
           </select>
           <Input type="number" min={0} className="w-28" value={r.amount || ""} onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, amount: Number(e.target.value) } : x)))} />
-          <Button variant="ghost" size="icon" aria-label="Remove" onClick={() => setRows(rows.filter((_, j) => j !== i))}><X /></Button>
+          <Button variant="ghost" size="icon" aria-label={tr("Remove")} onClick={() => setRows(rows.filter((_, j) => j !== i))}><X /></Button>
         </div>
       ))}
       <div className="flex gap-2">
-        <Button variant="outline" size="sm" onClick={() => setRows([...rows, { label: "", kind: "EARNING", amount: 0 }])}><Plus /> Add</Button>
+        <Button variant="outline" size="sm" onClick={() => setRows([...rows, { label: "", kind: "EARNING", amount: 0 }])}><Plus />{" "}<T s={"Add"} /></Button>
         {JSON.stringify(rows) !== JSON.stringify(line.adjustments) && (
-          <Button size="sm" onClick={() => save(rows)} disabled={setAdjustments.isPending}>Save & recalculate</Button>
+          <Button size="sm" onClick={() => save(rows)} disabled={setAdjustments.isPending}><T s={"Save & recalculate"} /></Button>
         )}
       </div>
     </div>
@@ -78,20 +80,20 @@ function LineDetail({ run, line }: { run: PayRunDetail; line: PayLine }) {
   const list = (title: string, items: PayLine["earnings"], total?: number) => (
     <div>
       <p className="mb-1 font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground">{title}</p>
-      {items.length === 0 && <p className="text-xs text-muted-foreground">None</p>}
+      {items.length === 0 && <p className="text-xs text-muted-foreground"><T s={"None"} /></p>}
       {items.map((i, k) => (
         <div key={k} className="flex justify-between gap-2 py-0.5 text-[13px]">
           <span>{i.label}{i.note && <span className="block text-[11px] text-muted-foreground">{i.note}</span>}</span>
           <span className="tabular-nums">{money(i.amount)}</span>
         </div>
       ))}
-      {total !== undefined && <div className="mt-1 flex justify-between border-t border-border pt-1 text-[13px] font-bold"><span>Total</span><span className="tabular-nums">{money(total)}</span></div>}
+      {total !== undefined && <div className="mt-1 flex justify-between border-t border-border pt-1 text-[13px] font-bold"><span><T s={"Total"} /></span><span className="tabular-nums">{money(total)}</span></div>}
     </div>
   );
   return (
     <div className="flex flex-col gap-4 bg-secondary/30 px-4 py-4">
       <p className="text-xs text-muted-foreground">
-        {a.present} present · {a.paidLeave} paid leave · {a.holiday} holiday · {a.weeklyOff} weekly off · {a.unpaidLeave} unpaid leave · {a.absent} absent
+        {a.present}{" "}<T s={"present ·"} />{" "}{a.paidLeave}{" "}<T s={"paid leave ·"} />{" "}{a.holiday}{" "}<T s={"holiday ·"} />{" "}{a.weeklyOff}{" "}<T s={"weekly off ·"} />{" "}{a.unpaidLeave}{" "}<T s={"unpaid leave ·"} />{" "}{a.absent} absent
         {a.noPunch ? ` · ${a.noPunch} with no punch` : ""}
         {a.notEmployed ? ` · ${a.notEmployed} not employed yet / left` : ""}
       </p>
@@ -102,11 +104,11 @@ function LineDetail({ run, line }: { run: PayRunDetail; line: PayLine }) {
       </div>
       {run.status === "DRAFT" && <Adjustments run={run} line={line} />}
       <div className="flex flex-wrap gap-2 print:hidden">
-        <Link href={`/staff/payslip/${line.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}><FileText /> Payslip</Link>
-        <Link href={`/staff/people/${line.employeeId}`} className={buttonVariants({ variant: "ghost", size: "sm" })}>Staff profile</Link>
+        <Link href={`/staff/payslip/${line.id}`} className={buttonVariants({ variant: "outline", size: "sm" })}><FileText />{" "}<T s={"Payslip"} /></Link>
+        <Link href={`/staff/people/${line.employeeId}`} className={buttonVariants({ variant: "ghost", size: "sm" })}><T s={"Staff profile"} /></Link>
         {run.status === "DRAFT" && run.lines.length > 1 && (
           <Button variant="ghost" size="sm" onClick={() => confirm(`Take ${line.employee.name} out of this payroll?`) && removeLine.mutate({ runId: run.id, lineId: line.id }, { onError: (e) => toast.error(errMsg(e)) })}>
-            <Trash2 /> Leave out of this payroll
+            <Trash2 />{" "}<T s={"Leave out of this payroll"} />
           </Button>
         )}
       </div>
@@ -122,14 +124,14 @@ function PaidDialog({ run, onClose }: { run: PayRunDetail; onClose: () => void }
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="sm:max-w-sm">
-        <DialogHeader><DialogTitle>Mark {money(run.totalNet)} as paid</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle><T s={"Mark"} />{" "}{money(run.totalNet)}{" "}<T s={"as paid"} /></DialogTitle></DialogHeader>
         <div className="flex flex-col gap-3 text-sm">
           <select className={selectCls} value={via} onChange={(e) => setVia(e.target.value)}>
             {["Bank transfer", "UPI", "Cash", "Cheque", "Mixed"].map((v) => <option key={v}>{v}</option>)}
           </select>
           <Input type="date" value={on} onChange={(e) => setOn(e.target.value)} />
-          <Button onClick={() => markPaid.mutate({ id: run.id, paidVia: via, paidOn: on }, { onSuccess: () => { toast.success("Marked as paid"); onClose(); }, onError: (e) => toast.error(errMsg(e)) })} disabled={markPaid.isPending}>
-            <CheckCircle2 /> Mark paid
+          <Button onClick={() => markPaid.mutate({ id: run.id, paidVia: via, paidOn: on }, { onSuccess: () => { toast.success(tr("Marked as paid")); onClose(); }, onError: (e) => toast.error(errMsg(e)) })} disabled={markPaid.isPending}>
+            <CheckCircle2 />{" "}<T s={"Mark paid"} />
           </Button>
         </div>
       </DialogContent>
@@ -147,7 +149,7 @@ export default function PayRunPage() {
   const [paying, setPaying] = useState(false);
 
   if (isLoading) return <Skeleton className="h-96 rounded-2xl" />;
-  if (!run) return <EmptyState title="Payroll not found" />;
+  if (!run) return <EmptyState title={tr("Payroll not found")} />;
 
   const lines = run.lines.map(toReport);
   const cols = reportColumns(lines);
@@ -167,10 +169,10 @@ export default function PayRunPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="print:hidden"><BackButton href="/staff/payroll" label="All payrolls" /></div>
+      <div className="print:hidden"><BackButton href="/staff/payroll" label={tr("All payrolls")} /></div>
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="mb-1 font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground">Payroll report</p>
+          <p className="mb-1 font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground"><T s={"Payroll report"} /></p>
           <h1 className="flex flex-wrap items-center gap-2 text-2xl font-extrabold tracking-tight">{run.name} <RunStatus status={run.status} /></h1>
           <p className="mt-1 text-sm text-muted-foreground">
             {fmtDate(run.periodStart, true)} – {fmtDate(run.periodEnd, true)}
@@ -179,19 +181,19 @@ export default function PayRunPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2 print:hidden">
-          {draft && <Button variant="outline" onClick={() => act.recalculate.mutate(run.id, ok("Recalculated from the latest punches and pay"))} disabled={act.recalculate.isPending}><RefreshCw /> Recalculate</Button>}
+          {draft && <Button variant="outline" onClick={() => act.recalculate.mutate(run.id, ok("Recalculated from the latest punches and pay"))} disabled={act.recalculate.isPending}><RefreshCw />{" "}<T s={"Recalculate"} /></Button>}
           {draft && (
-            <Button onClick={() => confirm("Finalize? Advances, bonuses and fines in it are marked as settled. You can reopen it later.") && act.finalize.mutate(run.id, ok("Finalized"))} disabled={act.finalize.isPending}>
-              <Lock /> Finalize
+            <Button onClick={() => confirm(tr("Finalize? Advances, bonuses and fines in it are marked as settled. You can reopen it later.")) && act.finalize.mutate(run.id, ok("Finalized"))} disabled={act.finalize.isPending}>
+              <Lock />{" "}<T s={"Finalize"} />
             </Button>
           )}
-          {run.status === "FINALIZED" && <Button onClick={() => setPaying(true)}><Wallet /> Mark paid</Button>}
-          {!draft && <Button variant="outline" onClick={() => confirm("Reopen as a draft? Settled advances, bonuses and fines go back to open.") && act.reopen.mutate(run.id, ok("Reopened as a draft"))}><Unlock /> Reopen</Button>}
-          <Button variant="outline" onClick={csv}><Download /> CSV</Button>
-          <Button variant="outline" onClick={() => window.print()}><Printer /> Print report</Button>
-          <Link href={`/staff/payroll/${run.id}/payslips`} className={buttonVariants({ variant: "outline" })}><FileText /> All payslips</Link>
+          {run.status === "FINALIZED" && <Button onClick={() => setPaying(true)}><Wallet />{" "}<T s={"Mark paid"} /></Button>}
+          {!draft && <Button variant="outline" onClick={() => confirm(tr("Reopen as a draft? Settled advances, bonuses and fines go back to open.")) && act.reopen.mutate(run.id, ok("Reopened as a draft"))}><Unlock />{" "}<T s={"Reopen"} /></Button>}
+          <Button variant="outline" onClick={csv}><Download />{" "}<T s={"CSV"} /></Button>
+          <Button variant="outline" onClick={() => window.print()}><Printer />{" "}<T s={"Print report"} /></Button>
+          <Link href={`/staff/payroll/${run.id}/payslips`} className={buttonVariants({ variant: "outline" })}><FileText />{" "}<T s={"All payslips"} /></Link>
           {draft && (
-            <Button variant="ghost" aria-label="Delete payroll" onClick={() => confirm("Delete this draft payroll?") && act.deleteRun.mutate(run.id, { onSuccess: () => router.push("/staff/payroll"), onError: (e) => toast.error(errMsg(e)) })}>
+            <Button variant="ghost" aria-label={tr("Delete payroll")} onClick={() => confirm(tr("Delete this draft payroll?")) && act.deleteRun.mutate(run.id, { onSuccess: () => router.push("/staff/payroll"), onError: (e) => toast.error(errMsg(e)) })}>
               <Trash2 />
             </Button>
           )}
@@ -199,11 +201,11 @@ export default function PayRunPage() {
       </div>
 
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-5">
-        <Stat label="Staff" value={run.lines.length} />
-        <Stat label="Gross pay" value={money(run.totalGross)} />
-        <Stat label="Deductions" value={money(run.totalDeductions)} />
-        <Stat label="Net to pay" value={money(run.totalNet)} tone="good" />
-        <Stat label="Cost to restaurant" value={money(run.totalEmployerCost)} sub="gross + employer PF / ESI" />
+        <Stat label={tr("Staff")} value={run.lines.length} />
+        <Stat label={tr("Gross pay")} value={money(run.totalGross)} />
+        <Stat label={tr("Deductions")} value={money(run.totalDeductions)} />
+        <Stat label={tr("Net to pay")} value={money(run.totalNet)} tone="good" />
+        <Stat label={tr("Cost to restaurant")} value={money(run.totalEmployerCost)} sub="gross + employer PF / ESI" />
       </div>
 
       {warnings.length > 0 && (
@@ -212,22 +214,22 @@ export default function PayRunPage() {
           <ul className="list-disc pl-5">
             {warnings.map((w, i) => <li key={i}><b>{w.who}:</b> {w.w}</li>)}
           </ul>
-          {draft && <p className="mt-1 text-xs">Fix punches in <Link href="/staff/attendance" className="font-semibold underline">Attendance</Link>, then Recalculate.</p>}
+          {draft && <p className="mt-1 text-xs"><T s={"Fix punches in"} />{" "}<Link href="/staff/attendance" className="font-semibold underline"><T s={"Attendance"} /></Link><T s={", then Recalculate."} /></p>}
         </div>
       )}
 
-      <Panel title="Everyone" sub="Tap a row for the full breakdown" className="overflow-x-auto p-0 sm:p-0">
+      <Panel title={tr("Everyone")} sub={tr("Tap a row for the full breakdown")} className="overflow-x-auto p-0 sm:p-0">
         <table className="w-full min-w-[860px] text-[13px]">
           <thead className="bg-secondary/60 text-left text-[11px] uppercase tracking-wide text-muted-foreground">
             <tr>
-              <th className="px-4 py-2.5">Staff</th>
-              <th className="px-2 py-2.5">Pay</th>
-              <th className="px-2 py-2.5 text-right">Paid days</th>
-              <th className="px-2 py-2.5 text-right">Hours (OT)</th>
-              <th className="px-2 py-2.5 text-right">Gross</th>
-              <th className="px-2 py-2.5 text-right">Deductions</th>
-              <th className="px-2 py-2.5 text-right">Net pay</th>
-              <th className="px-2 py-2.5 text-right">Cost</th>
+              <th className="px-4 py-2.5"><T s={"Staff"} /></th>
+              <th className="px-2 py-2.5"><T s={"Pay"} /></th>
+              <th className="px-2 py-2.5 text-right"><T s={"Paid days"} /></th>
+              <th className="px-2 py-2.5 text-right"><T s={"Hours (OT)"} /></th>
+              <th className="px-2 py-2.5 text-right"><T s={"Gross"} /></th>
+              <th className="px-2 py-2.5 text-right"><T s={"Deductions"} /></th>
+              <th className="px-2 py-2.5 text-right"><T s={"Net pay"} /></th>
+              <th className="px-2 py-2.5 text-right"><T s={"Cost"} /></th>
               <th className="w-8" />
             </tr>
           </thead>
@@ -238,7 +240,7 @@ export default function PayRunPage() {
           </tbody>
           <tfoot className="border-t-2 border-border font-extrabold">
             <tr>
-              <td className="px-4 py-2.5" colSpan={2}>Total</td>
+              <td className="px-4 py-2.5" colSpan={2}><T s={"Total"} /></td>
               <td className="px-2 text-right tabular-nums">{lines.reduce((s, l) => s + l.payableDays, 0)}</td>
               <td className="px-2 text-right tabular-nums">{Math.round(lines.reduce((s, l) => s + l.hours, 0) * 100) / 100}</td>
               <td className="px-2 text-right tabular-nums">{money(run.totalGross)}</td>
@@ -257,8 +259,8 @@ export default function PayRunPage() {
           ["Deductions", cols.deductions, tot.d],
           ["Restaurant also pays", cols.employer, tot.r],
         ] as const).map(([title, cs, t]) => (
-          <Panel key={title} title={title} sub="Totals for everyone">
-            {cs.length === 0 && <p className="text-sm text-muted-foreground">None</p>}
+          <Panel key={title} title={title} sub={tr("Totals for everyone")}>
+            {cs.length === 0 && <p className="text-sm text-muted-foreground"><T s={"None"} /></p>}
             {cs.map((c) => (
               <div key={c.code} className="flex justify-between py-1 text-sm">
                 <span>{c.label}</span>
@@ -280,7 +282,7 @@ function FragmentRow({ line: l, run, open, toggle }: { line: PayLine; run: PayRu
         <td className="px-4 py-2.5">
           <p className="flex items-center gap-1.5 font-bold">
             {l.employee.name}
-            {l.warnings.length > 0 && <AlertTriangle className="h-3.5 w-3.5 text-[#b8860b]" aria-label="Has warnings" />}
+            {l.warnings.length > 0 && <AlertTriangle className="h-3.5 w-3.5 text-[#b8860b]" aria-label={tr("Has warnings")} />}
           </p>
           <p className="text-[11px] text-muted-foreground">{l.employee.designation ?? ""}</p>
         </td>

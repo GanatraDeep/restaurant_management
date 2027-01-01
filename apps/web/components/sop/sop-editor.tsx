@@ -23,7 +23,7 @@ import { useBranch } from "@/hooks/use-branch";
 import { uploadSopAudio, uploadSopPhoto, useSopActions, useSops, type SopFull } from "@/hooks/use-sop";
 import { useSopCategories } from "@/hooks/use-kitchen";
 import { ApiError } from "@/lib/api";
-import { useI18n } from "@/lib/i18n/context";
+import { useI18n, T, tr } from "@/lib/i18n/context";
 import { variantKeyOf, variantLabel } from "@/lib/sop";
 import { cn } from "@/lib/utils";
 import { LTextField, NATIVE_SELECT, toLText, type LDraft } from "./ltext-field";
@@ -499,7 +499,7 @@ export function SopEditor({ sop, initialCategoryId }: { sop?: SopFull; initialCa
       <Section title={t("sop.ed.basics")}>
         <div className="flex flex-col gap-1.5">
           <Label>{t("sop.ed.dishName")}</Label>
-          <LTextField label={t("sop.ed.dishName")} placeholder="Paneer Butter Masala" value={title} onChange={setTitle} lang2={lang2} dictate />
+          <LTextField label={t("sop.ed.dishName")} placeholder={tr("Paneer Butter Masala")} value={title} onChange={setTitle} lang2={lang2} dictate />
         </div>
         <div className="grid gap-3 sm:grid-cols-3">
           <div className="flex flex-col gap-1.5">
@@ -510,7 +510,7 @@ export function SopEditor({ sop, initialCategoryId }: { sop?: SopFull; initialCa
                 {categories.map((c) => <option key={c.id} value={c.id}>{c.code ? `${c.code} · ` : ""}{c.name.en}</option>)}
               </select>
             ) : (
-              <Input id="sop-cat" placeholder="Main course" value={category} onChange={(e) => setCategory(e.target.value)} maxLength={60} />
+              <Input id="sop-cat" placeholder={tr("Main course")} value={category} onChange={(e) => setCategory(e.target.value)} maxLength={60} />
             )}
           </div>
           <div className="flex flex-col gap-1.5">
@@ -526,23 +526,23 @@ export function SopEditor({ sop, initialCategoryId }: { sop?: SopFull; initialCa
           <label className="flex items-start gap-2.5 text-sm">
             <input type="checkbox" className="mt-0.5 h-4 w-4 accent-[#AD4670]" checked={isPrep} onChange={(e) => setIsPrep(e.target.checked)} />
             <span>
-              <span className="font-semibold">Prep recipe (miso)</span>
-              <span className="block text-xs text-muted-foreground">A sauce, rice, filling or marinade made in a batch and used inside dishes. Dishes that use it get its cost per kg / litre / portion, and cooks can open its ingredients from the dish.</span>
+              <span className="font-semibold"><T s={"Prep recipe (miso)"} /></span>
+              <span className="block text-xs text-muted-foreground"><T s={"A sauce, rice, filling or marinade made in a batch and used inside dishes. Dishes that use it get its cost per kg / litre / portion, and cooks can open its ingredients from the dish."} /></span>
             </span>
           </label>
           {isPrep && (
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="sop-batch">One batch makes</Label>
+                <Label htmlFor="sop-batch"><T s={"One batch makes"} /></Label>
                 <div className="flex gap-2">
                   <Input id="sop-batch" inputMode="decimal" placeholder="1800" value={batchQty} onChange={(e) => setBatchQty(e.target.value.replace(/[^\d.]/g, ""))} />
-                  <select aria-label="Batch unit" className={cn(NATIVE_SELECT, "w-24")} value={batchUnit} onChange={(e) => setBatchUnit(e.target.value as CostUnit)}>
+                  <select aria-label={tr("Batch unit")} className={cn(NATIVE_SELECT, "w-24")} value={batchUnit} onChange={(e) => setBatchUnit(e.target.value as CostUnit)}>
                     {COST_UNITS.map((u) => <option key={u} value={u}>{u}</option>)}
                   </select>
                 </div>
               </div>
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="sop-portions">Portions in one batch</Label>
+                <Label htmlFor="sop-portions"><T s={"Portions in one batch"} /></Label>
                 <Input id="sop-portions" inputMode="decimal" placeholder="22" value={batchPortions} onChange={(e) => setBatchPortions(e.target.value.replace(/[^\d.]/g, ""))} />
               </div>
             </div>
@@ -555,12 +555,12 @@ export function SopEditor({ sop, initialCategoryId }: { sop?: SopFull; initialCa
           </div>
           <div className="flex flex-col gap-1.5 sm:col-span-2">
             <Label>{t("sop.ed.servingFormat")}</Label>
-            <LTextField label={t("sop.ed.servingFormat")} placeholder="Served on a sizzler plate" value={servingFormat} onChange={setServingFormat} lang2={lang2} />
+            <LTextField label={t("sop.ed.servingFormat")} placeholder={tr("Served on a sizzler plate")} value={servingFormat} onChange={setServingFormat} lang2={lang2} />
           </div>
         </div>
         <div className="flex flex-col gap-1.5">
           <Label>{t("sop.ed.description")}</Label>
-          <LTextField label={t("sop.ed.description")} placeholder="Creamy blend of chickpea, roasted garlic and tahini" value={description} onChange={setDescription} lang2={lang2} multiline />
+          <LTextField label={t("sop.ed.description")} placeholder={tr("Creamy blend of chickpea, roasted garlic and tahini")} value={description} onChange={setDescription} lang2={lang2} multiline />
         </div>
       </Section>
 
@@ -628,7 +628,7 @@ export function SopEditor({ sop, initialCategoryId }: { sop?: SopFull; initialCa
             </div>
             {preps.length > 0 && (
               <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                <span className="shrink-0 font-semibold">Made from prep</span>
+                <span className="shrink-0 font-semibold"><T s={"Made from prep"} /></span>
                 <select
                   aria-label={`Made from prep ${i + 1}`}
                   className={cn(NATIVE_SELECT, "h-8 max-w-xs text-xs")}
@@ -639,7 +639,7 @@ export function SopEditor({ sop, initialCategoryId }: { sop?: SopFull; initialCa
                     setIngs((l) => l.map((x, j) => (j === i ? { ...x, prepId: id, name: p && !toLText(x.name) ? p.title : x.name } : x)));
                   }}
                 >
-                  <option value="">— not a prep —</option>
+                  <option value="">{tr("— not a prep —")}</option>
                   {preps.map((p) => <option key={p.id} value={p.id}>{p.title.en}</option>)}
                 </select>
               </label>
@@ -773,11 +773,11 @@ export function SopEditor({ sop, initialCategoryId }: { sop?: SopFull; initialCa
         </div>
         <div className="flex flex-col gap-1.5">
           <Label>{t("sop.ed.packingNotes")}</Label>
-          <LTextField label={t("sop.ed.packingNotes")} placeholder="Sauce in a separate sealed cup" value={packingNotes} onChange={setPackingNotes} lang2={lang2} multiline />
+          <LTextField label={t("sop.ed.packingNotes")} placeholder={tr("Sauce in a separate sealed cup")} value={packingNotes} onChange={setPackingNotes} lang2={lang2} multiline />
         </div>
         <div className="flex flex-col gap-1.5">
           <Label>{t("sop.ed.allergenNotes")}</Label>
-          <LTextField label={t("sop.ed.allergenNotes")} placeholder="Contains dairy, sesame" value={allergenNotes} onChange={setAllergenNotes} lang2={lang2} multiline />
+          <LTextField label={t("sop.ed.allergenNotes")} placeholder={tr("Contains dairy, sesame")} value={allergenNotes} onChange={setAllergenNotes} lang2={lang2} multiline />
         </div>
       </Section>
 

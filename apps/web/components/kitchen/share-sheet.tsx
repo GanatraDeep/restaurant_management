@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { useBranch } from "@/hooks/use-branch";
 import { useSopActions, type SopFull } from "@/hooks/use-sop";
 import { ApiError } from "@/lib/api";
-import { useI18n } from "@/lib/i18n/context";
+import { T, first, second, tr, useI18n } from "@/lib/i18n/context";
 import { BRAND } from "@/lib/kitchen";
 import { ltext, variantLabel, whatsappUrl } from "@/lib/sop";
 import { cn } from "@/lib/utils";
@@ -125,18 +125,18 @@ export function ShareSheet({ sop, photos, variant, onClose }: { sop: SopFull; ph
 
   const copy = async () => {
     await navigator.clipboard.writeText(build());
-    toast.success("Copied — paste it in WhatsApp");
+    toast.success(tr("Copied — paste it in WhatsApp"));
   };
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[92dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Share this SOP <span className="text-sm font-normal text-muted-foreground">/ SOP शेयर करें</span></DialogTitle>
-          <DialogDescription>Send one dish to one person: only what you tick goes, as a message. They get no login and no way into the rest of your kitchen.</DialogDescription>
+          <DialogTitle>{first("Share this SOP", "SOP शेयर करें")}{" "}<span className="text-sm font-normal text-muted-foreground">/ {second("Share this SOP", "SOP शेयर करें")}</span></DialogTitle>
+          <DialogDescription><T s={"Send one dish to one person: only what you tick goes, as a message. They get no login and no way into the rest of your kitchen."} /></DialogDescription>
         </DialogHeader>
         {sop.variants.length > 0 && (
-          <div className="flex gap-2" role="radiogroup" aria-label="Version">
+          <div className="flex gap-2" role="radiogroup" aria-label={tr("Version")}>
             {["", ...sop.variants].map((x) => (
               <button key={x || "regular"} type="button" role="radio" aria-checked={v === x} onClick={() => setV(x)}
                 className={cn("flex-1 rounded-lg px-3 py-2 text-xs font-bold text-white", x === "" ? "bg-[#D9825F]" : "bg-[#3D8B49]", v === x ? "opacity-100" : "opacity-45")}>
@@ -149,13 +149,13 @@ export function ShareSheet({ sop, photos, variant, onClose }: { sop: SopFull; ph
           {PARTS.map(([k, en, hi]) => (
             <label key={k} className={cn("flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-xs", on(k) ? "border-[#AD4670] bg-[#F7E8EE] dark:bg-[#3b1f2b]" : "border-border")}>
               <input type="checkbox" checked={on(k)} onChange={(e) => setParts((p) => (e.target.checked ? [...p, k] : p.filter((x) => x !== k)))} />
-              <span><b className="font-semibold">{en}</b><span className="block text-muted-foreground">{hi}</span></span>
+              <span><b className="font-semibold">{first(en, hi)}</b><span className="block text-muted-foreground">{second(en, hi)}</span></span>
             </label>
           ))}
         </div>
         {photos.length > 0 && (
           <div className="flex flex-col gap-1.5">
-            <p className="text-xs font-semibold text-muted-foreground">Photos to attach</p>
+            <p className="text-xs font-semibold text-muted-foreground"><T s={"Photos to attach"} /></p>
             <div className="grid grid-cols-3 gap-2">
               {photos.map((p) => {
                 const sel = picked.includes(p);
@@ -173,11 +173,11 @@ export function ShareSheet({ sop, photos, variant, onClose }: { sop: SopFull; ph
         )}
         <label className="flex items-center gap-2 text-xs text-muted-foreground">
           <input type="checkbox" checked={link} onChange={(e) => setLink(e.target.checked)} />
-          <Link2 className="h-3.5 w-3.5" /> Also add a read-only web link to this dish (you can switch it off later)
+          <Link2 className="h-3.5 w-3.5" />{" "}<T s={"Also add a read-only web link to this dish (you can switch it off later)"} />
         </label>
         <div className="flex flex-wrap gap-2">
           <Button className={cn("flex-1 gap-1.5", BRAND)} disabled={busy} onClick={() => void go()}><Share2 className="h-4 w-4" /> {busy ? "Preparing…" : "Share"}</Button>
-          <Button variant="outline" className="gap-1.5" onClick={() => void copy()}><Copy className="h-4 w-4" /> Copy text</Button>
+          <Button variant="outline" className="gap-1.5" onClick={() => void copy()}><Copy className="h-4 w-4" />{" "}<T s={"Copy text"} /></Button>
         </div>
       </DialogContent>
     </Dialog>

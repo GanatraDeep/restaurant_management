@@ -1,5 +1,7 @@
 "use client";
 
+import { dual } from "@/lib/i18n/context";
+
 import type { ReactNode } from "react";
 import { Bi, SectionIcon } from "@/components/kitchen/kit";
 import { SHELL_NAV } from "@/components/kitchen/shell";
@@ -15,7 +17,7 @@ export function PosTitle({ section, sub, children }: { section: string; sub?: Re
     <div className="flex min-w-0 items-start gap-3">
       <SectionIcon section={section} size="lg" className="mt-0.5" />
       <div className="min-w-0">
-        <p className="mb-1 font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground">POS · बिलिंग</p>
+        <p className="mb-1 font-mono text-[11px] uppercase tracking-[0.12em] text-muted-foreground">{dual("POS", "बिलिंग", " · ")}</p>
         <h1 className="text-2xl font-extrabold tracking-tight text-foreground sm:text-[26px]">
           {item ? <Bi t={item.label} subClassName="text-sm" /> : section}
         </h1>

@@ -22,7 +22,7 @@ import {
   type ChecklistToday,
 } from "@/hooks/use-sop";
 import { ApiError } from "@/lib/api";
-import { useI18n } from "@/lib/i18n/context";
+import { useI18n, T, tr } from "@/lib/i18n/context";
 import { ltext } from "@/lib/sop";
 import { cn } from "@/lib/utils";
 import { LTextField, NATIVE_SELECT, toLText, type LDraft } from "./ltext-field";
@@ -77,7 +77,7 @@ function ChecklistCard({ c, lang }: { c: ChecklistToday; lang: SopLang }) {
   // Staff add, they don't rewrite history: a ticked item gets a correction note.
   const correct = (itemId: string) => {
     const text = window.prompt("Correction note (the tick stays, your note is added with your name and time):");
-    if (text?.trim()) tick.mutate({ templateId: c.id, itemId, correction: text.trim() }, { onSuccess: () => toast.success("Note added"), onError: (e) => toast.error(errMsg(e)) });
+    if (text?.trim()) tick.mutate({ templateId: c.id, itemId, correction: text.trim() }, { onSuccess: () => toast.success(tr("Note added")), onError: (e) => toast.error(errMsg(e)) });
   };
   const pct = c.total ? Math.round((c.done / c.total) * 100) : 0;
   const send = (itemId: string, v: { ok?: boolean; value?: number }) =>
@@ -142,7 +142,7 @@ function ChecklistCard({ c, lang }: { c: ChecklistToday; lang: SopLang }) {
                       <span key={k} className="mt-1 inline-block rounded bg-[#FBEAE3] px-1.5 py-0.5 text-[11px] text-[#b23f3c] dark:bg-[#3a1d18] dark:text-[#f2a19e]">{x.text} — {x.by}, {hhmm(x.at)}</span>
                     ))}
                   </span>
-                  {ok && !manager && <span className="shrink-0 text-[11px] font-semibold text-muted-foreground">+ note</span>}
+                  {ok && !manager && <span className="shrink-0 text-[11px] font-semibold text-muted-foreground"><T s={"+ note"} /></span>}
                 </button>
               </li>
             )];
@@ -193,7 +193,7 @@ function TemplateEditor({ template, onClose }: { template?: ChecklistTemplateRow
         <div className="flex flex-col gap-4">
           <div className="flex flex-col gap-1.5">
             <Label>{t("sop.ck.listName")}</Label>
-            <LTextField label={t("sop.ck.listName")} placeholder="Kitchen opening" value={name} onChange={setName} lang2={lang2} />
+            <LTextField label={t("sop.ck.listName")} placeholder={tr("Kitchen opening")} value={name} onChange={setName} lang2={lang2} />
           </div>
           <div className="flex flex-wrap gap-3">
             <label className="flex flex-col gap-1.5 text-sm">
@@ -298,12 +298,12 @@ function HistoryDialog({ onClose }: { onClose: () => void }) {
       <DialogContent className="max-h-[88dvh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader><DialogTitle>{t("sop.ck.history")}</DialogTitle></DialogHeader>
         <div className="flex flex-wrap items-center gap-2 text-sm">
-          <label htmlFor="ck-archive-date" className="text-muted-foreground">Archive for</label>
+          <label htmlFor="ck-archive-date" className="text-muted-foreground"><T s={"Archive for"} /></label>
           <Input id="ck-archive-date" type="date" max={today} value={date} onChange={(e) => setDate(e.target.value)} className="h-9 w-auto" />
           {date ? (
-            <Button variant="ghost" size="sm" onClick={() => setDate("")}>Last 14 days</Button>
+            <Button variant="ghost" size="sm" onClick={() => setDate("")}><T s={"Last 14 days"} /></Button>
           ) : (
-            <span className="text-xs text-muted-foreground">Showing the last 14 days — pick a date to see any day</span>
+            <span className="text-xs text-muted-foreground"><T s={"Showing the last 14 days — pick a date to see any day"} /></span>
           )}
         </div>
         {isLoading ? (

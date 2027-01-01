@@ -1,5 +1,7 @@
 "use client";
 
+import { T, tr } from "@/lib/i18n/context";
+
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -45,7 +47,7 @@ export function EditStaffDialog({
 
   const save = (e: React.FormEvent) => {
     e.preventDefault();
-    if (branchIds.length === 0) return toast.error("Select at least one outlet");
+    if (branchIds.length === 0) return toast.error(tr("Select at least one outlet"));
     const roleChanged = roleId !== member.roleId;
     update.mutate(
       {
@@ -73,26 +75,26 @@ export function EditStaffDialog({
       <DialogContent className="sm:max-w-md">
         <form onSubmit={save} className="flex flex-col gap-4">
           <DialogHeader>
-            <DialogTitle>Edit {member.name}</DialogTitle>
+            <DialogTitle><T s={"Edit"} />{" "}{member.name}</DialogTitle>
           </DialogHeader>
 
           <div className="flex flex-col gap-2">
-            <Label htmlFor="e-name">Name</Label>
+            <Label htmlFor="e-name"><T s={"Name"} /></Label>
             <Input id="e-name" value={name} onChange={(e) => setName(e.target.value)} required />
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div className="flex flex-col gap-2">
-              <Label htmlFor="e-email">Email</Label>
+              <Label htmlFor="e-email"><T s={"Email"} /></Label>
               <Input id="e-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
             </div>
             <div className="flex flex-col gap-2">
-              <Label htmlFor="e-phone">WhatsApp number</Label>
+              <Label htmlFor="e-phone"><T s={"WhatsApp number"} /></Label>
               <Input id="e-phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
             </div>
           </div>
 
           <div className="flex flex-col gap-2">
-            <Label>Role</Label>
+            <Label><T s={"Role"} /></Label>
             <Select value={roleId} onValueChange={(v) => v && setRoleId(v)} disabled={self}>
               <SelectTrigger>
                 <SelectValue>{roleLabel(roleId)}</SelectValue>
@@ -113,7 +115,7 @@ export function EditStaffDialog({
           </div>
 
           <div className="flex flex-col gap-2">
-            <Label>Outlets</Label>
+            <Label><T s={"Outlets"} /></Label>
             <div className="flex flex-col gap-2 rounded-lg border border-border p-3">
               {branches.map((b) => (
                 <label key={b.id} className="flex items-center gap-2 text-sm">
@@ -125,7 +127,7 @@ export function EditStaffDialog({
           </div>
 
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+            <Button type="button" variant="outline" onClick={onClose}><T s={"Cancel"} /></Button>
             <Button type="submit" disabled={update.isPending}>{update.isPending ? "Saving…" : "Save"}</Button>
           </DialogFooter>
         </form>
