@@ -86,7 +86,7 @@ function LinesSheet({
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>
-            <Bi t={isPack ? { en: "Packaging", hi: "पैकेजिंग" } : { en: "Accompaniments / dressing / sauce", hi: "साथ में सॉस / ड्रेसिंग" }} subClassName="text-xs" />
+            <Bi t={isPack ? { en: "Packaging", hi: "पैकेजिंग", gu: "પેકેજિંગ", mr: "पॅकेजिंग" } : { en: "Accompaniments / dressing / sauce", hi: "साथ में सॉस / ड्रेसिंग", gu: "સાથોસાથ / ડ્રેસિંગ / ચટણી", mr: "साथीदार / ड्रेसिंग / सॉस" }} subClassName="text-xs" />
           </DialogTitle>
         </DialogHeader>
         {lines.length === 0 ? (
@@ -217,7 +217,7 @@ export function DishPage({ sop, manager }: { sop: SopFull; manager: boolean }) {
     return audioUrl ? (
       <div className="flex flex-col items-center gap-3 px-4 py-7">
         <Volume2 className="h-6 w-6 text-[#AD4670]" />
-        <p className="text-sm font-semibold"><Bi t={{ en: "Chef's voice note", hi: "शेफ का वॉइस नोट" }} /></p>
+        <p className="text-sm font-semibold"><Bi t={{ en: "Chef's voice note", hi: "शेफ का वॉइस नोट", gu: "રસોઇયાની વૉઇસ નોંધ", mr: "शेफची व्हॉइस नोट" }} /></p>
         <audio controls preload="none" src={audioUrl} className="w-full max-w-sm" />
       </div>
     ) : (
@@ -349,9 +349,9 @@ export function DishPage({ sop, manager }: { sop: SopFull; manager: boolean }) {
         </div>
 
         <section>
-          <SectionHead title={{ en: "Ingredients", hi: "सामग्री" }} />
+          <SectionHead title={{ en: "Ingredients", hi: "सामग्री", gu: "ઘટકો", mr: "साहित्य" }} />
           <ul className="rounded-xl border border-border bg-card px-3.5">
-            {ingredients.length === 0 && <li className="py-3 text-sm text-muted-foreground"><Bi t={{ en: "Not added yet — the owner can fill this in via Edit SOP.", hi: "अभी जोड़ा नहीं गया — ओनर Edit SOP से जोड़ सकते हैं।" }} /></li>}
+            {ingredients.length === 0 && <li className="py-3 text-sm text-muted-foreground"><Bi t={{ en: "Not added yet — the owner can fill this in via Edit SOP.", hi: "अभी जोड़ा नहीं गया — ओनर Edit SOP से जोड़ सकते हैं।", gu: "હજી ઉમેર્યું નથી — માલિક આને એડિટ SOP દ્વારા ભરી શકે છે.", mr: "अद्याप जोडलेले नाही — मालक हे संपादन SOP द्वारे भरू शकतात." }} /></li>}
             {ingredients.map(({ line, index, change, onlyHere }) => {
               const name = change?.text && main(change.text) ? change.text : line.name;
               const qty = change?.qty || line.qty;
@@ -373,7 +373,7 @@ export function DishPage({ sop, manager }: { sop: SopFull; manager: boolean }) {
 
         {(sop.doList?.length || sop.dontList?.length) ? (
           <section>
-            <SectionHead title={{ en: "What to do / what not to do", hi: "क्या करें / क्या न करें" }} />
+            <SectionHead title={{ en: "What to do / what not to do", hi: "क्या करें / क्या न करें", gu: "શું કરવું/શું ન કરવું", mr: "काय करावे/काय करू नये" }} />
             <div className="grid gap-2.5 sm:grid-cols-2">
               <div className="rounded-xl border border-[#3D8B49] bg-[#E7F3E8] p-3.5 text-[13px] text-[#1E4620] dark:bg-[#17301b] dark:text-[#bfe6c5]">
                 <p className="mb-2 font-bold">✓ DO — करें</p>
@@ -388,9 +388,9 @@ export function DishPage({ sop, manager }: { sop: SopFull; manager: boolean }) {
         ) : null}
 
         <section>
-          <SectionHead title={{ en: "Preparation steps", hi: "बनाने की विधि" }} />
+          <SectionHead title={{ en: "Preparation steps", hi: "बनाने की विधि", gu: "તૈયારીના પગલાં", mr: "तयारीचे टप्पे" }} />
           <ol className="rounded-xl border border-border bg-card px-3.5">
-            {steps.length === 0 && <li className="py-3 text-sm text-muted-foreground"><Bi t={{ en: "Not added yet — the owner can fill this in via Edit SOP.", hi: "अभी जोड़ा नहीं गया — ओनर Edit SOP से जोड़ सकते हैं।" }} /></li>}
+            {steps.length === 0 && <li className="py-3 text-sm text-muted-foreground"><Bi t={{ en: "Not added yet — the owner can fill this in via Edit SOP.", hi: "अभी जोड़ा नहीं गया — ओनर Edit SOP से जोड़ सकते हैं।", gu: "હજી ઉમેર્યું નથી — માલિક આને એડિટ SOP દ્વારા ભરી શકે છે.", mr: "अद्याप जोडलेले नाही — मालक हे संपादन SOP द्वारे भरू शकतात." }} /></li>}
             {steps.map(({ line, index, change, onlyHere }, n) => {
               const text = change?.text && main(change.text) ? change.text : line.text;
               return (
@@ -415,9 +415,9 @@ export function DishPage({ sop, manager }: { sop: SopFull; manager: boolean }) {
           </ol>
         </section>
 
-        <NoteBox title={{ en: "Plating notes", hi: "प्लेटिंग नोट्स" }} text={pick(vm.plating, sop.plating)} />
-        <NoteBox title={{ en: "Packing notes (delivery)", hi: "पैकिंग नोट्स" }} text={pick(vm.packingNotes, sop.packingNotes)} />
-        <NoteBox title={{ en: "Allergen notes", hi: "एलर्जन नोट्स" }} text={pick(vm.allergenNotes, sop.allergenNotes)} />
+        <NoteBox title={{ en: "Plating notes", hi: "प्लेटिंग नोट्स", gu: "પ્લેટિંગ નોંધો", mr: "प्लेटिंग नोट्स" }} text={pick(vm.plating, sop.plating)} />
+        <NoteBox title={{ en: "Packing notes (delivery)", hi: "पैकिंग नोट्स", gu: "પેકિંગ નોટ્સ (ડિલિવરી)", mr: "पॅकिंग नोट्स (वितरण)" }} text={pick(vm.packingNotes, sop.packingNotes)} />
+        <NoteBox title={{ en: "Allergen notes", hi: "एलर्जन नोट्स", gu: "એલર્જન નોંધો", mr: "ऍलर्जीन नोट्स" }} text={pick(vm.allergenNotes, sop.allergenNotes)} />
 
         <div className="flex flex-col items-start gap-3 rounded-xl border border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between">
           {sop.myAck ? (

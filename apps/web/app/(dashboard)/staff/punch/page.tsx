@@ -254,7 +254,7 @@ function PunchInner() {
         eyebrow="Staff & Payroll"
         icon="punch"
         title={{ en: station ? "Punch station" : "Punch In / Out", hi: station ? "पंच स्टेशन" : "पंच इन / आउट" }}
-        sub={station ? { en: "Keep this open on a tablet at the door — each person types their own PIN", hi: "दरवाज़े पर टैबलेट पर खुला रखें — हर कोई अपना PIN डाले" } : undefined}
+        sub={station ? { en: "Keep this open on a tablet at the door — each person types their own PIN", hi: "दरवाज़े पर टैबलेट पर खुला रखें — हर कोई अपना PIN डाले", gu: "આને દરવાજા પર ટેબ્લેટ પર ખુલ્લો રાખો - દરેક વ્યક્તિ પોતાનો પિન ટાઈપ કરે છે", mr: "हे दारावरील टॅब्लेटवर उघडे ठेवा — प्रत्येक व्यक्ती स्वतःचा पिन टाइप करते" } : undefined}
         actions={
           <>
             <Button variant="outline" size="sm" onClick={() => router.replace(station ? "/staff/punch" : "/staff/punch?station=1")}>

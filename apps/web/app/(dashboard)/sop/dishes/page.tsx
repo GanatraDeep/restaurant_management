@@ -115,8 +115,8 @@ function DishLibrary() {
       <KitchenHeader
         back={inCategory ? { href: "/sop/dishes", label: "Back to Dish Library" } : { href: "/sop", label: "Back to Kitchen" }}
         eyebrow={cat ? `${cat.code ?? ""} · ${main(cat.name)}` : "Dish Library"}
-        title={cat ? cat.name : catId === "other" ? { en: "Other dishes", hi: "अन्य डिश" } : { en: "Dish Library", hi: "डिश लाइब्रेरी" }}
-        sub={inCategory ? undefined : { en: "Pick a section, then a dish", hi: "सेक्शन चुनें, फिर डिश" }}
+        title={cat ? cat.name : catId === "other" ? { en: "Other dishes", hi: "अन्य डिश", gu: "અન્ય વાનગીઓ", mr: "इतर पदार्थ" } : { en: "Dish Library", hi: "डिश लाइब्रेरी", gu: "ડીશ લાઇબ્રેરી", mr: "डिश लायब्ररी" }}
+        sub={inCategory ? undefined : { en: "Pick a section, then a dish", hi: "सेक्शन चुनें, फिर डिश", gu: "એક વિભાગ પસંદ કરો, પછી એક વાનગી", mr: "एक विभाग निवडा, नंतर एक डिश" }}
         actions={actions}
         icon="dishes"
       />
@@ -151,7 +151,7 @@ function DishLibrary() {
               />
             ))}
             {uncategorised.length > 0 && (
-              <QuickTab href="/sop/dishes?cat=other" code="—" title={{ en: "Other", hi: "अन्य" }} toneKey="sky" meta={`${uncategorised.length} dishes`} />
+              <QuickTab href="/sop/dishes?cat=other" code="—" title={{ en: "Other", hi: "अन्य", gu: "અન્ય", mr: "इतर" }} toneKey="sky" meta={`${uncategorised.length} dishes`} />
             )}
           </QuickGrid>
         )

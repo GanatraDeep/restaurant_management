@@ -25,8 +25,8 @@ export default function PhotoLogPage() {
   const photos = data ?? [];
   return (
     <div className="flex flex-col gap-5">
-      <KitchenHeader back={{ href: "/sop", label: "Back to Kitchen" }} eyebrow="Kitchen · managers" title={{ en: "Photo Log", hi: "फोटो लॉग" }}
-        sub={{ en: "Plated photos chefs sent from a dish page (“Photo for approval”)", hi: "शेफ की भेजी प्लेटिंग फोटो" }} icon="photos" />
+      <KitchenHeader back={{ href: "/sop", label: "Back to Kitchen" }} eyebrow="Kitchen · managers" title={{ en: "Photo Log", hi: "फोटो लॉग", gu: "ફોટો લોગ", mr: "फोटो लॉग" }}
+        sub={{ en: "Plated photos chefs sent from a dish page (“Photo for approval”)", hi: "शेफ की भेजी प्लेटिंग फोटो", gu: "પ્લેટેડ ફોટા રસોઇયાઓએ ડીશ પેજ પરથી મોકલ્યા (“મંજૂરી માટે ફોટો”)", mr: "प्लेटेड फोटो शेफने डिश पृष्ठावरून पाठवले (“मंजूरीसाठी फोटो”)" }} icon="photos" />
       {isLoading ? (
         <Skeleton className="h-60 rounded-xl" />
       ) : photos.length === 0 ? (

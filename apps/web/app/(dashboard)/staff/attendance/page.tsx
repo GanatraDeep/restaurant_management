@@ -124,8 +124,8 @@ export default function AttendancePage() {
       <KitchenHeader
         eyebrow="Staff & Payroll"
         icon="attendance"
-        title={{ en: "Attendance", hi: "हाज़िरी" }}
-        sub={{ en: "Every punch, by day. Tap a day to fix a punch or mark leave and holidays.", hi: "हर दिन के पंच — दिन पर टैप करके सुधारें" }}
+        title={{ en: "Attendance", hi: "हाज़िरी", gu: "હાજરી", mr: "हजेरी" }}
+        sub={{ en: "Every punch, by day. Tap a day to fix a punch or mark leave and holidays.", hi: "हर दिन के पंच — दिन पर टैप करके सुधारें", gu: "દરેક પંચ, દિવસે. પંચ અથવા ચિહ્નિત રજા અને રજાઓ ઠીક કરવા માટે એક દિવસ ટેપ કરો.", mr: "प्रत्येक ठोसा, दिवसा. एक पंच किंवा चिन्हांकित रजा आणि सुट्टी निश्चित करण्यासाठी एक दिवस टॅप करा." }}
         actions={
           <div className="flex items-center gap-1">
             <Button variant="outline" size="icon" onClick={() => shift(-1)} aria-label="Previous month"><ChevronLeft /></Button>

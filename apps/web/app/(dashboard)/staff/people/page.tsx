@@ -27,8 +27,8 @@ export default function StaffPage() {
       <KitchenHeader
         eyebrow="Staff & Payroll"
         icon="people"
-        title={{ en: "Staff & Pay", hi: "स्टाफ और वेतन" }}
-        sub={{ en: "Everyone on your payroll: how they are paid, deductions, advances and PINs", hi: "वेतन, कटौती, एडवांस और PIN" }}
+        title={{ en: "Staff & Pay", hi: "स्टाफ और वेतन", gu: "સ્ટાફ અને પે", mr: "कर्मचारी आणि वेतन" }}
+        sub={{ en: "Everyone on your payroll: how they are paid, deductions, advances and PINs", hi: "वेतन, कटौती, एडवांस और PIN", gu: "તમારા પગારપત્રક પર દરેક વ્યક્તિ: તેમને કેવી રીતે ચૂકવણી કરવામાં આવે છે, કપાત, એડવાન્સ અને PIN", mr: "तुमच्या वेतनावरील प्रत्येकजण: त्यांना कसे पैसे दिले जातात, वजावट, ॲडव्हान्स आणि पिन" }}
         actions={<Button onClick={() => setAdding(true)}><Plus /> Add staff</Button>}
       />
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">

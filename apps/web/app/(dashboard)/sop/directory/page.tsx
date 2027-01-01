@@ -102,8 +102,8 @@ export default function DirectoryPage() {
 
   return (
     <div className="flex flex-col gap-5">
-      <KitchenHeader back={{ href: "/sop", label: "Back to Kitchen" }} eyebrow="Kitchen" title={{ en: "Directory", hi: "डायरेक्टरी" }}
-        sub={{ en: "Vendors and service people — tap to call", hi: "वेंडर — टैप करके कॉल करें" }}
+      <KitchenHeader back={{ href: "/sop", label: "Back to Kitchen" }} eyebrow="Kitchen" title={{ en: "Directory", hi: "डायरेक्टरी", gu: "ડિરેક્ટરી", mr: "निर्देशिका" }}
+        sub={{ en: "Vendors and service people — tap to call", hi: "वेंडर — टैप करके कॉल करें", gu: "વિક્રેતાઓ અને સેવા લોકો — કૉલ કરવા માટે ટેપ કરો", mr: "विक्रेते आणि सेवा करणारे लोक — कॉल करण्यासाठी टॅप करा" }}
         icon="directory"
         actions={manager ? <><Button size="sm" className={cn("gap-1.5", BRAND)} onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> New vendor</Button>{can("tools.import") && <ExcelButton scope="directory" />}</> : undefined} />
       {used.size > 1 && (

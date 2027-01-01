@@ -112,8 +112,8 @@ export default function PayrollPage() {
       <KitchenHeader
         eyebrow="Staff & Payroll"
         icon="payroll"
-        title={{ en: "Payroll & Payslips", hi: "पेरोल और पे-स्लिप" }}
-        sub={{ en: "Monthly, weekly, daily or any dates — with a full report and a payslip for everyone", hi: "महीना, हफ़्ता, दिन या कोई भी तारीख़ — पूरी रिपोर्ट और पे-स्लिप" }}
+        title={{ en: "Payroll & Payslips", hi: "पेरोल और पे-स्लिप", gu: "પેરોલ અને પેસ્લિપ્સ", mr: "वेतन आणि पेस्लिप्स" }}
+        sub={{ en: "Monthly, weekly, daily or any dates — with a full report and a payslip for everyone", hi: "महीना, हफ़्ता, दिन या कोई भी तारीख़ — पूरी रिपोर्ट और पे-स्लिप", gu: "માસિક, સાપ્તાહિક, દૈનિક અથવા કોઈપણ તારીખો — સંપૂર્ણ રિપોર્ટ અને દરેક માટે પેસ્લિપ સાથે", mr: "मासिक, साप्ताहिक, दैनिक किंवा कोणत्याही तारखा — संपूर्ण अहवाल आणि प्रत्येकासाठी पेस्लिपसह" }}
       />
       <NewRun branchId={branchId} />
       <Panel title="Past payrolls">

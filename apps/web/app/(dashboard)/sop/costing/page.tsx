@@ -110,8 +110,8 @@ function CostingView() {
 
   return (
     <div className="flex flex-col gap-5">
-      <KitchenHeader back={{ href: "/sop", label: "Back to Kitchen" }} eyebrow="Kitchen · managers" title={{ en: "Food Costing", hi: "फूड कॉस्टिंग" }}
-        sub={{ en: "Cost to make vs menu price. Enter rates on each dish page, or for the whole menu at once in Excel (₹ per kg / litre / piece).", hi: "बनाने की लागत बनाम मेन्यू कीमत" }}
+      <KitchenHeader back={{ href: "/sop", label: "Back to Kitchen" }} eyebrow="Kitchen · managers" title={{ en: "Food Costing", hi: "फूड कॉस्टिंग", gu: "ફૂડ કોસ્ટિંગ", mr: "अन्न खर्च" }}
+        sub={{ en: "Cost to make vs menu price. Enter rates on each dish page, or for the whole menu at once in Excel (₹ per kg / litre / piece).", hi: "बनाने की लागत बनाम मेन्यू कीमत", gu: "બનાવવાની કિંમત વિ મેનુ કિંમત. દરેક વાનગીના પેજ પર અથવા એક્સેલમાં એકસાથે આખા મેનૂ માટે દરો દાખલ કરો (₹ પ્રતિ કિગ્રા/લિટર/ટુકડો).", mr: "मेन्यूची किंमत विरुद्ध बनवण्याची किंमत. प्रत्येक डिश पृष्ठावर दर प्रविष्ट करा, किंवा Excel मध्ये एकाच वेळी संपूर्ण मेनूसाठी (₹ प्रति किलो / लिटर / तुकडा)." }}
         icon="costing"
         actions={<><ExcelButton scope="costing" label="Rates in Excel" /><Button size="sm" variant="outline" className="gap-1.5" onClick={() => setSettingsOpen(true)}><Settings2 className="h-4 w-4" /> Target & channels</Button></>} />
 

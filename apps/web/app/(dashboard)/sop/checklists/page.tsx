@@ -110,8 +110,8 @@ function ChecklistsPageInner() {
   const can = useKitchenCan();
   return (
     <div className="flex flex-col gap-5">
-      <KitchenHeader back={{ href: "/sop", label: "Back to Kitchen" }} eyebrow="Kitchen" title={{ en: "Checklists & Logs", hi: "चेकलिस्ट और लॉग" }}
-        sub={{ en: "Each tick is saved with who and when. Staff can't untick — they add a note.", hi: "हर टिक नाम और समय के साथ सेव होता है।" }}
+      <KitchenHeader back={{ href: "/sop", label: "Back to Kitchen" }} eyebrow="Kitchen" title={{ en: "Checklists & Logs", hi: "चेकलिस्ट और लॉग", gu: "ચેકલિસ્ટ્સ અને લોગ્સ", mr: "चेकलिस्ट आणि लॉग" }}
+        sub={{ en: "Each tick is saved with who and when. Staff can't untick — they add a note.", hi: "हर टिक नाम और समय के साथ सेव होता है।", gu: "દરેક ટિક કોણ અને ક્યારે સાથે સાચવવામાં આવે છે. સ્ટાફ અનટિક કરી શકતો નથી - તેઓ એક નોંધ ઉમેરે છે.", mr: "प्रत्येक टिक कोण आणि केव्हा जतन केली जाते. कर्मचारी अनटिक करू शकत नाहीत - ते एक टीप जोडतात." }}
         icon="checklists" actions={can("tools.import") ? <ExcelButton scope="checklists" /> : undefined} />
       <div className="inline-flex w-fit rounded-lg bg-secondary p-1" role="tablist">
         {([["today", "Today's checklists"], ["log", "Daily in / out log"]] as const).map(([k, l]) => (

@@ -36,7 +36,7 @@ const topicText = (t: CommunityTopicRow): LText => ({ en: t.title, hi: t.titleHi
 const HEADER = {
   back: { href: "/sop", label: "Back to Kitchen" },
   eyebrow: "Owner only",
-  title: { en: "Community", hi: "कम्युनिटी" },
+  title: { en: "Community", hi: "कम्युनिटी", gu: "સમુદાય", mr: "समुदाय" },
   icon: "community",
 } as const;
 
@@ -44,14 +44,14 @@ const HEADER = {
 function Choice({ onPick, busy }: { onPick: (m: "PERSONAL" | "COMMUNITY") => void; busy: boolean }) {
   return (
     <div className="rounded-2xl border border-border bg-card p-5">
-      <h2 className="text-base font-bold"><Bi t={{ en: "How do you want to use this space?", hi: "आप इस जगह का इस्तेमाल कैसे करना चाहते हैं?" }} /></h2>
+      <h2 className="text-base font-bold"><Bi t={{ en: "How do you want to use this space?", hi: "आप इस जगह का इस्तेमाल कैसे करना चाहते हैं?", gu: "તમે આ જગ્યાનો ઉપયોગ કેવી રીતે કરવા માંગો છો?", mr: "तुम्हाला ही जागा कशी वापरायची आहे?" }} /></h2>
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <button type="button" disabled={busy} onClick={() => onPick("PERSONAL")} className="flex flex-col gap-1 rounded-xl border border-border bg-secondary/50 p-4 text-left transition hover:border-[#4A7FA6] disabled:opacity-60">
-          <span className="flex items-center gap-2 font-semibold"><Lock className="h-4 w-4 text-[#3b6a8f]" /> <Bi t={{ en: "Personal / internal use only", hi: "केवल व्यक्तिगत / आंतरिक उपयोग" }} subClassName="text-xs font-normal" /></span>
+          <span className="flex items-center gap-2 font-semibold"><Lock className="h-4 w-4 text-[#3b6a8f]" /> <Bi t={{ en: "Personal / internal use only", hi: "केवल व्यक्तिगत / आंतरिक उपयोग", gu: "ફક્ત વ્યક્તિગત / આંતરિક ઉપયોગ", mr: "केवळ वैयक्तिक / अंतर्गत वापर" }} subClassName="text-xs font-normal" /></span>
           <span className="text-sm text-muted-foreground">Keep the app private to your own kitchen. Nothing about your SOPs, checklists or data changes.</span>
         </button>
         <button type="button" disabled={busy} onClick={() => onPick("COMMUNITY")} className="flex flex-col gap-1 rounded-xl border-2 border-[#4A7FA6] bg-[#E8F0F6] p-4 text-left transition hover:bg-[#dde9f3] disabled:opacity-60 dark:bg-[#17283a]">
-          <span className="flex items-center gap-2 font-semibold"><Users className="h-4 w-4 text-[#3b6a8f]" /> <Bi t={{ en: "Join the private community", hi: "प्राइवेट कम्युनिटी से जुड़ें" }} subClassName="text-xs font-normal" /></span>
+          <span className="flex items-center gap-2 font-semibold"><Users className="h-4 w-4 text-[#3b6a8f]" /> <Bi t={{ en: "Join the private community", hi: "प्राइवेट कम्युनिटी से जुड़ें", gu: "ખાનગી સમુદાયમાં જોડાઓ", mr: "खाजगी समुदायात सामील व्हा" }} subClassName="text-xs font-normal" /></span>
           <span className="text-sm text-muted-foreground">A close-knit circle of fellow F&amp;B founders, brand owners, chefs and experts — curated by you, one real person at a time.</span>
         </button>
       </div>
@@ -232,7 +232,7 @@ function Circle({ topics, members }: { topics: CommunityTopicRow[]; members: Com
       </div>
 
       <div className="rounded-2xl border border-border bg-card p-4">
-        <p className="flex items-center gap-2 text-sm font-bold"><Shield className="h-4 w-4 text-[#3b6a8f]" /> <Bi t={{ en: "The ground rules", hi: "नियम" }} subClassName="text-xs font-normal" /></p>
+        <p className="flex items-center gap-2 text-sm font-bold"><Shield className="h-4 w-4 text-[#3b6a8f]" /> <Bi t={{ en: "The ground rules", hi: "नियम", gu: "જમીન નિયમો", mr: "ग्राउंड नियम" }} subClassName="text-xs font-normal" /></p>
         <ul className="mt-2 flex list-disc flex-col gap-1.5 pl-5 text-sm text-muted-foreground">
           {COMMUNITY_RULES.map((r) => <li key={r.en}><Bi t={r} subClassName="text-xs" /></li>)}
         </ul>
@@ -246,7 +246,7 @@ function Circle({ topics, members }: { topics: CommunityTopicRow[]; members: Com
         </div>
       )}
 
-      <SectionTitle t={{ en: "Industry Pulse", hi: "इंडस्ट्री पल्स" }} />
+      <SectionTitle t={{ en: "Industry Pulse", hi: "इंडस्ट्री पल्स", gu: "ઉદ્યોગ પલ્સ", mr: "उद्योग पल्स" }} />
       <div className="grid gap-3 md:grid-cols-2">
         {INDUSTRY_PULSE.map((p) => (
           <article key={p.id} className="flex flex-col gap-2 rounded-xl border border-border bg-card p-4">
@@ -260,7 +260,7 @@ function Circle({ topics, members }: { topics: CommunityTopicRow[]; members: Com
       </div>
 
       <div className="mt-2 flex items-end justify-between gap-2">
-        <SectionTitle t={{ en: "Unheard voices — topics", hi: "अनसुनी आवाज़ें — विषय" }} />
+        <SectionTitle t={{ en: "Unheard voices — topics", hi: "अनसुनी आवाज़ें — विषय", gu: "ન સાંભળેલા અવાજો - વિષયો", mr: "न ऐकलेले आवाज - विषय" }} />
         <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setTopic("new")}><Plus className="h-4 w-4" /> Add topic</Button>
       </div>
       {topics.length ? (
@@ -271,7 +271,7 @@ function Circle({ topics, members }: { topics: CommunityTopicRow[]; members: Com
 
       <div className="mt-2 flex items-end justify-between gap-2">
         <div>
-          <SectionTitle t={{ en: "Members", hi: "सदस्य" }} />
+          <SectionTitle t={{ en: "Members", hi: "सदस्य", gu: "સભ્યો", mr: "सदस्य" }} />
           {members.length > 0 && <p className="text-xs text-muted-foreground">{confirmed} member{confirmed === 1 ? "" : "s"} · {members.length - confirmed} interested</p>}
         </div>
         <Button size="sm" className={cn("gap-1.5", BRAND)} onClick={() => setMember("new")}><Plus className="h-4 w-4" /> Add member</Button>
@@ -308,7 +308,7 @@ export default function CommunityPage() {
     <div className="flex flex-col gap-4">
       <KitchenHeader
         {...HEADER}
-        sub={mode === "COMMUNITY" ? { en: "Your private circle of people you know", hi: "आपके जानने वालों का प्राइवेट सर्कल" } : undefined}
+        sub={mode === "COMMUNITY" ? { en: "Your private circle of people you know", hi: "आपके जानने वालों का प्राइवेट सर्कल", gu: "તમે જાણો છો તે લોકોનું તમારું ખાનગી વર્તુળ", mr: "तुमच्या ओळखीच्या लोकांचे तुमचे खाजगी मंडळ" } : undefined}
         actions={mode ? <Button size="sm" variant="outline" disabled={setMode.isPending} onClick={() => pick(null)}>Change my choice</Button> : undefined}
       />
       {isLoading || !me ? (
@@ -317,7 +317,7 @@ export default function CommunityPage() {
         <Choice onPick={pick} busy={setMode.isPending} />
       ) : mode === "PERSONAL" ? (
         <div className="rounded-2xl border border-border bg-card p-6 text-center">
-          <p className="font-bold"><Bi t={{ en: "You're set to personal / internal use.", hi: "आप वर्तमान में केवल व्यक्तिगत उपयोग पर हैं।" }} subClassName="text-xs font-normal" /></p>
+          <p className="font-bold"><Bi t={{ en: "You're set to personal / internal use.", hi: "आप वर्तमान में केवल व्यक्तिगत उपयोग पर हैं।", gu: "તમે વ્યક્તિગત / આંતરિક ઉપયોગ માટે સેટ છો.", mr: "तुम्ही वैयक्तिक / अंतर्गत वापरासाठी सेट आहात." }} subClassName="text-xs font-normal" /></p>
           <p className="mx-auto mt-2 max-w-md text-sm text-muted-foreground">The app stays private to your kitchen. You can explore the community anytime — nothing is lost by switching.</p>
           <Button className={cn("mt-4", BRAND)} disabled={setMode.isPending} onClick={() => pick("COMMUNITY")}>Explore the community instead</Button>
         </div>

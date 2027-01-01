@@ -14,7 +14,7 @@ function Training() {
   if (me && !hasPermission(me.user, "kitchen.training.view")) return <EmptyState title="Not allowed for your role" sub="Ask your owner to turn on Training for your role." />;
   return (
     <div className="flex flex-col gap-5">
-      <KitchenHeader back={{ href: "/sop", label: "Back to Kitchen" }} eyebrow="Kitchen · managers" title={{ en: "Training & Outlets", hi: "ट्रेनिंग और आउटलेट" }} icon="training" />
+      <KitchenHeader back={{ href: "/sop", label: "Back to Kitchen" }} eyebrow="Kitchen · managers" title={{ en: "Training & Outlets", hi: "ट्रेनिंग और आउटलेट", gu: "તાલીમ અને આઉટલેટ્સ", mr: "प्रशिक्षण आणि आउटलेट" }} icon="training" />
       <div className="inline-flex w-fit rounded-lg bg-secondary p-1" role="tablist">
         {([["training", "Who read what"], ["overview", "Every outlet"]] as const).map(([k, l]) => (
           <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => router.replace(`/sop/training${k === "overview" ? "?tab=overview" : ""}`, { scroll: false })}

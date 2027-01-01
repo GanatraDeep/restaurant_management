@@ -11,19 +11,20 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { hasPermission, useCurrentUser } from "@/hooks/use-auth";
 import { useKitchenCan } from "@/hooks/use-kitchen-access";
+import { TranslateButton } from "@/components/kitchen/translate-dialog";
 import { useBranch } from "@/hooks/use-branch";
 import { useGuides, useSopCategories } from "@/hooks/use-kitchen";
 import { useChecklistsToday, useCompliance, useSops } from "@/hooks/use-sop";
 import { GUIDE_SECTION_META, KITCHEN_SECTIONS, type Tone } from "@/lib/kitchen";
 
 /** The POS on the Kitchen home: the screens a shift opens most. */
-const POS_TILES: { key: string; href: string; title: { en: string; hi: string }; sub: string; tone: Tone; permission: string }[] = [
-  { key: "pos", href: "/pos", title: { en: "Billing (POS)", hi: "बिलिंग" }, sub: "Dine-in, takeaway, delivery", tone: "maroon", permission: "orders.create" },
-  { key: "orders", href: "/orders", title: { en: "Orders", hi: "ऑर्डर" }, sub: "Open, paid, online", tone: "peach", permission: "orders.create" },
-  { key: "tables", href: "/tables", title: { en: "Tables", hi: "टेबल" }, sub: "Live floor", tone: "mint", permission: "tables.view" },
-  { key: "kds", href: "/kds", title: { en: "Kitchen Display", hi: "किचन डिस्प्ले" }, sub: "KOTs by station", tone: "ice", permission: "kds.manage" },
-  { key: "menu", href: "/menu", title: { en: "Menu & Add-ons", hi: "मेनू और ऐड-ऑन" }, sub: "Items, prices, add-ons", tone: "maroon", permission: "menu.view" },
-  { key: "riders", href: "/delivery", title: { en: "Home Delivery", hi: "होम डिलीवरी" }, sub: "Riders and zones", tone: "peach", permission: "delivery.manage" },
+const POS_TILES: { key: string; href: string; title: { en: string; hi: string; gu?: string; mr?: string }; sub: string; tone: Tone; permission: string }[] = [
+  { key: "pos", href: "/pos", title: { en: "Billing (POS)", hi: "बिलिंग", gu: "બિલિંગ (POS)", mr: "बिलिंग (POS)" }, sub: "Dine-in, takeaway, delivery", tone: "maroon", permission: "orders.create" },
+  { key: "orders", href: "/orders", title: { en: "Orders", hi: "ऑर्डर", gu: "ઓર્ડર", mr: "ऑर्डर" }, sub: "Open, paid, online", tone: "peach", permission: "orders.create" },
+  { key: "tables", href: "/tables", title: { en: "Tables", hi: "टेबल", gu: "કોષ્ટકો", mr: "टेबल्स" }, sub: "Live floor", tone: "mint", permission: "tables.view" },
+  { key: "kds", href: "/kds", title: { en: "Kitchen Display", hi: "किचन डिस्प्ले", gu: "કિચન ડિસ્પ્લે", mr: "किचन डिस्प्ले" }, sub: "KOTs by station", tone: "ice", permission: "kds.manage" },
+  { key: "menu", href: "/menu", title: { en: "Menu & Add-ons", hi: "मेनू और ऐड-ऑन", gu: "મેનુ અને એડ-ઓન્સ", mr: "मेनू आणि ॲड-ऑन" }, sub: "Items, prices, add-ons", tone: "maroon", permission: "menu.view" },
+  { key: "riders", href: "/delivery", title: { en: "Home Delivery", hi: "होम डिलीवरी", gu: "હોમ ડિલિવરી", mr: "होम डिलिव्हरी" }, sub: "Riders and zones", tone: "peach", permission: "delivery.manage" },
 ];
 
 /** Old ?tab= links (notifications, bookmarks) → the new section pages. */
@@ -102,13 +103,14 @@ function KitchenHome() {
     <div className="flex flex-col gap-5">
       <KitchenHeader
         eyebrow="Rasoi OS · Kitchen SOPs"
-        title={{ en: "Kitchen", hi: "किचन" }}
-        sub={{ en: "Recipes, hygiene, checklists and delivery — in your language", hi: "रेसिपी, हाइजीन, चेकलिस्ट और डिलीवरी — आपकी भाषा में" }}
+        title={{ en: "Kitchen", hi: "किचन", gu: "રસોડું", mr: "किचन" }}
+        sub={{ en: "Recipes, hygiene, checklists and delivery — in your language", hi: "रेसिपी, हाइजीन, चेकलिस्ट और डिलीवरी — आपकी भाषा में", gu: "વાનગીઓ, સ્વચ્છતા, ચેકલિસ્ટ અને ડિલિવરી — તમારી ભાષામાં", mr: "पाककृती, स्वच्छता, चेकलिस्ट आणि वितरण — तुमच्या भाषेत" }}
         icon="home"
-        actions={manager ? (
+        actions={manager || can("tools.translate") ? (
           <>
-            <ExcelButton scope="all" label="Excel — whole kitchen" />
-            <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setImportOpen(true)}><FileUp className="h-4 w-4" /> Import</Button>
+            {can("tools.translate") && <TranslateButton />}
+            {manager && <ExcelButton scope="all" label="Excel — whole kitchen" />}
+            {manager && <Button variant="outline" size="sm" className="gap-1.5" onClick={() => setImportOpen(true)}><FileUp className="h-4 w-4" /> Import</Button>}
           </>
         ) : undefined}
       />

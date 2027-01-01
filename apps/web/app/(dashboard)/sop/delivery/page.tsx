@@ -28,7 +28,7 @@ function VehicleChart({ vehicles }: { vehicles: NonNullable<PlaybookRow["vehicle
   if (!vehicles.length) return null;
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="text-[15px] font-bold"><Bi t={{ en: "Vehicle fitment chart", hi: "वाहन फिटमेंट चार्ट" }} subClassName="text-xs" /></h2>
+      <h2 className="text-[15px] font-bold"><Bi t={{ en: "Vehicle fitment chart", hi: "वाहन फिटमेंट चार्ट", gu: "વાહન ફિટમેન્ટ ચાર્ટ", mr: "वाहन फिटमेंट चार्ट" }} subClassName="text-xs" /></h2>
       {(["BEST", "LIMITED", "NO"] as const).map((tier) =>
         vehicles.filter((v) => v.tier === tier).map((v, i) => (
           <div key={`${tier}${i}`} className={cn("flex items-center gap-3 rounded-xl border-[1.5px] px-3 py-2.5", TIER[tier].cls)}>
@@ -83,8 +83,8 @@ function Delivery() {
       <KitchenHeader
         back={{ href: "/sop", label: "Back to Kitchen" }}
         eyebrow="Kitchen"
-        title={{ en: "Delivery & Online", hi: "डिलीवरी और ऑनलाइन" }}
-        sub={{ en: "Pick a channel, then a topic", hi: "चैनल चुनें, फिर टॉपिक" }}
+        title={{ en: "Delivery & Online", hi: "डिलीवरी और ऑनलाइन", gu: "ડિલિવરી અને ઓનલાઇન", mr: "वितरण आणि ऑनलाइन" }}
+        sub={{ en: "Pick a channel, then a topic", hi: "चैनल चुनें, फिर टॉपिक", gu: "એક ચેનલ પસંદ કરો, પછી એક વિષય", mr: "एक चॅनेल निवडा, नंतर एक विषय" }}
         icon="delivery"
         actions={manager ? <><Button size="sm" className={cn("gap-1.5", BRAND)} onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> New playbook</Button>{can("tools.import") && <ExcelButton scope="delivery" />}</> : undefined}
       />
